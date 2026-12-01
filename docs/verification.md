@@ -1,5 +1,33 @@
 # Verification record
 
+## EC2 activation count-query correction — 1 December 2026
+
+- The operator's activation of `1d0d4be` stopped at `ERROR: relation "matches"
+  does not exist`. The deployment script incorrectly treated an aggregate label
+  as a table name. The schema stores relationship state in `connections`; matched
+  rows have `state='matched'`. This was an error in the deployment helper.
+- The failure happened before `pg_dump` or candidate API startup. The failure
+  handler returned the checkout/web pointer to `e757ce8` and restarted the saved
+  migration-era API. The operator confirmed that API was healthy. No new API or
+  web release was activated; this attempt did not reach database migration 011.
+- Corrected the aggregate query and added a count-query preflight before API
+  downtime. A real PostgreSQL check against the existing local schema passes. A
+  session-only temporary fixture confirms only two matched rows are counted
+  when pending/declined/ended rows are also present. Persistent data is untouched.
+- `ops/repair-prod-ready-counts.py` repairs the already-built `1d0d4be` bundle
+  without rebuilding its API/web archives or moving the pinned release branch.
+  It verifies every original checksum and the helper against the exact Git
+  object, runs the corrected counts in a read-only transaction through the saved
+  operator wrapper, backs up the original helper/checksums, and changes only the
+  SQL fragment plus that helper's checksum entry. Bash syntax and all checksums
+  are verified afterwards. Tests cover idempotency, failed preflight, archive
+  corruption and refusal of unrelated helper edits. Evidence:
+  `outputs/server-deployment/test-counts-repair.py`.
+- The fix is published separately on `fix/ec2-deployment-counts` while the
+  prepared deployment stays pinned to `1d0d4be`. No application code, schema,
+  database data, payment settings or package lockfiles changed in this repair.
+  EC2 activation remains pending until the operator retries and returns its result.
+
 ## GitHub-based EC2 build route — 1 December 2026
 
 - Added a build-only operator helper and streaming image/web packager. These

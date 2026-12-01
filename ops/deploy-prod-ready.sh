@@ -86,7 +86,7 @@ new_compose() { "$config/sangai-compose" "$@"; }
 candidate() { new_compose -f "$config/candidate.yaml" "$@"; }
 counts() {
   "$old_wrapper" exec -T db psql -X -U sangai -d "${1:-sangai}" -v ON_ERROR_STOP=1 -At -F $'\t' -c \
-    "SELECT 'users',count(*) FROM users UNION ALL SELECT 'messages',count(*) FROM messages UNION ALL SELECT 'posts',count(*) FROM posts UNION ALL SELECT 'media',count(*) FROM media UNION ALL SELECT 'matches',count(*) FROM matches ORDER BY 1;"
+    "SELECT 'users',count(*) FROM users UNION ALL SELECT 'messages',count(*) FROM messages UNION ALL SELECT 'posts',count(*) FROM posts UNION ALL SELECT 'media',count(*) FROM media UNION ALL SELECT 'matches',count(*) FROM connections WHERE state='matched' ORDER BY 1;"
 }
 paused=false
 switched=false
@@ -116,6 +116,8 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
+counts > "$backup/counts.preflight.tsv"
+printf 'PASS: database count query validated before pausing the API.\n'
 git -C "$repo" switch --track -c prod-ready origin/prod-ready 2>/dev/null || git -C "$repo" switch prod-ready
 switched=true
 [[ $(git -C "$repo" rev-parse HEAD) == "$expected" ]]
