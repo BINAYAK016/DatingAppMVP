@@ -11,6 +11,33 @@ the exact clean commit with its `org.opencontainers.image.revision` label. The
 bundle contains no database, media, `.env`, SMTP password or Stripe credentials.
 Build on the local x86_64 host to avoid compiling on the shared 2 GiB VM.
 
+## Build directly from GitHub instead
+
+When an operator chooses to compile on EC2, `ops/build-prod-ready-ec2.sh` uses a
+detached, clean worktree under `~/sangai-source-builds/` and Docker. No host Node/npm
+installation or `.env` copy into the build is needed. The existing checkout,
+API, database and web release remain active throughout the build.
+
+Fetch `prod-ready`, extract that revision's build helper using `git show` into a
+file outside the live checkout, then run it as `ubuntu` with the full fetched
+commit. It requires Docker Buildx, at least 10 GB free disk, 700 MiB available RAM
+and 1 GiB free swap, plus the same migrated-server/source guards as activation.
+It creates a dedicated BuildKit builder with one concurrent build step, 768 MiB
+RAM, 1536 MiB total RAM plus swap, and 0.75 CPU. The builder is stopped before a
+sequential Node container installs the locked web dependencies, typechecks, lints
+and exports with one Metro worker, under the same resource limits. A build can
+still slow the shared host or fail within its limits; a build failure leaves the
+current app deployment in place. Stop at the error and share the failing step.
+
+Successful builds print `GITHUB SOURCE BUILD VERIFIED — NOT ACTIVATED` and the
+exact activation command for the bundle built on that VM. Run that command for
+the backup/restore/upgrade procedure below. No laptop file transfer is required.
+The helper retains its own stopped builder, cache and source worktree for diagnosis;
+it does not prune Docker or remove any other application's resources.
+
+Resource-control references: [Docker container builder options](https://docs.docker.com/build/builders/drivers/docker-container/)
+and [BuildKit parallelism](https://docs.docker.com/build/buildkit/configure/).
+
 ## Run the prepared bundle
 
 Upload its files into a new private directory under `/home/ubuntu/sangai-update-*`.

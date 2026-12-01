@@ -1,5 +1,34 @@
 # Verification record
 
+## GitHub-based EC2 build route — 1 December 2026
+
+- Added a build-only operator helper and streaming image/web packager. These
+  changes do not alter API, frontend application code or package lockfiles. The
+  source build uses a detached worktree, leaves the live checkout on `feat/ui-reform`,
+  and prints the separate guarded activation command after successful packaging.
+- Local Docker validation accepted the dedicated builder's 768 MiB memory,
+  1536 MiB memory-plus-swap and 0.75 CPU limits. A real BuildKit step reported an
+  effective hierarchical memory limit of **805306368 bytes**. The Node container's
+  cgroup-v1 memory limit and CPU quota/period were independently read back as
+  **805306368 / 75000 / 100000**. Builds use one BuildKit step and one Metro worker.
+- The actual Linux Node container installed the locked 822 web dependencies,
+  passed mobile TypeScript and Expo lint, and exported the 922-module web bundle
+  under those limits. Evidence: `outputs/source-build-check/web-build.log` and
+  `web-export.tar.gz`. An extra test metrics probe initially used cgroup-v2 file
+  names on this cgroup-v1 host; that probe failed after the successful export.
+  The corrected cgroup-v1 check and saved-export checks passed. This is build
+  evidence, not a native Android/iOS device test or an executed EC2 upgrade.
+- The new packager streamed the real API image from a clean isolated checkout,
+  produced its web/archive manifests, and passed the existing bundle validator.
+  Bash syntax, embedded Python compilation and non-Linux early exit passed.
+- The existing mobile lockfile's audit reports **18 advisories: 2 critical,
+  7 high and 9 moderate**. The critical findings name Node build-tool dependencies
+  `cross-spawn` and `shell-quote`; the router's pinned `decode-uri-component` also
+  has a high-severity denial-of-service advisory. These are recorded limitations,
+  not a claim of a clean frontend audit or production security clearance. No
+  forced Expo/Router major upgrade or dependency change is bundled into this
+  deployment-helper change. The zero-advisory API audit applies only to the API.
+
 ## Local deployment and prepared EC2 upgrade — 1 December 2026
 
 - The subscription update was started against the existing local `sangai-beta`
