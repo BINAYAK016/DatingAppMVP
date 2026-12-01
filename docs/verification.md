@@ -1,5 +1,48 @@
 # Verification record
 
+## Regional subscriptions and Stripe checkout — 1 December 2026
+
+- Work is isolated on `prod-ready` in `work/SangaiProd`, based on `e757ce8`.
+  The original `feat/ui-reform` worktree and its pre-existing documentation edit
+  were preserved. No EC2, DNS, live account, existing application database or
+  hosted payment-provider configuration was changed during verification.
+- Free/Plus/Premium pricing, recurring checkout review, Stripe-hosted Checkout,
+  account-owned management/refresh, signed raw-body webhooks and additive billing
+  migration are implemented. Verified entitlements enforce Like/Undo allowances,
+  additional voluntary lifestyle filters, saved combinations and Incognito.
+  Standard games, match-only social features and safety controls remain Free.
+- Full API/PostgreSQL suite: **92/92 passed**, no skips. This includes nine billing
+  tests using the pinned Stripe Node SDK against a loopback contract fixture and
+  disposable databases. Coverage includes price tampering, signature failures,
+  idempotency, out-of-order events, country mismatch cancellation/refund, unpaid
+  upgrades, paid expiry, cancellation, old-vs-current invoice refunds, deletion
+  failure, saved-filter ownership and expired Incognito. A deliberately held
+  Stripe request does not block an unrelated social write: billing transactions
+  use per-account locks, with two concurrent billing operations admitted so the
+  ordinary database pool retains capacity. Local log: `artifacts/billing-final-api.log`.
+- Chrome browser suite: **26/26 passed** across billing, discovery gestures and
+  UI reform accessibility. Eight billing journeys cover Nepal/international
+  monthly/annual prices at 360/1440 px, recurring consent, selection-only requests,
+  stable retry IDs, disabled/demo checkout, forged-success rejection, management
+  and payment-status recovery. Other cases exercise 360–1920 px, keyboard focus,
+  200% text and touch discovery. Every payment navigation is intercepted; no
+  real provider page or customer is used. Local log: `artifacts/billing-final-browser.log`.
+  The 360/1440 px Premium captures were visually inspected for overflow/readability.
+- API compilation, mobile TypeScript, Expo lint, **10/10** credential/session
+  tests, Compose parsing, whitespace and changed-file secret-pattern checks passed.
+  Expo SDK 57 exported Android, iOS and web bundles. These are JavaScript/Hermes
+  exports, not signed native packages or native device/runtime proof.
+- No Stripe test/live credentials are configured in the local project. The actual
+  Stripe-hosted form, sandbox cards/3DS, webhook delivery and merchant/currency/tax
+  setup remain unverified until the operator supplies their sandbox. Checkout is
+  disabled by default, and demo users cannot purchase. Native hosted checkout is
+  test-only with explicit opt-in; App Store/Play billing, physical Android/iPhone
+  return linking, complimentary trials and future bonus packs/themes are not
+  claimed implemented or tested. This does not establish full production readiness.
+- Follow the [subscription setup and operating limits](subscription-proposal.md)
+  before activating payments. Live web mode requires deliberate operator
+  configuration; deployment and native store release remain separate work.
+
 ## Complete UI reform — 8 October 2026
 
 - Work is isolated on `feat/ui-reform` from `530f3f8`. Final application source is `75db48f`. The original warm palette and light-only theme remain intact. Backend, auth/session and private-media request logic, API contracts, deployment configuration and package lockfiles are unchanged. The original working checkout and its uncommitted work were preserved.

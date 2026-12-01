@@ -11,6 +11,7 @@ const totals = new Map<
 // Only known resource names and HTTP verbs enter metrics. IDs, queries, headers,
 // IPs, credentials, media paths and submitted content are never recorded here.
 const resources = new Set([
+  "billing",
   "auth",
   "verification",
   "onboarding",

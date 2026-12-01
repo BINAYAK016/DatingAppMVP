@@ -5,6 +5,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   HttpException,
   Module,
   Param,
@@ -19,7 +20,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { Request, Response, json } from "express";
+import { Request, Response, json, raw } from "express";
 import helmet from "helmet";
 import { ZodError, z } from "zod";
 import { randomUUID, timingSafeEqual } from "node:crypto";
@@ -64,6 +65,8 @@ import { demoConfig, demoUsersPage, resetDemoWorld } from "./demoWorld";
 import { dispatchPush } from "./push";
 import { text, uuid } from "./validation";
 import { metricsSnapshot, requestMetrics } from "./observability";
+import * as billing from "./billing";
+import * as planAccess from "./plan-access";
 import {
   browserToken,
   browserSession,
@@ -81,6 +84,68 @@ type AuthRequest = Request & {
 
 @Controller()
 class ApiController {
+  @Get("v1/billing") billingStatus(@Req() r: AuthRequest) {
+    return billing.billingStatus(r.actor);
+  }
+  @Post("v1/billing/checkout") billingCheckout(
+    @Req() r: AuthRequest,
+    @Body() b: unknown,
+  ) {
+    return billing.createCheckout(r.actor, b);
+  }
+  @Post("v1/billing/refresh") billingRefresh(
+    @Req() r: AuthRequest,
+    @Body() b: unknown,
+  ) {
+    return billing.refreshBilling(r.actor, b);
+  }
+  @Post("v1/billing/portal") billingPortal(
+    @Req() r: AuthRequest,
+    @Body() b: unknown,
+  ) {
+    return billing.createPortal(r.actor, b);
+  }
+  @Post("v1/billing/webhook")
+  @HttpCode(200)
+  billingWebhook(@Req() r: Request) {
+    return billing.receiveWebhook(
+      r.body,
+      typeof r.headers["stripe-signature"] === "string"
+        ? r.headers["stripe-signature"]
+        : undefined,
+    );
+  }
+  @Get("v1/billing/preferences") billingPreferences(@Req() r: AuthRequest) {
+    return planAccess.planPreferences(r.actor);
+  }
+  @Patch("v1/billing/preferences") billingPreferencesUpdate(
+    @Req() r: AuthRequest,
+    @Body() b: unknown,
+  ) {
+    return planAccess.updatePlanPreferences(r.actor, b);
+  }
+  @Post("v1/billing/filters") saveFilters(
+    @Req() r: AuthRequest,
+    @Body() b: unknown,
+  ) {
+    return planAccess.saveFilters(r.actor, b);
+  }
+  @Post("v1/billing/filters/:id/apply") applyFilters(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+  ) {
+    return planAccess.applyFilters(r.actor, uuid.parse(id));
+  }
+  @Delete("v1/billing/filters/:id") async deleteFilters(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+  ) {
+    await pool.query(
+      "DELETE FROM saved_discovery_filters WHERE user_id=$1 AND id=$2",
+      [r.actor, uuid.parse(id)],
+    );
+    return { ok: true };
+  }
   @Get("health") health() {
     return { status: "ok", app: "Sangai local beta", ai: false };
   }
@@ -725,6 +790,7 @@ class ApiController {
   ) {
     if (b.confirm !== "DELETE")
       throw new BadRequestException("Confirmation required.");
+    await billing.cancelBeforeAccountDeletion(r.actor);
     const result = await tx(async (db) => {
       const files = await rows(db, "SELECT path FROM media WHERE owner=$1", [
         r.actor,
@@ -847,7 +913,17 @@ export async function bootstrap() {
     credentials: true,
     exposedHeaders: ["Retry-After", "X-Request-ID", "X-Sangai-Session"],
   });
-  app.use(json({ limit: "32kb" }));
+  // Stripe signs the exact bytes. Parse this route before the ordinary JSON
+  // parser; no cookie, CSRF token or client-controlled success flag authorizes it.
+  app.use(
+    "/v1/billing/webhook",
+    raw({ type: "application/json", limit: "256kb" }),
+  );
+  app.use((req: Request, res: Response, next: any) => {
+    if (req.path.toLowerCase().replace(/\/+$/, "") === "/v1/billing/webhook")
+      return next();
+    return json({ limit: "32kb" })(req, res, next);
+  });
   app.use(requestMetrics);
   app.use(async (req: AuthRequest, res: Response, next: any) => {
     res.setHeader("Cache-Control", "no-store");
@@ -858,6 +934,8 @@ export async function bootstrap() {
         req.ip || "unknown",
         requestScope(req.method, routePath),
       );
+      if (req.method === "POST" && routePath === "/v1/billing/webhook")
+        return next();
       if (routePath.startsWith("/v1/admin")) {
         const expected = process.env.ADMIN_KEY || "";
         const actual = String(req.headers["x-admin-key"] || "");

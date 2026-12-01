@@ -673,26 +673,27 @@ for (const viewport of [
         await fill(page, "Date · YYYY-MM-DD", "2099-01-02");
         await click(page, "Continue");
       });
-      await capture("subscriptions-monthly", "/subscriptions", "Sangai Plus");
+      await capture("subscriptions-monthly", "/subscriptions", "Sangai plans");
       await capture(
         "subscriptions-annual-au",
         "/subscriptions",
-        "Sangai Plus",
+        "Sangai plans",
         {},
         async () => {
+          await click(page, "Nepal · change country");
           await click(page, "Australia");
-          await click(page, "Annual · save 20%");
+          await click(page, "Annual · about 20% less");
         },
       );
       await capture(
         "subscription-preview-monthly",
         "/subscription-preview?region=NP&period=monthly",
-        "Your Plus preview",
+        "Review membership",
       );
       await capture(
         "subscription-preview-annual",
         "/subscription-preview?region=AU&period=annual",
-        "Your Plus preview",
+        "Review membership",
       );
       const games = "/games?target=" + ids.match;
       await capture("games-catalog", games, "Quick Play");

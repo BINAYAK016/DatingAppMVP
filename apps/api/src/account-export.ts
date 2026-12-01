@@ -3,6 +3,21 @@ import { privateProfileFields } from "./identity";
 import { gameExportV2 } from "./game-v2";
 export async function exportAccount(actor: string) {
   return readTx(async (db) => ({
+    subscription: await one(
+      db,
+      "SELECT plan,period,country,currency,amount,status,paid_until,cancel_at_period_end FROM billing_subscriptions WHERE user_id=$1",
+      [actor],
+    ),
+    discoveryPrivacy: await one(
+      db,
+      "SELECT incognito,lifestyle FROM billing_preferences WHERE user_id=$1",
+      [actor],
+    ),
+    savedFilters: await rows(
+      db,
+      "SELECT name,preferences,lifestyle FROM saved_discovery_filters WHERE user_id=$1",
+      [actor],
+    ),
     profile: await one(
       db,
       `SELECT id,name,city,bio,intent,interests,prompt,gender,languages,hobbies,profession,education,lifestyle,avatar_id,${privateProfileFields},created_at FROM users WHERE id=$1`,

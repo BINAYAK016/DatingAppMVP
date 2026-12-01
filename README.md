@@ -1,6 +1,6 @@
 # Sangai Beta
 
-This branch contains the [Sangai UI reform](docs/ui-reform-verification.md) on `feat/ui-reform`, prepared for local review before deployment. See the [before/after screenshots](docs/ui-reform-visual-review.md), [design system](docs/ui-reform-design-system.md) and [measured performance](docs/ui-reform-performance.md). Backend, authentication contracts and deployment configuration are unchanged.
+This `prod-ready` branch adds [Stripe-hosted subscriptions](docs/subscription-proposal.md) to the [Sangai UI reform](docs/ui-reform-verification.md). Free, Plus and Premium have regional prices and server-owned access. Checkout is disabled by default; configure test keys and verify your own Stripe sandbox before deployment. This branch name is not a claim that all production launch requirements are complete.
 
 A real React Native / Expo Android and iOS app for Nepali adults in Kathmandu, Bhaktapur, Lalitpur, Pokhara, Sydney, Melbourne, Perth and Brisbane. Shared TypeScript screens use native navigation, camera/media access, video playback and secure token storage. No AI services are used.
 
@@ -26,7 +26,7 @@ The [1 October application audit](docs/full-audit-20261001.md) records the basel
 - Seven Games 2.0: This or That, Would You Rather, Two Truths & a Lie, Guess My Answer, Compatibility Challenge, 20 Questions and Rapid Fire. Invitations allow returning later; only the invited match's explicit acceptance starts play. Ready is optional and advisory for v2 games.
 - Cursor-paged Activity, matches, stories, discovery, feed and conversation history; batched unread/message previews and bounded bootstrap projections.
 - Date invitations, editable profiles/gallery, privacy settings, moderation, block/report/unmatch, export and account deletion.
-- Free + Sangai Plus **pricing previews only**: NPR 299/month or 2,870.40/year; AUD 7.99/month or 76.70/year. No checkout or paid entitlement.
+- Free, Plus and Premium with Stripe-hosted recurring checkout, signed webhooks, account-owned billing management and server-enforced allowances/paid filters. Plus starts at NPR 299 / AUD 7.99 monthly; Premium at NPR 399 / AUD 9.99. All seven standard games and the core social journey stay Free. [Configuration and limitations](docs/subscription-proposal.md).
 
 Circles, circle events/RSVP, the old request inbox and separate Play tab are retired. Sample accounts are visibly fictional and isolated from real-account discovery. See the [Android Studio run guide](docs/android-redesign.md) and [verification](docs/verification.md) for executed checks and remaining platform/provider validation.
 

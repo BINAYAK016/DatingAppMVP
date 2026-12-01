@@ -1,46 +1,83 @@
-export type PriceRegion = "NP" | "AU";
+export type Plan = "free" | "plus" | "premium";
+export type PaidPlan = Exclude<Plan, "free">;
 export type BillingPeriod = "monthly" | "annual";
-
-// Display-only price hypotheses approved for the beta. Not store products or entitlements.
-export const PRICE_REGIONS = {
-  NP: { label: "Nepal", currency: "NPR", monthlyMinor: 29900 },
-  AU: { label: "Australia", currency: "AUD", monthlyMinor: 799 },
-} as const;
-
-export function previewPrice(region: PriceRegion, period: BillingPeriod) {
-  const p = PRICE_REGIONS[region];
-  const minor =
-    period === "annual"
-      ? Math.round((p.monthlyMinor * 12 * 80) / 100)
-      : p.monthlyMinor;
-  return { currency: p.currency, minor, period };
+export type PriceRegion = "NP" | "AU" | "US" | "CA" | "GB" | "EU" | "NZ";
+export type Allowance = {
+  likes: number | null;
+  undos: number | null;
+  savedFilters: number | null;
+  advancedFilters: boolean;
+  incognito: boolean;
+};
+export type BillingStatus = {
+  configured: boolean;
+  mode: "test" | "live";
+  nativeCheckout: boolean;
+  demo: boolean;
+  plan: Plan;
+  allowance: Allowance;
+  usage: { likes: number; undos: number };
+  quotasEnabled: boolean;
+  limits: Record<Plan, Allowance>;
+  countries: { code: string; label: string; region: PriceRegion }[];
+  markets: Record<
+    PriceRegion,
+    { label: string; currency: string; plus: number[]; premium: number[] }
+  >;
+  subscription: null | {
+    plan: PaidPlan;
+    period: BillingPeriod;
+    country: string;
+    currency: string;
+    amount: number;
+    status: string;
+    paid_until: string | null;
+    cancel_at_period_end: boolean;
+    updated_at: string;
+  };
+  lastCheckout?: { state: string } | null;
+};
+export const planName = (plan: Plan) =>
+  plan === "premium"
+    ? "Sangai Premium"
+    : plan === "plus"
+      ? "Sangai Plus"
+      : "Sangai Free";
+export const money = (currency: string, amount: number) =>
+  `${currency.toUpperCase()} ${(amount / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export function selectedPrice(
+  data: BillingStatus,
+  country: string,
+  plan: PaidPlan,
+  period: BillingPeriod,
+) {
+  const region = data.countries.find((c) => c.code === country)?.region;
+  if (!region) throw new Error("Choose a supported billing country.");
+  const market = data.markets[region];
+  return {
+    amount: market[plan][period === "annual" ? 1 : 0],
+    currency: market.currency,
+  };
 }
-
-export function priceLabel(region: PriceRegion, period: BillingPeriod) {
-  const { currency, minor } = previewPrice(region, period);
-  return `${currency} ${(minor / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 export const FREE_BENEFITS = [
-  "Discover, match and chat",
-  "Photos, videos, snaps and match-only stories",
-  "Sangai posts and conversations",
-  "Standard dating games as they launch",
+  "Discover, mutually match and chat",
+  "Match-only posts, stories and snaps",
+  "All seven standard dating games",
   "Plan a Date",
-  "Safety, reporting and privacy controls",
+  "Blocking, reporting and basic privacy",
 ];
-
-export const PLUS_BENEFITS = [
-  { name: "Extra undos", detail: "More room to correct an accidental swipe." },
-  {
-    name: "Optional lifestyle filters",
-    detail: "Refine preferences using details people choose to share.",
-  },
-  {
-    name: "Bonus game packs",
-    detail: "Future conversation starters beyond the seven standard games.",
-  },
-];
+export const PAID_BENEFITS = {
+  plus: [
+    "100 Likes each day",
+    "10 eligible Pass undos each day",
+    "Optional lifestyle filters",
+    "Three saved filter combinations",
+    "Incognito discovery",
+  ],
+  premium: [
+    "Unlimited Likes",
+    "Unlimited eligible Pass undos",
+    "Unlimited saved filter combinations",
+    "Every Plus feature included",
+  ],
+};

@@ -545,8 +545,10 @@ export default function Profile() {
               <View style={[s.note, { marginTop: 8 }]}>
                 <Text style={[s.body, { marginBottom: 16 }]}>
                   Your profile, messages, matches and media will be removed from
-                  the live beta server. This cannot be undone. Type DELETE to
-                  confirm.
+                  the live beta server. Any Stripe subscription is canceled
+                  immediately before deletion. Unused membership time is not
+                  automatically refunded. Stripe may retain payment records.
+                  This cannot be undone. Type DELETE to confirm.
                 </Text>
                 <Field
                   value={confirmation}

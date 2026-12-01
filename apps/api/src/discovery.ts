@@ -8,6 +8,7 @@ import { z } from "zod";
 import { DB, matched, one, profile, publicFields, rows, tx } from "./db";
 import { uuid } from "./validation";
 import { demoProfilePreviewSql } from "./demo-mode";
+import { consumeAllowance, paidAccessSql } from "./plan-access";
 
 // Both people's explicit preferences apply. Incoming Likes never affect ordering
 // or the profile projection, so discovery cannot act as an incoming-Likes inbox.
@@ -24,7 +25,12 @@ export const eligibility = `NOT u.paused AND NOT u.suspended AND NOT me.paused A
  AND (me.preferences->'genders'='[]'::jsonb OR me.preferences->'genders' ? u.gender)
  AND (u.preferences->'genders'='[]'::jsonb OR u.preferences->'genders' ? me.gender)
  AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.actor=me.id AND b.target=u.id) OR (b.actor=u.id AND b.target=me.id))
- AND NOT EXISTS(SELECT 1 FROM connections c WHERE c.a=LEAST(me.id,u.id) AND c.b=GREATEST(me.id,u.id) AND c.state IN ('matched','declined','ended'))`;
+ AND NOT EXISTS(SELECT 1 FROM connections c WHERE c.a=LEAST(me.id,u.id) AND c.b=GREATEST(me.id,u.id) AND c.state IN ('matched','declined','ended'))
+ AND (NOT EXISTS(SELECT 1 FROM billing_preferences bp WHERE bp.user_id=me.id AND bp.incognito) OR ${paidAccessSql("me.id")})
+ AND (NOT EXISTS(SELECT 1 FROM billing_preferences bp WHERE bp.user_id=u.id AND bp.incognito) OR
+   (${paidAccessSql("u.id")} AND EXISTS(SELECT 1 FROM discovery_actions d WHERE d.actor=u.id AND d.target=me.id AND d.kind IN ('like','super') AND d.undone_at IS NULL)))
+ AND (NOT ${paidAccessSql("me.id")} OR NOT EXISTS(SELECT 1 FROM jsonb_each_text(COALESCE((SELECT lifestyle FROM billing_preferences WHERE user_id=me.id),'{}'::jsonb)) f WHERE u.lifestyle->>f.key IS DISTINCT FROM f.value))
+ AND (NOT ${paidAccessSql("u.id")} OR NOT EXISTS(SELECT 1 FROM jsonb_each_text(COALESCE((SELECT lifestyle FROM billing_preferences WHERE user_id=u.id),'{}'::jsonb)) f WHERE me.lifestyle->>f.key IS DISTINCT FROM f.value))`;
 const discoveryCursor = z
   .object({ at: z.iso.datetime({ offset: true }), id: uuid })
   .strict();
@@ -73,10 +79,16 @@ export async function candidates(db: DB, actor: string) {
 export async function lastUndo(db: DB, actor: string) {
   const action = await one(
     db,
-    "SELECT id,target FROM discovery_actions WHERE actor=$1 AND undone_at IS NULL ORDER BY ordinal DESC LIMIT 1",
+    "SELECT id,target,kind FROM discovery_actions WHERE actor=$1 AND undone_at IS NULL ORDER BY ordinal DESC LIMIT 1",
     [actor],
   );
   if (!action) return null;
+  if (
+    process.env.BILLING_ENABLED === "true" &&
+    action.kind !== "pass" &&
+    !(await one(db, "SELECT demo FROM users WHERE id=$1", [actor]))?.demo
+  )
+    return null;
   const closed = await one(
     db,
     "SELECT 1 FROM connections WHERE a=LEAST($1::uuid,$2::uuid) AND b=GREATEST($1::uuid,$2::uuid) AND state<>'pending'",
@@ -129,6 +141,7 @@ export async function swipeInTx(
     )
   )
     throw new ConflictException("You have already decided on this profile.");
+  if (input.action !== "pass") await consumeAllowance(db, actor, "likes");
   await db.query(
     "INSERT INTO discovery_actions(id,actor,target,kind) VALUES($1,$2,$3,$4)",
     [input.clientId, actor, target, input.action],
@@ -166,9 +179,11 @@ export async function undo(actor: string, id: string) {
       );
     const action = await one(
       db,
-      "SELECT target FROM discovery_actions WHERE id=$1 AND actor=$2",
+      "SELECT target,undone_at FROM discovery_actions WHERE id=$1 AND actor=$2 FOR UPDATE",
       [id, actor],
     );
+    if (!action || action.undone_at)
+      throw new ConflictException("That decision has already changed.");
     if (
       await one(
         db,
@@ -177,6 +192,7 @@ export async function undo(actor: string, id: string) {
       )
     )
       throw new NotFoundException("Profile unavailable.");
+    await consumeAllowance(db, actor, "undos");
     await db.query("UPDATE discovery_actions SET undone_at=now() WHERE id=$1", [
       id,
     ]);

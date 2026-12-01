@@ -34,6 +34,7 @@ function Shell() {
       (pathname === "/" && group !== "(tabs)") ||
       pathname === "/welcome" ||
       pathname === "/demo" ||
+      pathname === "/subscription-return" ||
       pathname === "/reset-password";
     if (ready && !bootstrapError && !token && !publicRoute)
       router.replace("/welcome");

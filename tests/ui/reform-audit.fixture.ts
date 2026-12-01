@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import { gameDefinitionsV2 } from "../../apps/api/src/game-definitions";
 import type { Person, State } from "../../apps/mobile/src/lib/types";
 import type { GameSessionV2 } from "../../apps/mobile/src/lib/gameV2";
+import { catalog } from "../../apps/api/src/billing-catalog";
 
 export const auditIds = {
   me: "91000000-0000-4000-8000-000000000001",
@@ -284,6 +285,19 @@ export async function installAuditFixture(page: Page) {
         ? reply({ message: "Please sign in." }, 401)
         : reply({ csrfToken: "synthetic-audit-session" });
     if (endpoint === "/state") return reply(state);
+    if (endpoint === "/billing")
+      return reply({
+        ...catalog(),
+        configured: false,
+        mode: "test",
+        nativeCheckout: false,
+        demo: state.me.demo,
+        plan: "free",
+        subscription: null,
+        allowance: catalog().limits.free,
+        usage: { likes: 0, undos: 0 },
+        quotasEnabled: false,
+      });
     if (endpoint === "/demo/users")
       return reply({
         items: [

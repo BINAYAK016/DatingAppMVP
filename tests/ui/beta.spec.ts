@@ -260,7 +260,7 @@ test("Sangai post composer offers gallery media and persists a private post", as
   }
 });
 
-test("approved regional annual prices remain a display-only subscription preview", async ({
+test("regional membership comparison keeps demo checkout disabled", async ({
   page,
 }) => {
   const mutations: string[] = [];
@@ -275,20 +275,27 @@ test("approved regional annual prices remain a display-only subscription preview
   await page
     .getByRole("button", { name: "Explore Sangai plans", exact: true })
     .click();
-  await expect(page.getByText("NPR 299.00", { exact: true })).toBeVisible();
-  await page.getByText("Annual · save 20%", { exact: true }).click();
-  await expect(page.getByText("NPR 2,870.40", { exact: true })).toBeVisible();
-  await page.getByText("Australia", { exact: true }).click();
-  await expect(page.getByLabel("Proposed price")).toHaveText("AUD 76.70");
+  await expect(page.getByLabel("Sangai Plus price")).toHaveText("NPR 299.00");
+  await page.getByText("Annual · about 20% less", { exact: true }).click();
+  await expect(page.getByLabel("Sangai Plus price")).toHaveText("NPR 2,870.00");
   await page
-    .getByRole("button", { name: "Preview Sangai Plus", exact: true })
+    .getByRole("button", { name: "Nepal · change country", exact: true })
     .click();
+  await page.getByRole("button", { name: "Australia", exact: true }).click();
+  await expect(page.getByLabel("Sangai Plus price")).toHaveText("AUD 76.70");
+  await page.getByRole("button", { name: "Review Plus", exact: true }).click();
   await expect(
-    page.getByText("Purchases are coming later", { exact: true }),
+    page.getByText(
+      "Demo profiles cannot purchase. Sign in with your own verified account.",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(
-    page.getByText("Your beta account remains Free.", { exact: true }),
-  ).toBeVisible();
+    page.getByRole("button", {
+      name: "Continue to secure checkout",
+      exact: true,
+    }),
+  ).toBeDisabled();
   await expect(page.getByLabel("Selected plan price")).toHaveText("AUD 76.70");
   expect(mutations).toEqual([]);
 });

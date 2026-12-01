@@ -4,6 +4,7 @@ import { pool } from "./db";
 
 export type RequestScope = "api" | "auth" | "otp-send" | "otp-verify";
 export type ActorAction =
+  | "billing"
   | "upload"
   | "profile"
   | "message"
@@ -20,6 +21,7 @@ const ipCaps: Record<RequestScope, number> = {
   "otp-verify": configuredLimit("RATE_OTP_VERIFY_PER_MINUTE", 30),
 };
 const actorCaps: Record<ActorAction, [number, number]> = {
+  billing: [configuredLimit("RATE_BILLING_PER_MINUTE", 10), 60],
   upload: [configuredLimit("RATE_UPLOAD_PER_MINUTE", 10), 60],
   profile: [configuredLimit("RATE_PROFILE_PER_MINUTE", 30), 60],
   message: [configuredLimit("RATE_MESSAGE_PER_MINUTE", 120), 60],
@@ -93,6 +95,11 @@ export function actionForRoute(
   path: string,
 ): ActorAction | undefined {
   const route = path.toLowerCase().replace(/\/+$/, "");
+  if (
+    ["POST", "PATCH", "DELETE"].includes(method) &&
+    route.startsWith("/v1/billing/")
+  )
+    return "billing";
   if (method === "POST") {
     if (route === "/v1/media") return "upload";
     if (route === "/v1/reports") return "report";
