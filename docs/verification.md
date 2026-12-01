@@ -1,5 +1,34 @@
 # Verification record
 
+## Local deployment and prepared EC2 upgrade — 1 December 2026
+
+- The subscription update was started against the existing local `sangai-beta`
+  database and media volumes after private configuration capture and cold-volume
+  backups. Existing auth and Gmail SMTP settings were preserved; no email or push
+  was sent. Local browser origin is `http://localhost:8081`. Billing stays disabled
+  in test mode because no Stripe credentials have been supplied.
+- The image build exposed runtime dependency advisories. Compatible releases are
+  now pinned: NestJS 12.6.3, Express 5.3.0, Multer 2.5.0, Nodemailer 10.6.2 and
+  Zod 4.6.6. The refreshed API lockfile has **zero reported runtime advisories**
+  (`npm audit --omit=dev`, 1 December 2026). The full API/PostgreSQL suite still
+  passes **92/92**, without skips; API/mobile TypeScript pass. Evidence:
+  `artifacts/deployment-patched-api.log` and `artifacts/local-deploy-audit-after.json`.
+- `ops/deploy-prod-ready.sh` prepares the first upgrade from the migrated
+  `e757ce8` installation. It verifies a locally built image/web bundle and GitHub
+  commit, saves the actual running private settings, checks a logical database
+  restore in a temporary database, retains existing media and validates the new
+  API on a loopback candidate port before activation. Its failure handler returns
+  to the old API/web without rewinding the database. It leaves Nginx configuration,
+  DNS and other applications unchanged. See [operator guide](ec2-prod-ready-update.md).
+- Local helper checks pass: Bash syntax, three embedded Python blocks, resolved
+  final/candidate Compose ports, preserved dollar/quote characters, runtime
+  comparison, and rejection of public ports, mismatched database passwords and
+  existing live billing. A non-Linux invocation exits before changing anything.
+- Preparing and checking this helper locally does **not** establish an EC2
+  deployment or a successful remote restore. The operator must run it on EC2 and
+  return its results. Stripe sandbox delivery, native store billing and full
+  production readiness remain outside this deployment evidence.
+
 ## Regional subscriptions and Stripe checkout — 1 December 2026
 
 - Work is isolated on `prod-ready` in `work/SangaiProd`, based on `e757ce8`.
