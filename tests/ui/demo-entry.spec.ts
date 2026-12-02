@@ -1,5 +1,34 @@
 import { expect, test } from "@playwright/test";
 
+test("branded entry opens registration, login, and the fictional account picker", async ({
+  page,
+}) => {
+  for (const choice of ["register", "login", "demo"] as const) {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Sangai", exact: true }),
+    ).toBeVisible();
+    if (choice === "demo") {
+      await page.getByRole("button", { name: "Explore demo accounts" }).click();
+      await expect(
+        page.getByRole("button", { name: "Enter as Aarav" }),
+      ).toBeVisible();
+    } else {
+      const register = choice === "register";
+      await page
+        .getByRole("button", {
+          name: register ? "Continue with email" : "I already have an account",
+        })
+        .click();
+      await expect(
+        page.getByRole("heading", {
+          name: register ? "Make yourself at home" : "Welcome back",
+        }),
+      ).toBeVisible();
+    }
+  }
+});
+
 test("demo entry can retry the first profile request and enter without signup", async ({
   page,
 }) => {

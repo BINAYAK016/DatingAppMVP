@@ -9,6 +9,7 @@ import {
 import { Link, usePathname } from "expo-router";
 import { Avatar, C, Icon, s, T } from "./ui";
 import { useStore } from "../lib/store";
+import { BrandMark } from "./WelcomeBrand";
 import "../web.css";
 
 const destinations = [
@@ -45,7 +46,10 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
       <View style={styles.shell}>
         {wide && (
           <View style={styles.rail}>
-            <Text style={styles.brand}>sangai</Text>
+            <View style={styles.brandRow}>
+              <BrandMark width={42} />
+              <Text style={styles.brand}>Sangai</Text>
+            </View>
             {signedIn ? (
               <>
                 <Text style={[s.small, { marginTop: 8, color: C.textOnTint }]}>
@@ -175,8 +179,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   rail: { width: 240, padding: 24, paddingVertical: 40 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brand: {
-    color: C.primary,
+    color: C.ink,
     fontSize: 34,
     fontWeight: "600",
     letterSpacing: -1.3,

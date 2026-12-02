@@ -223,6 +223,9 @@ test("demo-first entry pages six fictional profiles per group without loading th
   await page.setViewportSize({ width: 360, height: 640 });
   const fixture = await worldFixture(page, { discovery: true });
   await page.goto("/welcome");
+  await page
+    .getByRole("button", { name: "Explore demo accounts", exact: true })
+    .click();
   await expect(page.getByText("Sangai Beta", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Enter as / })).toHaveCount(6);
   await expect(

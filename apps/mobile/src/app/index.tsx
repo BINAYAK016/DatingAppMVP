@@ -1,13 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  Pressable,
-  Linking,
-  StyleSheet,
-  useWindowDimensions,
-} from "react-native";
+import { View, Text, Pressable, Linking, StyleSheet } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { BrandMark, WelcomeBrand } from "../components/WelcomeBrand";
 import { GoogleAuth } from "../components/GoogleAuth";
 import { DemoConfigRecovery } from "../components/DemoConnection";
 import { authMessage } from "../lib/authMessage";
@@ -23,24 +17,17 @@ import {
   Page,
   s,
   C,
-  T,
 } from "../components/ui";
 
-function Brand() {
-  return (
-    <View style={styles.brand}>
-      <Text style={styles.wordmark}>sangai</Text>
-      <View style={styles.brandSymbol}>
-        <Icon name="heart-outline" size={19} color={C.primary} />
-      </View>
-    </View>
-  );
-}
 export default function Welcome() {
-  const { account } = useLocalSearchParams<{ account?: string }>();
-  const compact = useWindowDimensions().height < 740;
+  const { account, entry } = useLocalSearchParams<{
+    account?: string;
+    entry?: string;
+  }>();
   const st = useStore();
-  const [mode, setMode] = useState<"welcome" | "login" | "register">("welcome"),
+  const [mode, setMode] = useState<"welcome" | "login" | "register">(
+      entry === "login" || entry === "register" ? entry : "welcome",
+    ),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [accepted, setAccepted] = useState(false),
@@ -95,91 +82,22 @@ export default function Welcome() {
   const back = () => setMode("welcome");
   return (
     <>
-      <Page>
-        <View
-          style={[
-            styles.topbar,
-            compact && { paddingVertical: 0, marginBottom: 12 },
-          ]}
-        >
-          {mode !== "welcome" && (
-            <IconButton name="arrow-back" label="Back" onPress={back} />
-          )}
-          <Brand />
-        </View>
+      <Page padding={mode === "welcome" ? 0 : 20}>
         {mode === "welcome" ? (
-          <>
-            <View
-              style={[
-                styles.connectionArt,
-                compact && { height: 56, marginBottom: 16 },
-              ]}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <View
-                style={[
-                  styles.connectionCircle,
-                  styles.circleLeft,
-                  compact && { width: 56, height: 56, borderRadius: 28 },
-                ]}
-              />
-              <View
-                style={[
-                  styles.connectionCircle,
-                  styles.circleRight,
-                  compact && { width: 56, height: 56, borderRadius: 28 },
-                ]}
-              />
-              <View
-                style={[
-                  styles.connectionHeart,
-                  compact && { width: 44, height: 44, borderRadius: 22 },
-                ]}
-              >
-                <Icon
-                  name="heart-outline"
-                  size={compact ? 32 : 44}
-                  color={C.primary}
-                />
-              </View>
-            </View>
-            <Text style={styles.eyebrow}>ROOM FOR A REAL CONNECTION</Text>
-            <Text accessibilityRole="header" style={styles.display}>
-              Meet people.{"\n"}Find your together.
-            </Text>
-            <Text
-              style={[
-                s.body,
-                styles.welcomeBody,
-                compact && { marginTop: 12, marginBottom: 20 },
-              ]}
-            >
-              {compact
-                ? "Find people who get you. Share the everyday."
-                : "A new connection. A good conversation. A little closer to someone who gets you."}
-            </Text>
-            <View style={styles.actionStack}>
-              <GoogleAuth />
-              <Button
-                title="Continue with email"
-                onPress={() => setMode("register")}
-                icon="mail-outline"
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="I already have an account"
-                onPress={() => setMode("login")}
-                style={styles.textAction}
-              >
-                <Text style={s.body}>
-                  Already a member? <Text style={s.link}>Log in</Text>
-                </Text>
-              </Pressable>
-            </View>
-          </>
+          <WelcomeBrand
+            onRegister={() => setMode("register")}
+            onLogin={() => setMode("login")}
+            onExplore={
+              st.demoMode ? () => router.replace("/demo?profiles=1") : undefined
+            }
+          />
         ) : (
           <>
+            <View style={styles.topbar}>
+              <IconButton name="arrow-back" label="Back" onPress={back} />
+              <BrandMark width={36} />
+              <Text style={s.h2}>Sangai</Text>
+            </View>
             <Text
               accessibilityRole="header"
               style={[s.title, styles.formTitle]}
@@ -288,11 +206,11 @@ export default function Welcome() {
           </>
         )}
         <View style={styles.footer}>
-          {st.demoMode && (
+          {st.demoMode && mode !== "welcome" && (
             <Button
               title="Explore demo accounts"
               secondary
-              onPress={() => router.replace("/demo")}
+              onPress={() => router.replace("/demo?profiles=1")}
             />
           )}
           <Pressable
@@ -353,101 +271,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 20,
   },
-  brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  wordmark: {
-    fontSize: 30,
-    fontWeight: "600",
-    color: C.ink,
-    letterSpacing: -1.2,
-  },
-  brandSymbol: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: C.blush,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  connectionArt: {
-    height: 136,
-    backgroundColor: C.peach,
-    borderRadius: 28,
-    width: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  connectionCircle: {
-    position: "absolute",
-    width: 94,
-    height: 108,
-    borderTopLeftRadius: 48,
-    borderTopRightRadius: 48,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-  },
-  circleLeft: {
-    backgroundColor: C.blush,
-    transform: [{ translateX: -38 }, { rotate: "-12deg" }],
-  },
-  circleRight: {
-    backgroundColor: C.lavender,
-    transform: [{ translateX: 38 }, { rotate: "12deg" }],
-  },
-  connectionHeart: {
-    width: 64,
-    height: 64,
-    borderRadius: 40,
-    backgroundColor: C.bg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  eyebrow: {
-    color: C.brandTextOnTint,
-    fontSize: 11,
-    lineHeight: 18,
-    letterSpacing: 1.6,
-    fontWeight: "700",
-    marginBottom: 12,
-  },
-  display: {
-    fontFamily: T.font.editorial,
-    fontSize: 40,
-    lineHeight: 46,
-    fontWeight: "400",
-    color: C.ink,
-    letterSpacing: -1.2,
-  },
-  welcomeBody: {
-    marginTop: 16,
-    marginBottom: 28,
-    maxWidth: 460,
-    color: C.muted,
-  },
-  actionStack: { gap: 12 },
   textAction: {
     minHeight: 48,
     justifyContent: "center",
     alignItems: "center",
     paddingVertical: 12,
-  },
-  demoEntry: { marginTop: 24, gap: 8 },
-  inlineDemo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: C.blush,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    minHeight: 56,
-    marginBottom: 24,
-  },
-  centerCaption: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: C.muted,
-    textAlign: "center",
   },
   formTitle: { marginTop: 12, marginBottom: 12 },
   policyRow: {
@@ -462,15 +290,6 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     minHeight: 48,
   },
-  demoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: C.line,
-  },
-  demoError: { gap: 16, paddingVertical: 24 },
   footer: { marginTop: 24 },
   footerLink: { minHeight: 44, justifyContent: "center" },
 });

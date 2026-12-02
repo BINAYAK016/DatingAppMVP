@@ -3,6 +3,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { connectionSettingsEnabled } from "../lib/connection";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { DemoAvatarArt } from "../components/DemoAvatarArt";
+import { WelcomeBrand } from "../components/WelcomeBrand";
 import {
   DemoConfigRecovery,
   DemoConnectionSettings,
@@ -33,7 +34,11 @@ export default function Demo() {
 
 function DemoSelector() {
   const st = useStore();
-  const { account } = useLocalSearchParams<{ account?: string }>();
+  const { account, profiles } = useLocalSearchParams<{
+    account?: string;
+    profiles?: string;
+  }>();
+  const showWelcome = !st.token && profiles !== "1" && account !== "1";
   const autoOpening = useRef(false);
   const [group, setGroup] = useState<DemoGroup>("men");
   const [settings, setSettings] = useState(false);
@@ -103,120 +108,141 @@ function DemoSelector() {
   }, [account, st.token, st.data, openOwnAccount]);
   return (
     <>
-      <Page>
-        <Header title="Sangai Beta" eyebrow="DEMO MODE" action={<View />} />
-        <Text style={[s.body, { marginBottom: 6 }]}>
-          Explore with a fictional profile.
-        </Text>
-        <Text style={[s.small, { marginBottom: 12 }]}>
-          All 30 profiles are fictional adults. No signup needed.
-        </Text>
-        <Text
-          style={[
-            s.small,
-            {
-              color: C.textOnTint,
-              fontSize: 13,
-              lineHeight: 18,
-              padding: 12,
-              backgroundColor: C.lavender,
-              borderRadius: 14,
-              marginBottom: 16,
-            },
-          ]}
-        >
-          Demo accounts are shared. Other testers can see their activity or
-          reset the demo world. Use fictional messages, photos and profile
-          details.
-        </Text>
-        <View style={{ marginBottom: 24 }}>
-          <Button
-            title={
-              leaving
-                ? "Opening your account…"
-                : ownAccountActive
-                  ? "Return to my account"
-                  : "Use my own account"
+      <Page padding={0}>
+        {showWelcome && (
+          <WelcomeBrand
+            onRegister={() =>
+              router.push({
+                pathname: "/welcome",
+                params: { account: "1", entry: "register" },
+              })
             }
-            secondary
-            disabled={busy || (!!st.token && !st.data)}
-            onPress={() => void openOwnAccount()}
+            onLogin={() =>
+              router.push({
+                pathname: "/welcome",
+                params: { account: "1", entry: "login" },
+              })
+            }
+            onExplore={() => router.setParams({ profiles: "1" })}
           />
-        </View>
-        {!!st.data?.me.demo && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Return to current demo account"
-            disabled={busy}
-            onPress={() => router.replace("/(tabs)")}
-            style={styles.returnLink}
-          >
-            <Icon name="arrow-back" size={18} color={C.primary} />
-            <Text style={s.link}>Return as {st.data.me.name}</Text>
-          </Pressable>
         )}
-        <Text accessibilityRole="header" style={[s.h2, { marginBottom: 14 }]}>
-          Choose a profile
-        </Text>
-        <View style={[s.wrap, { marginBottom: 20 }]}>
-          {DEMO_GROUPS.map((item) => (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={item.title}
-              accessibilityState={{
-                selected: group === item.id,
-                disabled: busy,
-              }}
-              aria-pressed={group === item.id}
-              disabled={busy}
-              onPress={() => {
-                setGroup(item.id);
-                setEntryError("");
-              }}
-              style={[
-                styles.group,
-                group === item.id && styles.selectedGroup,
-                busy && { opacity: 0.5 },
-              ]}
-            >
-              <Text style={[s.label, group === item.id && { color: C.white }]}>
-                {item.title} · {st.demoConfig?.groups[item.id] ?? 10}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        {!!entryError && (
-          <Text
-            accessibilityRole="alert"
-            style={[s.body, { color: C.red, marginBottom: 16 }]}
-          >
-            {entryError}
+        <View style={{ padding: 20 }}>
+          <Header title="Sangai Beta" eyebrow="DEMO MODE" action={<View />} />
+          <Text style={[s.body, { marginBottom: 6 }]}>
+            Explore with a fictional profile.
           </Text>
-        )}
-        <DemoUsers
-          key={`${st.url}:${group}`}
-          group={group}
-          entering={entering}
-          busy={busy}
-          onEnter={enter}
-        />
-        <View style={{ gap: 12, marginTop: 20 }}>
-          {connectionSettingsEnabled && (
-            <Button
-              title="Connection settings"
-              secondary
-              disabled={busy}
-              onPress={() => setSettings(true)}
-            />
-          )}
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => void Linking.openURL(st.url + "/policies")}
-            style={styles.policy}
+          <Text style={[s.small, { marginBottom: 12 }]}>
+            All 30 profiles are fictional adults. No signup needed.
+          </Text>
+          <Text
+            style={[
+              s.small,
+              {
+                color: C.textOnTint,
+                fontSize: 13,
+                lineHeight: 18,
+                padding: 12,
+                backgroundColor: C.lavender,
+                borderRadius: 14,
+                marginBottom: 16,
+              },
+            ]}
           >
-            <Text style={s.small}>Privacy, safety & beta terms</Text>
-          </Pressable>
+            Demo accounts are shared. Other testers can see their activity or
+            reset the demo world. Use fictional messages, photos and profile
+            details.
+          </Text>
+          <View style={{ marginBottom: 24 }}>
+            <Button
+              title={
+                leaving
+                  ? "Opening your account…"
+                  : ownAccountActive
+                    ? "Return to my account"
+                    : "Use my own account"
+              }
+              secondary
+              disabled={busy || (!!st.token && !st.data)}
+              onPress={() => void openOwnAccount()}
+            />
+          </View>
+          {!!st.data?.me.demo && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Return to current demo account"
+              disabled={busy}
+              onPress={() => router.replace("/(tabs)")}
+              style={styles.returnLink}
+            >
+              <Icon name="arrow-back" size={18} color={C.primary} />
+              <Text style={s.link}>Return as {st.data.me.name}</Text>
+            </Pressable>
+          )}
+          <Text accessibilityRole="header" style={[s.h2, { marginBottom: 14 }]}>
+            Choose a profile
+          </Text>
+          <View style={[s.wrap, { marginBottom: 20 }]}>
+            {DEMO_GROUPS.map((item) => (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
+                accessibilityState={{
+                  selected: group === item.id,
+                  disabled: busy,
+                }}
+                aria-pressed={group === item.id}
+                disabled={busy}
+                onPress={() => {
+                  setGroup(item.id);
+                  setEntryError("");
+                }}
+                style={[
+                  styles.group,
+                  group === item.id && styles.selectedGroup,
+                  busy && { opacity: 0.5 },
+                ]}
+              >
+                <Text
+                  style={[s.label, group === item.id && { color: C.white }]}
+                >
+                  {item.title} · {st.demoConfig?.groups[item.id] ?? 10}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {!!entryError && (
+            <Text
+              accessibilityRole="alert"
+              style={[s.body, { color: C.red, marginBottom: 16 }]}
+            >
+              {entryError}
+            </Text>
+          )}
+          <DemoUsers
+            key={`${st.url}:${group}`}
+            group={group}
+            entering={entering}
+            busy={busy}
+            onEnter={enter}
+          />
+          <View style={{ gap: 12, marginTop: 20 }}>
+            {connectionSettingsEnabled && (
+              <Button
+                title="Connection settings"
+                secondary
+                disabled={busy}
+                onPress={() => setSettings(true)}
+              />
+            )}
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => void Linking.openURL(st.url + "/policies")}
+              style={styles.policy}
+            >
+              <Text style={s.small}>Privacy, safety & beta terms</Text>
+            </Pressable>
+          </View>
         </View>
       </Page>
       <DemoConnectionSettings

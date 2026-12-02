@@ -273,7 +273,7 @@ for (const viewport of [
         );
       };
       const out = { active: false };
-      const welcome = "Meet people.\nFind your together.";
+      const welcome = "Get started";
       await capture("welcome", "/welcome?account=1", welcome, out);
       await capture("welcome-alias-root", "/?account=1", welcome, out);
       await capture("register", "/welcome?account=1", welcome, out, async () =>

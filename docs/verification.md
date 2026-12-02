@@ -1,5 +1,13 @@
 # Verification record
 
+## Crane-heart welcome, 2 December 2026
+
+The personal-account welcome and the signed-out demo landing use the supplied
+crane-heart art. The launcher and web favicon use the emblem without the wordmark.
+Mobile TypeScript, Expo lint and the web export passed. Chrome rendered the logo
+and opened login at 390 × 844 and 1440 × 950. The isolated browser checks exercised
+registration, login, demo entry and the paginated fictional profile selector.
+
 ## GitHub-based EC2 build route — 1 December 2026
 
 - Added a build-only operator helper and streaming image/web packager. These
