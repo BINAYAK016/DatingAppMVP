@@ -50,7 +50,7 @@
   },
   "private": true,
   "overrides": {
-    "decode-uri-component": "0.5.0",
+    "decode-uri-component": "0.5.1",
     "xcode": {
       "uuid": "11.1.1"
     }

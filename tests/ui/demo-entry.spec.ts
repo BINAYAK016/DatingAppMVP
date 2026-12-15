@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+test("demo deep links decode profile selection and tolerate malformed extra values", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  for (const extra of [encodeURIComponent("संगै"), "%E0%A4%A"]) {
+    await page.goto(`/demo?profiles=%31&invite=${extra}`);
+    await expect(
+      page.getByRole("button", { name: "Enter as Aarav", exact: true }),
+    ).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
 test("branded entry opens registration, login, and the fictional account picker", async ({
   page,
 }) => {
