@@ -10,7 +10,6 @@ import type { GameSessionV2 } from "../../apps/mobile/src/lib/gameV2";
 
 const api = TEST_API_ORIGIN + "/v1";
 const aarav = "10000000-0000-4000-8000-000000000001";
-const pema = "10000000-0000-4000-8000-000000000019";
 const tavi = "10000000-0000-4000-8000-000000000027";
 
 // The shared fictional world is explicitly restored around this journey.
@@ -210,13 +209,6 @@ test("real demo perspectives create a mutual match, chat and complete four expli
         page
           .getByTestId("discovery-profile")
           .filter({ visible: true })
-          .filter({ hasText: "Pema" }),
-      ).toBeVisible();
-      expect((await swipe(page, pema, "pass")).matched).toBe(false);
-      await expect(
-        page
-          .getByTestId("discovery-profile")
-          .filter({ visible: true })
           .filter({ hasText: "Tavi" }),
       ).toBeVisible();
       expect((await swipe(page, tavi, "like")).matched).toBe(false);
@@ -230,14 +222,11 @@ test("real demo perspectives create a mutual match, chat and complete four expli
         .getByRole("button", { name: "Switch demo user", exact: true })
         .click();
       await page
-        .getByRole("button", { name: "LGBTQ+ / Other", exact: true })
+        .getByRole("button", { name: "LGBTQ+", exact: true })
         .click();
       await expect(
         page.getByRole("button", { name: "Enter as Tavi", exact: true }),
-      ).toHaveCount(0);
-      await page
-        .getByRole("button", { name: "Load more profiles", exact: true })
-        .click();
+      ).toBeVisible();
       await enter(page, "Tavi");
       await expect(
         page

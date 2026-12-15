@@ -1,5 +1,7 @@
 # Controlled Sangai demo world
 
+> The December phone build shows six AI portraits. See [the current setup](beta.md#december-phone-preview) for a fresh six-person database. The inventory, pagination and reset walkthrough below describe the older 30-person QA catalog (`DEMO_CATALOG=legacy`). The current client limits its selector to six on both servers. Never run a shared reset to upgrade an existing installation.
+
 This is a private, synthetic environment for exploring the actual **Profile → Discover → Like → Match → Chat → Stories → Games → Sangai → Plan a Date → Profile** journey. It uses the existing native Android/iOS app, PostgreSQL-backed matching and consent, private media, chat and games. It is not a separate simulated frontend or a public dating population.
 
 ## Start and enter

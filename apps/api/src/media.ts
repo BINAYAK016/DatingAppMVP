@@ -363,6 +363,23 @@ export async function sendAuthorizedMedia(
     );
   }
   try {
+    if (thumbnail && media.kind === "image" && !res.req.headers.range) {
+      const bytes = await sharp(await file.readFile(), {
+        limitInputPixels: 40000000,
+      })
+        .rotate()
+        .resize(192, 192, { fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+      res
+        .set({
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        })
+        .send(bytes);
+      return;
+    }
     const info = await file.stat();
     const range = res.req.headers.range;
     let start: number | undefined, end: number | undefined;

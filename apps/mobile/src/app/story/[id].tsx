@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../../theme";
 import React, {
   useCallback,
   useEffect,
@@ -19,20 +20,22 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useStore } from "../../lib/store";
+import { rememberStory } from "../../lib/storyViews";
+import { prepareGameConversation } from "../../lib/gameChatBridge";
 import { StoryPlayer } from "../../components/StoryPlayer";
 import {
   Avatar,
   BottomSheet,
   Button,
-  C,
   Empty,
   IconButton,
   Skeleton,
-  T,
-  s,
 } from "../../components/ui";
 
 export default function Story() {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const { id: entryId, moment } = useLocalSearchParams<{
     id: string;
     moment?: string;
@@ -72,6 +75,9 @@ export default function Story() {
   const previousId = previous?.id;
   const paused = options || held || reading || manualPause;
   const active = focused && foreground && !!st.token;
+  useEffect(() => {
+    if (active && ready && valid) rememberStory(st.sessionKey, id);
+  }, [active, ready, valid, st.sessionKey, id]);
   const back = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace("/(tabs)/chat");
@@ -259,10 +265,20 @@ export default function Story() {
           {story.author.id !== st.data?.me.id && (
             <View style={styles.footer}>
               <Button
-                title="Start a conversation"
+                title={`Reply to ${story.author.name}`}
                 secondary
                 icon="chatbubble-outline"
-                onPress={() => router.push(`/chat/${story.author.id}`)}
+                onPress={() => {
+                  if (!st.data || Date.parse(story.expires_at) <= Date.now())
+                    return;
+                  prepareGameConversation(
+                    st.data.me.id,
+                    story.author.id,
+                    "About your story… ",
+                    st.url,
+                  );
+                  router.replace(`/chat/${story.author.id}`);
+                }}
               />
             </View>
           )}
@@ -347,69 +363,71 @@ function StoryTap({
     />
   );
 }
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: C.bg,
-    width: "100%",
-    maxWidth: 600,
-    alignSelf: "center",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  name: { fontSize: 16, color: C.ink, fontWeight: "600", marginBottom: 2 },
-  content: {
-    flex: 1,
-    overflow: "hidden",
-    backgroundColor: C.blush,
-    borderRadius: T.radius.card,
-    marginHorizontal: 8,
-  },
-  gestures: { ...StyleSheet.absoluteFill, bottom: 60, flexDirection: "row" },
-  caption: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    maxHeight: "30%",
-    flexGrow: 0,
-    backgroundColor: "rgba(255,251,248,0.94)",
-  },
-  captionText: { fontSize: 16, lineHeight: 24, color: C.ink },
-  textMoment: { flex: 1 },
-  textContent: { flexGrow: 1, justifyContent: "center", padding: 28 },
-  quote: {
-    fontFamily: T.font.editorial,
-    fontSize: 32,
-    lineHeight: 42,
-    color: C.ink,
-    fontWeight: "400",
-    letterSpacing: -0.5,
-  },
-  footer: { paddingHorizontal: 16, paddingVertical: 10 },
-  progress: {
-    flexDirection: "row",
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-  },
-  segment: {
-    flex: 1,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: C.line,
-    overflow: "hidden",
-  },
-  fill: { height: "100%", backgroundColor: C.primary },
-  expired: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    gap: 16,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: C.bg,
+      width: "100%",
+      maxWidth: 600,
+      alignSelf: "center",
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    name: { fontSize: 16, color: C.ink, fontWeight: "600", marginBottom: 2 },
+    content: {
+      flex: 1,
+      overflow: "hidden",
+      backgroundColor: C.blush,
+      borderRadius: T.radius.card,
+      marginHorizontal: 8,
+    },
+    gestures: { ...StyleSheet.absoluteFill, bottom: 60, flexDirection: "row" },
+    caption: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      maxHeight: "30%",
+      flexGrow: 0,
+      backgroundColor: "rgba(255,251,248,0.94)",
+    },
+    captionText: { fontSize: 16, lineHeight: 24, color: C.ink },
+    textMoment: { flex: 1 },
+    textContent: { flexGrow: 1, justifyContent: "center", padding: 28 },
+    quote: {
+      fontFamily: T.font.editorial,
+      fontSize: 32,
+      lineHeight: 42,
+      color: C.ink,
+      fontWeight: "400",
+      letterSpacing: -0.5,
+    },
+    footer: { paddingHorizontal: 16, paddingVertical: 10 },
+    progress: {
+      flexDirection: "row",
+      gap: 4,
+      paddingHorizontal: 12,
+      paddingTop: 8,
+    },
+    segment: {
+      flex: 1,
+      height: 3,
+      borderRadius: 2,
+      backgroundColor: C.line,
+      overflow: "hidden",
+    },
+    fill: { height: "100%", backgroundColor: C.primary },
+    expired: {
+      flex: 1,
+      justifyContent: "center",
+      paddingHorizontal: 24,
+      gap: 16,
+    },
+  }),
+);

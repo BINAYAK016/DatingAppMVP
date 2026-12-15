@@ -16,5 +16,5 @@ export type DemoUsersPage = { items: DemoPerson[]; nextCursor: string | null };
 export const DEMO_GROUPS: { id: DemoGroup; title: string }[] = [
   { id: "men", title: "Men" },
   { id: "women", title: "Women" },
-  { id: "lgbtq", title: "LGBTQ+ / Other" },
+  { id: "lgbtq", title: "LGBTQ+" },
 ];

@@ -3,10 +3,10 @@ import type { DemoGroup, DemoPerson } from "../../apps/mobile/src/lib/demo";
 
 const groups: DemoGroup[] = ["men", "women", "lgbtq"];
 function demoPerson(group: DemoGroup, index: number): DemoPerson {
-  const prefix = { men: "81", women: "82", lgbtq: "83" }[group];
+  const fixtureId = {men:[1,4],women:[2,5],lgbtq:[25,27]}[group][index];
   const noun = { men: "Man", women: "Woman", lgbtq: "Person" }[group];
   return {
-    id: `${prefix}000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    id: `10000000-0000-4000-8000-${String(fixtureId??100+index).padStart(12, "0")}`,
     name: `Fictional ${noun} ${index + 1}`,
     age: 21 + index,
     city: "Kathmandu",
@@ -217,7 +217,7 @@ async function worldFixture(
   };
 }
 
-test("demo-first entry pages six fictional profiles per group without loading the whole world", async ({
+test("the portrait selector shows only the two featured adults per group on a legacy server", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 640 });
@@ -227,22 +227,14 @@ test("demo-first entry pages six fictional profiles per group without loading th
     .getByRole("button", { name: "Explore demo accounts", exact: true })
     .click();
   await expect(page.getByText("Sangai Beta", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Enter as / })).toHaveCount(6);
+  await expect(page.getByRole("button", { name: /^Enter as / })).toHaveCount(2);
   await expect(
     page.getByRole("button", { name: "Continue with email", exact: true }),
   ).toHaveCount(0);
   expect(fixture.queries.map((query) => query.get("group"))).toEqual(["men"]);
-  expect(fixture.queries[0].get("limit")).toBe("6");
-  await page
-    .getByRole("button", { name: "Load more profiles", exact: true })
-    .click();
-  await expect(page.getByRole("button", { name: /^Enter as / })).toHaveCount(
-    10,
-  );
-  await expect(
-    page.getByRole("button", { name: "Load more profiles", exact: true }),
-  ).toHaveCount(0);
-  expect(fixture.queries[1].get("cursor")).toBe("6");
+  expect(fixture.queries[0].get("limit")).toBe("10");
+  await expect(page.getByText(/AI-generated portraits/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Load more profiles"})).toHaveCount(0);
   await page.getByRole("button", { name: "Women", exact: true }).click();
   await expect(
     page.getByRole("button", {
@@ -250,9 +242,9 @@ test("demo-first entry pages six fictional profiles per group without loading th
       exact: true,
     }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Enter as / })).toHaveCount(6);
+  await expect(page.getByRole("button", { name: /^Enter as / })).toHaveCount(2);
   await page
-    .getByRole("button", { name: "LGBTQ+ / Other", exact: true })
+    .getByRole("button", { name: "LGBTQ+", exact: true })
     .click();
   await expect(
     page.getByRole("button", {
@@ -442,7 +434,7 @@ test("demo configuration and selector outages have retry recovery without flashi
   await page
     .getByRole("button", { name: "Retry loading demos", exact: true })
     .click();
-  await expect(page.getByRole("button", { name: /^Enter as / })).toHaveCount(6);
+  await expect(page.getByRole("button", { name: /^Enter as / })).toHaveCount(2);
   expect(fixture.entries).toEqual([]);
   expect(fixture.unexpected).toEqual([]);
 });

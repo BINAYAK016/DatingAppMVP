@@ -404,10 +404,12 @@ class ApiController {
         messages_enabled: z.boolean().optional(),
         interactions_enabled: z.boolean().optional(),
         data_saver: z.boolean().optional(),
+        read_receipts: z.boolean().optional(),
+        typing_visible: z.boolean().optional(),
       })
       .parse(b);
     await pool.query(
-      "UPDATE users SET paused=COALESCE($2,paused),notifications=COALESCE($3,notifications),posts_visible=COALESCE($4,posts_visible),stories_visible=COALESCE($5,stories_visible),messages_enabled=COALESCE($6,messages_enabled),interactions_enabled=COALESCE($7,interactions_enabled),data_saver=COALESCE($8,data_saver) WHERE id=$1",
+      "UPDATE users SET paused=COALESCE($2,paused),notifications=COALESCE($3,notifications),posts_visible=COALESCE($4,posts_visible),stories_visible=COALESCE($5,stories_visible),messages_enabled=COALESCE($6,messages_enabled),interactions_enabled=COALESCE($7,interactions_enabled),data_saver=COALESCE($8,data_saver),read_receipts=COALESCE($9,read_receipts),typing_visible=COALESCE($10,typing_visible) WHERE id=$1",
       [
         r.actor,
         d.paused ?? null,
@@ -417,9 +419,43 @@ class ApiController {
         d.messages_enabled ?? null,
         d.interactions_enabled ?? null,
         d.data_saver ?? null,
+        d.read_receipts ?? null,
+        d.typing_visible ?? null,
       ],
     );
     return { ok: true };
+  }
+  @Patch("v1/profile/gallery") orderGallery(
+    @Req() r: AuthRequest,
+    @Body() b: any,
+  ) {
+    const ids = z.array(uuid).min(1).max(6).parse(b?.ids);
+    return tx(async (db) => {
+      await one(db, "SELECT id FROM users WHERE id=$1 FOR UPDATE", [r.actor]);
+      const gallery = await rows(
+        db,
+        "SELECT p.media_id,m.kind FROM profile_media p JOIN media m ON m.id=p.media_id WHERE p.user_id=$1 FOR UPDATE OF p",
+        [r.actor],
+      );
+      if (
+        new Set(ids).size !== ids.length ||
+        gallery.length !== ids.length ||
+        gallery.some((m) => !ids.includes(m.media_id)) ||
+        !gallery.some((m) => m.media_id === ids[0] && m.kind === "image")
+      )
+        throw new BadRequestException(
+          "Refresh your gallery and start with a photo.",
+        );
+      await db.query(
+        "UPDATE profile_media SET position=array_position($2::uuid[],media_id)-1 WHERE user_id=$1",
+        [r.actor, ids],
+      );
+      await db.query("UPDATE users SET avatar_id=$2 WHERE id=$1", [
+        r.actor,
+        ids[0],
+      ]);
+      return { ok: true };
+    });
   }
   @Post("v1/profile/photo") photo(@Req() r: AuthRequest, @Body() b: any) {
     return tx(async (db) => {
@@ -610,6 +646,30 @@ class ApiController {
       r.actor,
     ]);
     return { ok: true };
+  }
+  @Get("v1/chat/:target/updates") updates(
+    @Req() r: AuthRequest,
+    @Param("target") t: string,
+    @Query("cursor") cursor: string,
+  ) {
+    return interactions.awaitChanges(
+      r.actor,
+      uuid.parse(t),
+      uuid.parse(cursor),
+    );
+  }
+  @Post("v1/chat/:target/typing") typing(
+    @Req() r: AuthRequest,
+    @Param("target") t: string,
+  ) {
+    return interactions.typing(r.actor, uuid.parse(t));
+  }
+  @Patch("v1/chat/:target/reaction") reaction(
+    @Req() r: AuthRequest,
+    @Param("target") t: string,
+    @Body() b: unknown,
+  ) {
+    return interactions.react(r.actor, uuid.parse(t), b);
   }
   @Get("v1/chat/:target") chat(
     @Req() r: AuthRequest,

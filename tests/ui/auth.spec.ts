@@ -108,7 +108,7 @@ test("successful authentication with an unavailable state request has explicit r
     .getByLabel("Email", { exact: true })
     .fill("synthetic-auth@example.test");
   await page
-    .getByLabel("Password · at least 10 characters", { exact: true })
+    .getByLabel("Password", { exact: true })
     .fill("synthetic-fixture-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
@@ -298,7 +298,7 @@ test("password reset reads a local email code, rejects a wrong code and signs in
       .click();
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page
-      .getByLabel("Password · at least 10 characters", { exact: true })
+      .getByLabel("Password", { exact: true })
       .fill(newPassword);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(

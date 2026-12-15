@@ -275,15 +275,16 @@ test("regional membership comparison keeps demo checkout disabled", async ({
   await page
     .getByRole("button", { name: "Explore Sangai plans", exact: true })
     .click();
-  await expect(page.getByLabel("Sangai Plus price")).toHaveText("NPR 299.00");
-  await page.getByText("Annual · about 20% less", { exact: true }).click();
-  await expect(page.getByLabel("Sangai Plus price")).toHaveText("NPR 2,870.00");
+  await page.getByRole("button", { name: "Monthly", exact: true }).click();
+  await expect(page.getByLabel("Sangai Plus price")).toHaveText("NPR 299");
+  await page.getByText("Annual · save 20%", { exact: true }).click();
+  await expect(page.getByLabel("Sangai Plus price")).toHaveText("NPR 239");
   await page
     .getByRole("button", { name: "Nepal · change country", exact: true })
     .click();
   await page.getByRole("button", { name: "Australia", exact: true }).click();
-  await expect(page.getByLabel("Sangai Plus price")).toHaveText("AUD 76.70");
-  await page.getByRole("button", { name: "Review Plus", exact: true }).click();
+  await expect(page.getByLabel("Sangai Plus price")).toHaveText("AUD 6.39");
+  await page.getByRole("button", { name: "Choose Plus", exact: true }).click();
   await expect(
     page.getByText(
       "Demo profiles cannot purchase. Sign in with your own verified account.",

@@ -1,19 +1,18 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { BirthPicker } from "./BirthPicker";
 import { router } from "expo-router";
 import {
   Avatar,
   BottomSheet,
   Button,
-  C,
-  T,
   Chip,
   Field,
   Icon,
   PersonImage,
   PrivateImage,
   SelectionTile,
-  s,
 } from "./ui";
 import { useStore } from "../lib/store";
 import { CITIES, INTERESTS, State } from "../lib/types";
@@ -64,10 +63,48 @@ export function ProfileForm({
   me: State["me"];
   editing?: boolean;
 }) {
+  const { C, T, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore();
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const removalPending = useRef(false);
+  const gallery = React.useMemo(
+    () => (me.media ?? []).filter((m) => m.id !== me.avatar_id),
+    [me.media, me.avatar_id],
+  );
+  const [drag, setDrag] = useState<number | null>(null);
+  const [galleryWidth, setGalleryWidth] = useState(0);
+  const reorder = React.useCallback(
+    async (from: number, to: number) => {
+      if (
+        from === to ||
+        to < -1 ||
+        to >= gallery.length ||
+        !me.avatar_id ||
+        removalPending.current
+      )
+        return;
+      const ids = [me.avatar_id, ...gallery.map((m) => m.id)];
+      const [moving] = ids.splice(from + 1, 1);
+      ids.splice(to + 1, 0, moving);
+      if (to === -1 && gallery[from].kind === "video") return;
+      removalPending.current = true;
+      setRemoving(true);
+      try {
+        await st.request("/profile/gallery", { ids }, "PATCH");
+        await st.refresh();
+        st.toast("Photo order saved.");
+      } catch (e: any) {
+        st.toast(e.message);
+      } finally {
+        removalPending.current = false;
+        setRemoving(false);
+      }
+    },
+    [gallery, me.avatar_id, st],
+  );
   const removeMedia = async () => {
     if (!removeId || removalPending.current) return;
     removalPending.current = true;
@@ -101,6 +138,26 @@ export function ProfileForm({
         <Chip
           key={v}
           label={v}
+          icon={
+            items === INTERESTS
+              ? (
+                  [
+                    "cafe-outline",
+                    "trail-sign-outline",
+                    "color-palette-outline",
+                    "musical-notes-outline",
+                    "restaurant-outline",
+                    "airplane-outline",
+                    "book-outline",
+                    "camera-outline",
+                    "fitness-outline",
+                    "game-controller-outline",
+                    "film-outline",
+                    "footsteps-outline",
+                  ] as const
+                )[items.indexOf(v)]
+              : undefined
+          }
           selected={current.includes(v)}
           onPress={() => onChange(toggle(current, v))}
         />
@@ -135,10 +192,22 @@ export function ProfileForm({
           />
           {!editing && (
             <>
+              <BirthPicker
+                value={d.birthDate}
+                onSelect={(date) => set("birthDate", date)}
+              />
               <Field
                 label="Date of birth · YYYY-MM-DD"
                 value={d.birthDate}
-                onChangeText={(v) => set("birthDate", v)}
+                onChangeText={(v) => {
+                  const digits = v.replace(/\D/g, "").slice(0, 8);
+                  set(
+                    "birthDate",
+                    [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6)]
+                      .filter(Boolean)
+                      .join("-"),
+                  );
+                }}
                 placeholder="YYYY-MM-DD"
                 hint="For example, 1998-04-23."
               />
@@ -210,38 +279,94 @@ export function ProfileForm({
           </View>
           {editing && (
             <>
-              <View style={styles.gallery}>
-                {me.media
-                  ?.filter((m) => m.id !== me.avatar_id)
-                  .map((m) => (
-                    <View key={m.id} style={styles.galleryTile}>
-                      {m.kind === "video" ? (
-                        <View style={styles.videoTile}>
-                          <Icon
-                            name="videocam-outline"
-                            size={32}
-                            color={C.primary}
-                          />
-                          <Text style={s.small}>Profile video</Text>
-                        </View>
-                      ) : (
-                        <PrivateImage
-                          id={m.id}
-                          style={StyleSheet.absoluteFill}
+              {st.data?.features?.galleryOrder && gallery.length > 1 && (
+                <Text style={[s.small, { marginBottom: 12 }]}>
+                  Drag the grip to reorder. Tap the star to make a photo your
+                  cover.
+                </Text>
+              )}
+              <View
+                style={styles.gallery}
+                onLayout={(e) => {
+                  setGalleryWidth(e.nativeEvent.layout.width);
+                }}
+              >
+                {gallery.map((m, index) => (
+                  <View
+                    key={m.id}
+                    style={[
+                      styles.galleryTile,
+                      drag === index && {
+                        borderWidth: 3,
+                        borderColor: C.primary,
+                      },
+                    ]}
+                  >
+                    {m.kind === "video" ? (
+                      <View style={styles.videoTile}>
+                        <Icon
+                          name="videocam-outline"
+                          size={32}
+                          color={C.brandTextOnTint}
                         />
-                      )}
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Remove from profile"
-                        accessibilityState={{ disabled: removing }}
-                        disabled={removing}
-                        style={styles.remove}
-                        onPress={() => setRemoveId(m.id)}
+                        <Text style={s.small}>Profile video</Text>
+                      </View>
+                    ) : (
+                      <PrivateImage id={m.id} style={StyleSheet.absoluteFill} />
+                    )}
+                    {st.data?.features?.galleryOrder && me.avatar_id && (
+                      <View
+                        style={[
+                          s.row,
+                          {
+                            position: "absolute",
+                            bottom: 6,
+                            left: 6,
+                            right: 6,
+                            justifyContent: "space-between",
+                            gap: 2,
+                          },
+                        ]}
                       >
-                        <Icon name="close" size={18} color={C.ink} />
-                      </Pressable>
-                    </View>
-                  ))}
+                        {gallery.length > 1 && (
+                          <GalleryGrip
+                            index={index}
+                            count={gallery.length}
+                            galleryWidth={galleryWidth}
+                            removing={removing}
+                            setDrag={setDrag}
+                            reorder={reorder}
+                          />
+                        )}
+                        {m.kind !== "video" && (
+                          <Pressable
+                            disabled={removing}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Use photo ${index + 1} as cover`}
+                            style={{
+                              borderRadius: 22,
+                              padding: 11,
+                              backgroundColor: C.surface,
+                            }}
+                            onPress={() => void reorder(index, -1)}
+                          >
+                            <Icon name="star-outline" size={22} />
+                          </Pressable>
+                        )}
+                      </View>
+                    )}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove from profile"
+                      accessibilityState={{ disabled: removing }}
+                      disabled={removing}
+                      style={styles.remove}
+                      onPress={() => setRemoveId(m.id)}
+                    >
+                      <Icon name="close" size={18} color={C.ink} />
+                    </Pressable>
+                  </View>
+                ))}
               </View>
               <View style={{ marginBottom: 24 }}>
                 <Button
@@ -406,31 +531,63 @@ export function ProfileForm({
       )}
       {step === 4 && (
         <>
+          <View style={[s.card, { gap: 10 }]}>
+            <Text style={s.label}>How you’ll appear</Text>
+            <View style={s.row}>
+              <Avatar person={me} size={62} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.h2}>
+                  {d.name}
+                  {me.age > 0 ? ", " + me.age : ""}
+                </Text>
+                <Text style={s.small}>
+                  {[d.city, d.profession, d.intent].filter(Boolean).join(" · ")}
+                </Text>
+              </View>
+            </View>
+            {!!d.bio && <Text style={s.body}>{d.bio}</Text>}
+            <View style={s.wrap}>
+              {d.interests.map((i) => (
+                <Chip key={i} label={i} />
+              ))}
+            </View>
+          </View>
           <View style={styles.promptNote}>
-            <Text style={[s.meta, { color: C.textOnTint, marginBottom: 12 }]}>
-              A SMALL DETAIL. A GOOD FIRST HELLO.
+            <Text style={[s.meta, { color: C.textOnTint, marginBottom: 10 }]}>
+              A CONVERSATION STARTER
             </Text>
-            <Icon
-              name="chatbubble-ellipses-outline"
-              color={C.primary}
-              size={28}
-            />
             <Text
               style={[
                 s.body,
                 {
-                  marginTop: 16,
-                  color: C.ink,
                   fontFamily: T.font.editorial,
                   fontSize: 22,
-                  lineHeight: 32,
+                  lineHeight: 30,
+                  color: C.ink,
                 },
               ]}
             >
-              “My ideal weekend is…”{"\n"}“Something I could talk about for
-              hours…”{"\n"}“What makes me laugh…”
+              {d.prompt?.trim()
+                ? `“${d.prompt.trim()}”`
+                : "What would you love to be asked?"}
             </Text>
           </View>
+          {!d.prompt.trim() && (
+            <View style={[s.wrap, { marginBottom: 16 }]}>
+              {[
+                "My perfect Sunday starts with",
+                "My ideal weekend is",
+                "I could talk for hours about",
+                "A small thing that makes me smile",
+              ].map((prompt) => (
+                <Chip
+                  key={prompt}
+                  label={prompt + "…"}
+                  onPress={() => set("prompt", prompt + " ")}
+                />
+              ))}
+            </View>
+          )}
           <Field
             label="Your conversation starter"
             multiline
@@ -478,54 +635,120 @@ export const cleanDraft = (d: ProfileDraft) => ({
   languages: d.languages.map((v) => v.trim()).filter(Boolean),
   hobbies: d.hobbies.map((v) => v.trim()).filter(Boolean),
 });
-const styles = StyleSheet.create({
-  photoIntro: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 20,
-    marginBottom: 24,
-  },
-  avatarPhoto: {
-    width: 100,
-    height: 132,
-    borderRadius: 14,
-    backgroundColor: C.peach,
-    overflow: "hidden",
-  },
-  gallery: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 16,
-  },
-  galleryTile: {
-    width: "47%",
-    aspectRatio: 0.85,
-    borderRadius: 14,
-    backgroundColor: C.peach,
-    overflow: "hidden",
-  },
-  remove: {
-    position: "absolute",
-    right: 8,
-    top: 8,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: C.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  videoTile: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
-  promptNote: {
-    backgroundColor: C.lavender,
-    padding: 24,
-    borderRadius: 24,
-    marginBottom: 24,
-  },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    photoIntro: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 20,
+      marginBottom: 24,
+    },
+    avatarPhoto: {
+      width: 100,
+      height: 132,
+      borderRadius: 14,
+      backgroundColor: C.peach,
+      overflow: "hidden",
+    },
+    gallery: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 12,
+      marginBottom: 16,
+    },
+    galleryTile: {
+      width: "47%",
+      aspectRatio: 0.85,
+      borderRadius: 14,
+      backgroundColor: C.peach,
+      overflow: "hidden",
+    },
+    remove: {
+      position: "absolute",
+      right: 8,
+      top: 8,
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: C.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    videoTile: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 12,
+    },
+    promptNote: {
+      backgroundColor: C.lavender,
+      padding: 24,
+      borderRadius: 24,
+      marginBottom: 24,
+    },
+  }),
+);
+
+function GalleryGrip({
+  index,
+  count,
+  galleryWidth,
+  removing,
+  setDrag,
+  reorder,
+}: {
+  index: number;
+  count: number;
+  galleryWidth: number;
+  removing: boolean;
+  setDrag: (i: number | null) => void;
+  reorder: (from: number, to: number) => Promise<void>;
+}) {
+  const { C } = useTheme();
+  const handlers = React.useMemo(() => {
+    const target = (dx: number, dy: number) => {
+      const w = galleryWidth / 2;
+      if (!w) return index;
+      const col = Math.max(0, Math.min(1, (index % 2) + Math.round(dx / w)));
+      return Math.max(
+        0,
+        Math.min(
+          count - 1,
+          2 * (Math.floor(index / 2) + Math.round(dy / (w / 0.85))) + col,
+        ),
+      );
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !removing,
+      onPanResponderGrant: () => setDrag(index),
+      onPanResponderMove: (_, g) => setDrag(target(g.dx, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        setDrag(null);
+        void reorder(index, target(g.dx, g.dy));
+      },
+      onPanResponderTerminate: () => setDrag(null),
+    }).panHandlers;
+  }, [index, count, galleryWidth, removing, setDrag, reorder]);
+  return (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={`Move gallery item ${index + 1}`}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={(e) =>
+        void reorder(
+          index,
+          index + (e.nativeEvent.actionName === "increment" ? 1 : -1),
+        )
+      }
+      {...handlers}
+      style={{
+        borderRadius: 22,
+        padding: 11,
+        backgroundColor: C.surface,
+      }}
+    >
+      <Icon name="reorder-three" size={22} />
+    </View>
+  );
+}

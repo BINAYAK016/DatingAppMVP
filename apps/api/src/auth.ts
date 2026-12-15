@@ -12,8 +12,7 @@ import {
 } from "node:crypto";
 import { DB, one, pool, publicFields, rows, tx } from "./db";
 import { registerInput } from "./validation";
-import { demoModeEnabled } from "./demo-mode";
-import { demoIds } from "./demoPersonas";
+import { demoModeEnabled, activeDemoIds } from "./demo-mode";
 export const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export function hashPassword(password: string) {
@@ -94,11 +93,11 @@ export async function demoAccounts() {
   return rows(
     pool,
     `SELECT ${publicFields} FROM users WHERE demo AND NOT suspended AND id=ANY($1::uuid[]) ORDER BY name LIMIT 30`,
-    [demoIds],
+    [activeDemoIds()],
   );
 }
 export async function demoLogin(id: string) {
-  if (!demoModeEnabled() || !demoIds.includes(id))
+  if (!demoModeEnabled() || !activeDemoIds().includes(id))
     throw new ForbiddenException();
   if (
     !(await one(

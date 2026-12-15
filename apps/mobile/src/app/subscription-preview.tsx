@@ -1,14 +1,18 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import { Platform, StyleSheet, Switch, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { randomUUID } from "expo-crypto";
-import { Button, C, Header, Icon, Loading, Page, s } from "../components/ui";
+import { Button, Header, Icon, Loading, Page } from "../components/ui";
 import { useStore } from "../lib/store";
 import { useBilling } from "../lib/useBilling";
 import { money, PAID_BENEFITS, planName, selectedPrice } from "../lib/pricing";
 import { openCheckout } from "../lib/checkout";
 
 export default function SubscriptionPreview() {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const params = useLocalSearchParams<{
     country?: string;
     region?: string;
@@ -125,7 +129,7 @@ export default function SubscriptionPreview() {
         <Icon
           name={plan === "premium" ? "diamond-outline" : "sparkles-outline"}
           size={34}
-          color={C.primary}
+          color={C.brandTextOnTint}
         />
         <Text accessibilityRole="header" style={[s.h2, { marginTop: 20 }]}>
           {planName(plan)}
@@ -189,20 +193,25 @@ export default function SubscriptionPreview() {
         </Text>
       )}
       {!!error && (
-        <Text accessibilityRole="alert" style={[s.body, { color: C.primary }]}>
+        <Text
+          accessibilityRole="alert"
+          style={[s.body, { color: C.brandTextOnTint }]}
+        >
           {error}
         </Text>
       )}
     </Page>
   );
 }
-const styles = StyleSheet.create({
-  summary: { backgroundColor: C.blush, padding: 24, borderRadius: 28 },
-  price: {
-    fontSize: 34,
-    lineHeight: 44,
-    fontWeight: "600",
-    color: C.ink,
-    marginVertical: 16,
-  },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    summary: { backgroundColor: C.blush, padding: 24, borderRadius: 28 },
+    price: {
+      fontSize: 34,
+      lineHeight: 44,
+      fontWeight: "600",
+      color: C.ink,
+      marginVertical: 16,
+    },
+  }),
+);

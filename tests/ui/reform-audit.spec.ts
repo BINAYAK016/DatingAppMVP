@@ -313,7 +313,7 @@ for (const viewport of [
       );
       await capture("demo-signed-out", "/demo", "Choose a profile", out);
       await capture("demo-current-session", "/demo", "Choose a profile");
-      for (const group of ["Women", "LGBTQ+ / Other"])
+      for (const group of ["Women", "LGBTQ+"])
         await capture(
           "demo-" + (group === "Women" ? "women" : "lgbtq"),
           "/demo",
@@ -673,16 +673,24 @@ for (const viewport of [
         await fill(page, "Date · YYYY-MM-DD", "2099-01-02");
         await click(page, "Continue");
       });
-      await capture("subscriptions-monthly", "/subscriptions", "Sangai plans");
+      await capture(
+        "subscriptions-monthly",
+        "/subscriptions",
+        "Membership",
+        {},
+        async () => {
+          await click(page, "Monthly");
+        },
+      );
       await capture(
         "subscriptions-annual-au",
         "/subscriptions",
-        "Sangai plans",
+        "Membership",
         {},
         async () => {
           await click(page, "Nepal · change country");
           await click(page, "Australia");
-          await click(page, "Annual · about 20% less");
+          await click(page, "Annual · save 20%");
         },
       );
       await capture(

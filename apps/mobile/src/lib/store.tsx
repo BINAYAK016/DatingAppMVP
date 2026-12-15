@@ -23,6 +23,7 @@ import {
 import { defaultServer, connectionSettingsEnabled } from "./connection";
 import { isForeground, listenForResume } from "./lifecycle";
 import { State } from "./types";
+import { featured, projectDemo } from "./portraits";
 import { DemoConfig } from "./demo";
 import { clearGameDrafts } from "./gameDrafts";
 import { clearGameConversations } from "./gameChatBridge";
@@ -56,6 +57,7 @@ type Store = {
     method?: string,
   ) => Promise<T>;
   refresh: () => Promise<void>;
+  advanceDiscovery: (actor: string, target: string, actionId: string) => void;
   signIn: (path: string, body: unknown) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -339,6 +341,29 @@ export function Provider({ children }: { children: React.ReactNode }) {
         setSessionLoading(true);
         try {
           const next = await request<State>("/state");
+          // Older servers have thirty fixtures and an eight-card first page.
+          // Only request additional eligible candidates if the first page
+          // contains no featured profile. Never invent or unhide a candidate.
+          if (
+            next.me.demo &&
+            featured(next.me) &&
+            next.discover.length >= 8 &&
+            !next.discover.some(featured)
+          ) {
+            let cursor: string | null = null;
+            for (let i = 0; i < 3; i++) {
+              const page: {
+                items: State["discover"];
+                nextCursor: string | null;
+              } = await request(
+                `/discovery?limit=10` +
+                  (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+              );
+              next.discover = page.items.filter(featured);
+              cursor = page.nextCursor;
+              if (next.discover.length || !cursor) break;
+            }
+          }
           // Refresh all pages the user explicitly opened. Re-projecting through
           // the server drops revoked people/stories rather than retaining stale
           // cached tail pages after a block, expiry or preference change.
@@ -369,7 +394,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
             sequence === refreshSequence.current
           ) {
             accountRef.current = next.me.id;
-            setData(next);
+            setData(projectDemo(next));
             setSessionError("");
           }
         } catch (e: any) {
@@ -422,7 +447,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
             startedSequence !== refreshSequence.current
           )
             return current;
-          return {
+          return projectDemo({
             ...current,
             [kind]: [
               ...new Map(
@@ -433,7 +458,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
               ).values(),
             ],
             [cursorKey]: page.nextCursor,
-          };
+          });
         });
         if (refreshFlight.current) {
           refreshQueued.current = true;
@@ -535,7 +560,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
     dataRef.current = null;
     setData(null);
     await refresh();
-    toast("Demo world restored. All 30 fictional profiles are ready.");
+    toast("Demo restored. Your sample profiles are ready.");
   };
   return (
     <Context.Provider
@@ -564,6 +589,20 @@ export function Provider({ children }: { children: React.ReactNode }) {
         toast,
         request,
         refresh,
+        advanceDiscovery: (actor, target, actionId) => {
+          // A completed decision may race a state fetch or a demo account switch.
+          refreshSequence.current++;
+          setData((current) =>
+            current?.me.id === actor && current.discover[0]?.id === target
+              ? {
+                  ...current,
+                  undoId: actionId,
+                  discover: current.discover.slice(1),
+                }
+              : current,
+          );
+          if (refreshFlight.current) refreshQueued.current = true;
+        },
         signIn,
         signOut,
       }}

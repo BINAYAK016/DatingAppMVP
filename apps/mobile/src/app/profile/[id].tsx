@@ -1,4 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
+import { randomUUID } from "expo-crypto";
+import { MatchMoment } from "../../components/MatchMoment";
 import { View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Person } from "../../lib/types";
@@ -21,6 +23,33 @@ export default function Profile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const st = useStore();
   const [p, setPerson] = useState<Person | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  const [matched, setMatched] = useState(false);
+  const attempt = useRef<{
+    action: string;
+    clientId: string;
+    target: string;
+  } | null>(null);
+  const decide = async (action: "like" | "pass") => {
+    if (deciding || !p || p.id !== st.data?.discover[0]?.id) return;
+    const version = sequence.current;
+    if (attempt.current?.target !== id || attempt.current.action !== action)
+      attempt.current = { action, target: id, clientId: randomUUID() };
+    setDeciding(true);
+    try {
+      const result = await st.request(`/discovery/${id}`, attempt.current);
+      attempt.current = null;
+      await st.refresh();
+      if (sequence.current !== version) return;
+      if (result.matched) setMatched(true);
+      else if (router.canGoBack()) router.back();
+      else router.replace("/(tabs)");
+    } catch (e: any) {
+      if (sequence.current === version) st.toast(e.message);
+    } finally {
+      setDeciding(false);
+    }
+  };
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [loading, setLoading] = useState(true),
     [failure, setFailure] = useState<"network" | "unavailable" | null>(null);
@@ -108,7 +137,27 @@ export default function Profile() {
         ) : (
           <>
             <ProfileHero person={p} />
-            {isMatch ? (
+            {p.id === st.data?.discover[0]?.id && !isMatch && !own ? (
+              <View style={{ flexDirection: "row", gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    disabled={deciding}
+                    title="Pass"
+                    icon="close"
+                    secondary
+                    onPress={() => void decide("pass")}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    disabled={deciding}
+                    title="Like"
+                    icon="heart"
+                    onPress={() => void decide("like")}
+                  />
+                </View>
+              </View>
+            ) : isMatch ? (
               <Button
                 title="Open your conversation"
                 icon="chatbubble-outline"
@@ -132,6 +181,20 @@ export default function Profile() {
           </>
         )}
       </Page>
+      {matched && p && st.data && (
+        <MatchMoment
+          me={st.data.me}
+          person={p}
+          onChat={() => {
+            setMatched(false);
+            router.replace(`/chat/${id}`);
+          }}
+          onExplore={() => {
+            setMatched(false);
+            router.replace("/(tabs)");
+          }}
+        />
+      )}
       <BottomSheet
         visible={optionsOpen}
         onClose={() => setOptionsOpen(false)}

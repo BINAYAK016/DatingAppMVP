@@ -1,17 +1,9 @@
+import { useTheme } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, FlatList, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
-import {
-  Button,
-  C,
-  Empty,
-  Header,
-  Icon,
-  Skeleton,
-  s,
-  T,
-} from "../components/ui";
+import { Button, Empty, Header, Icon, Skeleton } from "../components/ui";
 import { useStore } from "../lib/store";
 import { State } from "../lib/types";
 
@@ -29,6 +21,8 @@ export default function Activity() {
 }
 
 function ActivityScreen() {
+  const { C, s, T } = useTheme();
+
   const { request, refresh, toast } = useStore();
   const [updates, setUpdates] = useState<Update[]>([]);
   const [cursor, setCursor] = useState<Cursor | null>(null);
@@ -219,7 +213,7 @@ function ActivityScreen() {
                 padding: 18,
                 marginBottom: 12,
                 borderRadius: T.radius.card,
-                backgroundColor: n.read ? C.white : C.blush,
+                backgroundColor: n.read ? C.surface : C.blush,
                 borderWidth: 1,
                 borderColor: C.line,
               },
@@ -230,12 +224,12 @@ function ActivityScreen() {
                 width: 44,
                 height: 44,
                 borderRadius: 16,
-                backgroundColor: C.white,
+                backgroundColor: C.surface,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Icon name="heart-outline" color={C.primary} size={22} />
+              <Icon name="heart-outline" color={C.brandTextOnTint} size={22} />
             </View>
             <View style={{ flex: 1, gap: 12 }}>
               <Text style={[s.body, { color: C.ink }]}>{n.body}</Text>

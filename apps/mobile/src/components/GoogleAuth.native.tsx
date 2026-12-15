@@ -1,3 +1,5 @@
+import { useTheme } from "../theme";
+import { useAppearance } from "./AppearanceProvider";
 import React, { useState } from "react";
 import { Platform, Text, View } from "react-native";
 import {
@@ -7,7 +9,7 @@ import {
   isSuccessResponse,
   statusCodes,
 } from "@react-native-google-signin/google-signin";
-import { Button, s } from "./ui";
+import { Button } from "./ui";
 import { useStore } from "../lib/store";
 import { useGoogleConfig } from "../lib/useGoogleConfig";
 import { authMessage } from "../lib/authMessage";
@@ -16,16 +18,24 @@ const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 const configured = !!webClientId && (Platform.OS !== "ios" || !!iosClientId);
 if (configured) GoogleSignin.configure({ webClientId, iosClientId });
 export function GoogleAuth() {
+  const { s } = useTheme();
+  const { mode } = useAppearance();
+
   const { signIn } = useStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const config = useGoogleConfig(configured);
+  if (!config.available && !config.error) return null;
   return (
     <View style={{ gap: 8 }}>
       <GoogleSigninButton
         accessibilityLabel="Continue with Google"
         size={GoogleSigninButton.Size.Wide}
-        color={GoogleSigninButton.Color.Light}
+        color={
+          mode === "dark"
+            ? GoogleSigninButton.Color.Dark
+            : GoogleSigninButton.Color.Light
+        }
         style={{ width: "100%", height: 48 }}
         disabled={!config.available || config.loading || busy}
         onPress={async () => {
@@ -37,7 +47,7 @@ export function GoogleAuth() {
             if (!isSuccessResponse(result)) return;
             if (!result.data.idToken)
               throw new Error(
-                "Google couldn’t confirm your account. Please try again or use email.",
+                "Google couldnâ€™t confirm your account. Please try again or use email.",
               );
             await signIn("/auth/google", { idToken: result.data.idToken });
           } catch (e) {
@@ -48,7 +58,7 @@ export function GoogleAuth() {
                 : isErrorWithCode(e) && e.code === statusCodes.IN_PROGRESS
                   ? "Google sign-in is already open. Finish that window to continue."
                   : isErrorWithCode(e)
-                    ? "Google sign-in couldn’t finish. Please try again or use email."
+                    ? "Google sign-in couldnâ€™t finish. Please try again or use email."
                     : authMessage(e),
             );
           } finally {
@@ -62,8 +72,8 @@ export function GoogleAuth() {
           style={[s.small, { textAlign: "center" }]}
         >
           {busy
-            ? "Connecting to your Google account…"
-            : "Checking Google sign-in…"}
+            ? "Connecting to your Google accountâ€¦"
+            : "Checking Google sign-inâ€¦"}
         </Text>
       )}
       {!!error && (
@@ -78,9 +88,9 @@ export function GoogleAuth() {
           onPress={config.retry}
         />
       )}
-      {!config.available && !config.loading && !config.error && (
-        <Text style={[s.small, { textAlign: "center" }]}>
-          Google isn’t available yet.
+      {config.available && (
+        <Text style={[s.small, { textAlign: "center", marginVertical: 12 }]}>
+          or continue with email
         </Text>
       )}
     </View>

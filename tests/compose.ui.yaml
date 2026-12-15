@@ -22,6 +22,7 @@ services:
       DATABASE_URL: postgres://sangai:local-reform-fixture@db:5432/sangai
       ENABLE_DEMO: "true"
       DEMO_MODE: "true"
+      DEMO_CATALOG: ${SANGAI_TEST_CATALOG:-legacy}
       ENABLE_GAMES_V2: "true"
       ENABLE_PUSH: "false"
       PORT: "4100"

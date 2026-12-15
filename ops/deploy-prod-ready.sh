@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First upgrade from the migrated ui-reform beta. Run manually on its Ubuntu VM.
+# December UI upgrade on the migrated Sangai beta. Run manually on its Ubuntu VM.
 # Updates Sangai only. Stripe stays disabled. No DNS or Nginx edits.
 set -euo pipefail
 umask 077
@@ -11,16 +11,19 @@ expected=$1
 bundle=$(realpath -e "$2")
 repo="$HOME/DatingAppMVP"
 old_wrapper=$(realpath -e "$HOME/sangai-compose")
-case "$old_wrapper" in "$HOME/.config/sangai/final-server-"*/sangai-compose) ;; *) die 'Unexpected old operator wrapper; review it first.' ;; esac
+case "$old_wrapper" in "$HOME/.config/sangai/final-server-"*/sangai-compose|"$HOME/.config/sangai/prod-ready-"*/sangai-compose) ;; *) die 'Unexpected old operator wrapper; review it first.' ;; esac
 for command in docker python3 curl git flock sha256sum; do command -v "$command" >/dev/null; done
 sudo -n true
 exec 9> "$HOME/.sangai-upgrade.lock"
 flock -n 9 || die 'Another Sangai upgrade is running.'
 [[ -z $(git -C "$repo" status --porcelain) ]] || die 'Repository has local changes; preserve them before upgrading.'
-[[ $(git -C "$repo" branch --show-current) == feat/ui-reform ]] || die 'Expected the existing feat/ui-reform deployment.'
+target=UI_changes_dec152026
+old_branch=$(git -C "$repo" branch --show-current)
 old_commit=$(git -C "$repo" rev-parse HEAD)
-old_branch=feat/ui-reform
-[[ $old_commit == e757ce8d7092a3240c10f3abbae8b681e4a9b592 ]] || die 'Unexpected source release; review before proceeding.'
+case "$old_branch:$old_commit" in
+  feat/ui-reform:e757ce8d7092a3240c10f3abbae8b681e4a9b592|prod-ready:1d0d4be0d8c5d0b56a2aea37589ce185a2f54e8c|UI-polished:7b415189a5b4ee0449418b0d1196f276574972f5) ;;
+  *) die "Unexpected starting revision $old_branch at $old_commit. Review before upgrading." ;;
+esac
 [[ -L /srv/sangai/web ]] || die 'Expected the existing web release symlink.'
 old_web=$(realpath -e /srv/sangai/web)
 case "$old_web" in /srv/sangai/releases/*) ;; *) die 'Unexpected web release path.' ;; esac
@@ -36,12 +39,11 @@ docker load -i "$bundle/api-image.tar.gz"
 [[ $(docker image inspect "$image" --format '{{.Architecture}}') == amd64 ]] || die 'Wrong image architecture.'
 [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$expected" ]] || die 'Wrong API image revision.'
 docker image inspect alpine:3.22 >/dev/null 2>&1 || docker pull alpine:3.22
-git -C "$repo" remote set-branches --add origin prod-ready
-git -C "$repo" fetch origin refs/heads/prod-ready:refs/remotes/origin/prod-ready
-[[ $(git -C "$repo" rev-parse origin/prod-ready) == "$expected" ]] || die 'GitHub moved; prepare a new verified release bundle.'
+git -C "$repo" fetch origin "refs/heads/$target:refs/remotes/origin/$target"
+[[ $(git -C "$repo" rev-parse "origin/$target") == "$expected" ]] || die 'GitHub moved; prepare a new verified release bundle.'
 git -C "$repo" merge-base --is-ancestor "$old_commit" "$expected"
-if git -C "$repo" show-ref --verify --quiet refs/heads/prod-ready; then
-  [[ $(git -C "$repo" rev-parse prod-ready) == "$expected" ]] || die 'Local prod-ready differs; preserve it and review.'
+if git -C "$repo" show-ref --verify --quiet  "refs/heads/$target"; then
+  [[ $(git -C "$repo" rev-parse "$target") == "$expected" ]] || die 'Local UI branch differs; preserve it and review.'
 fi
 
 stamp="$(date -u +%Y%m%d-%H%M%S)-$$"
@@ -86,8 +88,14 @@ new_compose() { "$config/sangai-compose" "$@"; }
 candidate() { new_compose -f "$config/candidate.yaml" "$@"; }
 counts() {
   "$old_wrapper" exec -T db psql -X -U sangai -d "${1:-sangai}" -v ON_ERROR_STOP=1 -At -F $'\t' -c \
-    "SELECT 'users',count(*) FROM users UNION ALL SELECT 'messages',count(*) FROM messages UNION ALL SELECT 'posts',count(*) FROM posts UNION ALL SELECT 'media',count(*) FROM media UNION ALL SELECT 'matches',count(*) FROM matches ORDER BY 1;"
+    "SELECT 'users',count(*) FROM users UNION ALL SELECT 'messages',count(*) FROM messages UNION ALL SELECT 'posts',count(*) FROM posts UNION ALL SELECT 'media',count(*) FROM media UNION ALL SELECT 'matches',count(*) FROM connections WHERE state='matched' ORDER BY 1;"
 }
+# Verify the live schema before stopping anything. Do not reseed a shared database.
+counts > "$backup/counts.preflight.tsv"
+[[ $("$old_wrapper" exec -T db psql -X -U sangai -d sangai -v ON_ERROR_STOP=1 -Atc \
+  "SELECT count(*) FROM demo_world_metadata WHERE singleton AND version=1") == 1 ]] || die 'Unexpected demo catalog version. Check the existing fixture before deployment.'
+printf '%s\n' "$old_branch" > "$backup/old-branch.txt"
+printf '%s\n' "$old_wrapper" > "$backup/old-wrapper-path.txt"
 paused=false
 switched=false
 success=false
@@ -95,8 +103,12 @@ verify_db="sangai_verify_$(date -u +%Y%m%d%H%M%S)_$$"
 cleanup() {
   status=$?
   trap - EXIT INT TERM HUP
+  if [[ $success == true ]]; then exit "$status"; fi
   if [[ $success != true ]]; then
     printf '\nUpdate failed. Restoring the previous Sangai API and web pointer; database/media are not rewound.\n' >&2
+    if [[ $(realpath -e "$HOME/sangai-compose") == "$config/sangai-compose" ]]; then
+      ln -s "$old_wrapper" "$HOME/.sangai-restore-$$" && mv -Tf "$HOME/.sangai-restore-$$" "$HOME/sangai-compose" || printf 'Operator link recovery failed. Check old-wrapper-path.txt.\n' >&2
+    fi
     if [[ $paused == true ]]; then
       new_compose stop api >/dev/null 2>&1 || true
       sudo ln -s "$old_web" "/srv/sangai/.rollback-$$" && sudo mv -Tf "/srv/sangai/.rollback-$$" /srv/sangai/web || true
@@ -116,7 +128,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
-git -C "$repo" switch --track -c prod-ready origin/prod-ready 2>/dev/null || git -C "$repo" switch prod-ready
+if git -C "$repo" show-ref --verify --quiet "refs/heads/$target"; then
+  git -C "$repo" switch "$target"
+else
+  git -C "$repo" switch --no-track -c "$target" "origin/$target"
+fi
 switched=true
 [[ $(git -C "$repo" rev-parse HEAD) == "$expected" ]]
 new_compose config --format json > "$config/resolved.private.json"
@@ -170,9 +186,11 @@ const db = new Pool({connectionString:p.DATABASE_URL});
 (async()=>{
   const m = await db.query("SELECT name FROM schema_migrations WHERE name='migrations/011_billing.sql'");
   if(m.rowCount !== 1) throw new Error('Billing migration missing');
+  const chat = await db.query("SELECT name FROM schema_migrations WHERE name='migrations/012_conversations.sql'");
+  if(chat.rowCount !== 1) throw new Error('Conversation migration missing');
   const rows = await db.query('SELECT count(*)::int AS total FROM billing_subscriptions');
   if(rows.rows[0].total !== 0) throw new Error('Unexpected existing subscriptions');
-  console.log('PASS: additive billing migration; test checkout disabled; no paid subscriptions.');
+  console.log('PASS: billing and conversation migrations; test checkout disabled; no paid subscriptions.');
 })().catch(()=>{console.error('Candidate schema/billing check failed.');process.exitCode=1;}).finally(()=>db.end());
 JS
 counts > "$backup/counts.after.tsv"
@@ -194,6 +212,6 @@ ln -s "$config/sangai-compose" "$HOME/.sangai-compose-$$"
 mv -Tf "$HOME/.sangai-compose-$$" "$HOME/sangai-compose"
 success=true
 new_compose ps
-printf '\nSANGAI PROD-READY UPDATE VERIFIED (BILLING DISABLED)\nSource: %s\nWeb release: %s\nBackup: %s\nPrivate configuration: %s\n' \
+printf '\nSANGAI DECEMBER UI UPDATE VERIFIED (BILLING DISABLED)\nSource: %s\nWeb release: %s\nBackup: %s\nPrivate configuration: %s\n' \
   "$expected" "$release" "$backup" "$config"
 printf 'Operator command: ~/sangai-compose ps\nNo DNS, Nginx, Parlez or LifeOS changes were made.\n'

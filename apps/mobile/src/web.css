@@ -5,6 +5,13 @@
   --sangai-focus: #944259;
   --sangai-selection: #f7e6e9;
 }
+:root[data-appearance="dark"] {
+  color-scheme: dark;
+  --sangai-canvas: #241d20;
+  --sangai-ink: #f9eff1;
+  --sangai-focus: #ffb2c6;
+  --sangai-selection: #432a35;
+}
 html,
 body,
 #root {

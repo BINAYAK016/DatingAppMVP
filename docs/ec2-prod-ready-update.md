@@ -1,7 +1,8 @@
-# First subscription update on the migrated EC2 beta
+# December UI update on the migrated EC2 beta
 
-This is the operator-run upgrade from `feat/ui-reform` at `e757ce8` to a verified
-`prod-ready` commit. The host is currently `3.27.35.7`, with Nginx serving
+This operator-run update targets `UI_changes_dec152026`. Supported clean starting
+points are `feat/ui-reform` at `e757ce8`, `prod-ready` at `1d0d4be` or `UI-polished`
+at `7b41518`. Confirm the VM's current public address in EC2. Nginx serves
 `sangaidev.duckdns.org`. It also hosts Parlez and LifeOS. Do not use a global Docker
 restart, `docker compose down -v`, prune, or replace the Nginx configuration.
 
@@ -9,16 +10,45 @@ The deployment bundle contains a compressed API image, the same-origin web expor
 checksums, provenance and the two `ops/*prod-ready*` helpers. Build the image from
 the exact clean commit with its `org.opencontainers.image.revision` label. The
 bundle contains no database, media, `.env`, SMTP password or Stripe credentials.
-Build on the local x86_64 host to avoid compiling on the shared 2 GiB VM.
+The server build below limits CPU and memory for the shared 2 GiB host.
 
-## Build directly from GitHub instead
+## Publish the test branch and build from GitHub
+
+After reviewing the signed phone build, publish the exact local branch from PowerShell in the repository.
+
+```powershell
+git push -u origin UI_changes_dec152026
+git rev-parse UI_changes_dec152026
+```
+
+Run the following as `ubuntu` on EC2. Paste the full commit printed above when prompted. This stage builds only. Keep the live checkout on its existing branch until activation.
+
+```bash
+(
+  set -eu
+  cd "$HOME/DatingAppMVP"
+  ref=UI_changes_dec152026
+  git fetch origin "refs/heads/$ref:refs/remotes/origin/$ref"
+  commit=$(git rev-parse "origin/$ref")
+  echo "Fetched $commit"
+  read -rp 'Paste the local release SHA ' approved
+  [[ "$commit" = "$approved" ]] || { echo 'Revision mismatch. Stopping.'; exit 1; }
+  helper=$(mktemp "$HOME/build-sangai-dec15.XXXXXX")
+  git show "$commit:ops/build-prod-ready-ec2.sh" > "$helper"
+  bash "$helper" "$commit"
+)
+```
+
+The helper accepts only the known beta wrapper locations. Stop if the server differs from the expected installation. The existing database stays in legacy mode, which keeps the previous demo data. The UI limits the chooser to six. A fresh six-person database is for isolated testing only.
+
+## What runs on the server
 
 When an operator chooses to compile on EC2, `ops/build-prod-ready-ec2.sh` uses a
 detached, clean worktree under `~/sangai-source-builds/` and Docker. No host Node/npm
 installation or `.env` copy into the build is needed. The existing checkout,
 API, database and web release remain active throughout the build.
 
-Fetch `prod-ready`, extract that revision's build helper using `git show` into a
+Fetch `UI_changes_dec152026`, extract that revision's build helper using `git show` into a
 file outside the live checkout, then run it as `ubuntu` with the full fetched
 commit. It requires Docker Buildx, at least 10 GB free disk, 700 MiB available RAM
 and 1 GiB free swap, plus the same migrated-server/source guards as activation.
@@ -40,31 +70,30 @@ and [BuildKit parallelism](https://docs.docker.com/build/buildkit/configure/).
 
 ## Run the prepared bundle
 
-Upload its files into a new private directory under `/home/ubuntu/sangai-update-*`.
-As `ubuntu`, run this on EC2, substituting the actual release SHA and directory:
+During a short maintenance window, run the exact command printed by the verified build. It uses this format with the release SHA and bundle directory already filled in.
 
 ```bash
-bash /home/ubuntu/sangai-update-RELEASE/deploy-prod-ready.sh \
-  FULL_40_CHARACTER_COMMIT /home/ubuntu/sangai-update-RELEASE
+bash /home/ubuntu/sangai-source-builds/BUILD_ID/bundle/deploy-prod-ready.sh \
+  FULL_40_CHARACTER_COMMIT /home/ubuntu/sangai-source-builds/BUILD_ID/bundle
 ```
 
-The helper requires the existing clean `feat/ui-reform` checkout, running Sangai
-services, the migration-era `~/sangai-compose` link, x86_64 Linux, Docker Compose
+The helper requires the supported clean starting checkout, running Sangai
+services, the migration or previous upgrade `~/sangai-compose` link, x86_64 Linux, Docker Compose
 with `!override` support, passwordless sudo and at least 5 GB free. It refuses an
-active billing installation. It fetches `origin/prod-ready` and checks that it
+active billing installation. It fetches `origin/UI_changes_dec152026` and checks that it
 matches the bundle exactly before switching source branches. Reruns after a
 successful deployment require a subsequent upgrade procedure; this is a guarded
-first upgrade, not a generic unattended deployment tool.
+one-time beta update.
 
 There is a short **Sangai maintenance window** while the API is stopped. The
 database remains running. A final logical dump is restored into a temporary
 database, and the five primary table counts are compared. The temporary database
 is then dropped. Media is archived read-only; it is never replaced during upgrade.
-The candidate API on `127.0.0.1:14100` applies additive migration 011. The script
+The candidate API on `127.0.0.1:14100` applies pending migrations including 011 and 012. The match count uses rows in `connections` with state `matched`. The script
 compares existing counts, then activates the API on `127.0.0.1:4100` and atomically
 switches the web symlink. No external SMTP or push test is sent.
 
-Success is printed as `SANGAI PROD-READY UPDATE VERIFIED (BILLING DISABLED)`.
+Success is printed as `SANGAI DECEMBER UI UPDATE VERIFIED (BILLING DISABLED)`.
 The output identifies the actual commit, web release, private configuration and
 backup directory. `~/sangai-compose` then selects the new pinned image/settings;
 use that wrapper for server operations. Plain `docker compose` may resolve

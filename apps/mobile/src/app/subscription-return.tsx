@@ -1,7 +1,8 @@
+import { useTheme } from "../theme";
 import React, { useEffect, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Button, C, Header, Icon, Page, s } from "../components/ui";
+import { Button, Header, Icon, Page } from "../components/ui";
 import { useStore } from "../lib/store";
 import { BillingStatus, planName } from "../lib/pricing";
 import { openNativeReturn } from "../lib/checkout";
@@ -16,6 +17,8 @@ export default function SubscriptionReturn() {
   );
 }
 function ReturnDetails() {
+  const { C, s } = useTheme();
+
   const params = useLocalSearchParams<{
     session_id?: string;
     source?: string;
@@ -62,7 +65,7 @@ function ReturnDetails() {
               ? "checkmark-circle-outline"
               : "shield-checkmark-outline"
           }
-          color={C.primary}
+          color={C.brandTextOnTint}
           size={44}
         />
         <Text accessibilityRole="header" style={s.title}>

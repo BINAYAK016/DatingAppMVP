@@ -1,5 +1,13 @@
+import { useTheme } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { useReducedMotion } from "../lib/useReducedMotion";
+import {
+  Animated,
+  Pressable,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Redirect } from "expo-router";
 import { useStore } from "../lib/store";
 import { AuthRecovery } from "../components/AuthRecovery";
@@ -8,13 +16,11 @@ import { countdownLabel, useCountdown } from "../lib/useCountdown";
 import { authMessage } from "../lib/authMessage";
 import {
   Button,
-  C,
   Header,
   Icon,
   Loading,
   Page,
   StepProgress,
-  s,
 } from "../components/ui";
 import {
   cleanDraft,
@@ -35,12 +41,30 @@ export default function Onboarding() {
   return <Setup key={st.data.me.id} />;
 }
 function Setup() {
+  const { C, s } = useTheme();
+
   const compact = useWindowDimensions().height < 740;
   const st = useStore(),
     me = st.data!.me;
   const { request, toast } = st;
   const [draft, setDraft] = useState(() => draftFrom(me));
   const [step, setStep] = useState(Math.min(me.onboarding_step, 4));
+  const reduce = useReducedMotion();
+  const [progress] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (reduce) {
+      progress.setValue(1);
+      return;
+    }
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 180,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [step, progress, reduce]);
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -189,7 +213,7 @@ function Setup() {
             <Icon
               name="mail-outline"
               size={compact ? 28 : 36}
-              color={C.primary}
+              color={C.brandTextOnTint}
             />
           </View>
           <Text style={[s.body, { marginBottom: 8 }]}>
@@ -241,7 +265,26 @@ function Setup() {
         </>
       ) : (
         <>
-          <ProfileForm step={step} draft={draft} setDraft={setDraft} me={me} />
+          <Animated.View
+            style={{
+              opacity: progress,
+              transform: [
+                {
+                  translateY: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [8, 0],
+                  }),
+                },
+              ],
+            }}
+          >
+            <ProfileForm
+              step={step}
+              draft={draft}
+              setDraft={setDraft}
+              me={me}
+            />
+          </Animated.View>
           <Text
             style={[
               s.small,

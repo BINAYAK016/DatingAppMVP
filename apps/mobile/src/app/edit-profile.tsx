@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
@@ -9,13 +10,11 @@ import { useStore } from "../lib/store";
 import {
   Button,
   BottomSheet,
-  C,
   Header,
   Icon,
   IconButton,
   Loading,
   Page,
-  s,
 } from "../components/ui";
 import {
   cleanDraft,
@@ -29,6 +28,9 @@ export default function EditProfile() {
   return data ? <Editor key={data.me.id} /> : <Loading />;
 }
 function Editor() {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore(),
     me = st.data!.me;
   const { section } = useLocalSearchParams<{ section?: string }>();
@@ -129,7 +131,7 @@ function Editor() {
                     pressed && { opacity: 0.7 },
                   ]}
                 >
-                  <Icon name={icons[i]} size={24} color={C.primary} />
+                  <Icon name={icons[i]} size={24} color={C.brandTextOnTint} />
                   <View style={{ flex: 1 }}>
                     <Text style={[s.label, { fontSize: 16 }]}>{name}</Text>
                     <Text style={[s.small, { marginTop: 5 }]}>
@@ -147,7 +149,9 @@ function Editor() {
           </>
         ) : (
           <>
-            <Text style={[s.small, { color: C.primary, marginBottom: 8 }]}>
+            <Text
+              style={[s.small, { color: C.brandTextOnTint, marginBottom: 8 }]}
+            >
               SECTION {step + 1} OF 5
             </Text>
             <Text
@@ -198,17 +202,19 @@ function Editor() {
     </>
   );
 }
-const styles = StyleSheet.create({
-  section: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    minHeight: 84,
-    padding: 20,
-    marginBottom: 12,
-    backgroundColor: C.white,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    section: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 16,
+      minHeight: 84,
+      padding: 20,
+      marginBottom: 12,
+      backgroundColor: C.surface,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+  }),
+);

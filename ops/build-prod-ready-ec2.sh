@@ -15,9 +15,14 @@ sudo -n true
 exec 9> "$HOME/.sangai-source-build.lock"
 flock -n 9 || die 'Another Sangai source build is running.'
 [[ -z $(git -C "$repo" status --porcelain) ]] || die 'Existing checkout has local changes; preserve them first.'
-[[ $(git -C "$repo" branch --show-current) == feat/ui-reform ]] || die 'Expected the existing feat/ui-reform checkout.'
-[[ $(git -C "$repo" rev-parse HEAD) == e757ce8d7092a3240c10f3abbae8b681e4a9b592 ]] || die 'Unexpected existing source release.'
-case "$(realpath -e "$HOME/sangai-compose")" in "$HOME/.config/sangai/final-server-"*/sangai-compose) ;; *) die 'Unexpected operator configuration.' ;; esac
+target=UI_changes_dec152026
+old_branch=$(git -C "$repo" branch --show-current)
+old_commit=$(git -C "$repo" rev-parse HEAD)
+case "$old_branch:$old_commit" in
+  feat/ui-reform:e757ce8d7092a3240c10f3abbae8b681e4a9b592|prod-ready:1d0d4be0d8c5d0b56a2aea37589ce185a2f54e8c|UI-polished:7b415189a5b4ee0449418b0d1196f276574972f5) ;;
+  *) die "Unexpected starting revision $old_branch at $old_commit. Review before upgrading." ;;
+esac
+case "$(realpath -e "$HOME/sangai-compose")" in "$HOME/.config/sangai/final-server-"*/sangai-compose|"$HOME/.config/sangai/prod-ready-"*/sangai-compose) ;; *) die 'Unexpected operator configuration.' ;; esac
 sudo nginx -t
 [[ $(df --output=avail -B1 / | tail -1 | tr -d ' ') -gt 10000000000 ]] || die 'At least 10 GB free disk is required for a source build.'
 python3 <<'PY'
@@ -31,9 +36,8 @@ if not limits.get('MemoryLimit') or not limits.get('SwapLimit'):
     raise SystemExit('Docker memory/swap enforcement is unavailable; use the prebuilt bundle.')
 print('PASS: disk, available memory, swap and Docker resource enforcement.')
 PY
-git -C "$repo" remote set-branches --add origin prod-ready
-git -C "$repo" fetch origin refs/heads/prod-ready:refs/remotes/origin/prod-ready
-[[ $(git -C "$repo" rev-parse origin/prod-ready) == "$expected" ]] || die 'GitHub revision changed; fetch and choose the new revision.'
+git -C "$repo" fetch origin "refs/heads/$target:refs/remotes/origin/$target"
+[[ $(git -C "$repo" rev-parse "origin/$target") == "$expected" ]] || die 'GitHub revision changed; fetch and choose the new revision.'
 git -C "$repo" merge-base --is-ancestor HEAD "$expected"
 
 stamp="$(date -u +%Y%m%d-%H%M%S)-$$"
@@ -104,7 +108,7 @@ BUILD
 phase='release packaging and validation'
 nice -n 10 python3 "$source_dir/ops/package-prod-ready.py" "$source_dir" "$bundle" "$expected"
 python3 "$bundle/prod-ready-deploy.py" bundle "$bundle" "$expected"
-[[ -z $(git -C "$repo" status --porcelain) && $(git -C "$repo" branch --show-current) == feat/ui-reform ]]
+[[ -z $(git -C "$repo" status --porcelain) && $(git -C "$repo" branch --show-current) == "$old_branch" && $(git -C "$repo" rev-parse HEAD) == "$old_commit" ]]
 printf '\nGITHUB SOURCE BUILD VERIFIED — NOT ACTIVATED\nSource: %s\nBundle: %s\n' "$expected" "$bundle"
 printf 'Next activation command (Sangai backup/restore check and brief maintenance):\n'
 printf 'bash %q %q %q\n' "$bundle/deploy-prod-ready.sh" "$expected" "$bundle"

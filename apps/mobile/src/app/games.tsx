@@ -1,19 +1,11 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useStore } from "../lib/store";
 import { useGameReady } from "../lib/useGameReady";
 import { GamePickerV2 } from "../components/GamePickerV2";
-import {
-  Avatar,
-  BottomSheet,
-  Button,
-  C,
-  Empty,
-  Icon,
-  s,
-  T,
-} from "../components/ui";
+import { Avatar, BottomSheet, Button, Empty, Icon } from "../components/ui";
 export default function Games() {
   const { target = "", kind } = useLocalSearchParams<{
     target?: string;
@@ -31,6 +23,9 @@ export default function Games() {
   return <GameLobby key={`${sessionKey}:${target}`} target={target} />;
 }
 function GameLobby({ target }: { target: string }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore();
   const focused = useIsFocused();
   const {
@@ -61,7 +56,11 @@ function GameLobby({ target }: { target: string }) {
           <View style={styles.pair}>
             <Avatar person={st.data!.me} size={48} />
             <View style={styles.between}>
-              <Icon name="sparkles-outline" color={C.primary} size={22} />
+              <Icon
+                name="sparkles-outline"
+                color={C.brandTextOnTint}
+                size={22}
+              />
             </View>
             <Avatar person={person} size={48} />
             <Text style={[s.label, { flex: 1 }]}>Play with {person.name}</Text>
@@ -199,23 +198,25 @@ function GameLobby({ target }: { target: string }) {
     </BottomSheet>
   );
 }
-const styles = StyleSheet.create({
-  pair: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginTop: 4,
-    marginBottom: 20,
-  },
-  between: { width: 24, alignItems: "center" },
-  ready: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    marginBottom: 16,
-  },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.line },
-  game: { padding: 24, borderRadius: T.radius.card },
-  gameNumber: { ...T.type.eyebrow, color: C.textOnTint },
-  gameEmoji: { position: "absolute", right: 24, top: 22, fontSize: 30 },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    pair: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      marginTop: 4,
+      marginBottom: 20,
+    },
+    between: { width: 24, alignItems: "center" },
+    ready: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 16,
+      marginBottom: 16,
+    },
+    dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.line },
+    game: { padding: 24, borderRadius: T.radius.card },
+    gameNumber: { ...T.type.eyebrow, color: C.textOnTint },
+    gameEmoji: { position: "absolute", right: 24, top: 22, fontSize: 30 },
+  }),
+);

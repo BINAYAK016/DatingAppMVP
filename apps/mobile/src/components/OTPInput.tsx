@@ -1,6 +1,6 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { C, s } from "./ui";
 
 export const maskEmail = (email: string) => {
   const [name, domain] = email.split("@");
@@ -17,6 +17,9 @@ export function OTPInput({
   disabled?: boolean;
   label?: string;
 }) {
+  const { s } = useTheme();
+  const styles = useStyles();
+
   const input = useRef<TextInput>(null);
   const didInitialFocus = useRef(false);
   const [focused, setFocused] = useState(false);
@@ -79,24 +82,26 @@ export function OTPInput({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  digits: { flexDirection: "row", gap: 8 },
-  digit: {
-    flex: 1,
-    minHeight: 56,
-    borderWidth: 1,
-    borderColor: C.controlBorder,
-    borderRadius: 14,
-    backgroundColor: C.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  active: { borderColor: C.primary, backgroundColor: C.blush },
-  number: { fontSize: 24, color: C.ink, fontWeight: "600" },
-  input: {
-    ...StyleSheet.absoluteFill,
-    opacity: 0.01,
-    fontSize: 24,
-    color: "transparent",
-  },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    digits: { flexDirection: "row", gap: 8 },
+    digit: {
+      flex: 1,
+      minHeight: 56,
+      borderWidth: 1,
+      borderColor: C.controlBorder,
+      borderRadius: 14,
+      backgroundColor: C.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    active: { borderColor: C.primary, backgroundColor: C.blush },
+    number: { fontSize: 24, color: C.ink, fontWeight: "600" },
+    input: {
+      ...StyleSheet.absoluteFill,
+      opacity: 0.01,
+      fontSize: 24,
+      color: "transparent",
+    },
+  }),
+);

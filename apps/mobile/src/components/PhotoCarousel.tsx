@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import {
   NativeScrollEvent,
@@ -9,26 +10,60 @@ import {
   Text,
   View,
 } from "react-native";
-import { C, IconButton, PrivateImage } from "./ui";
+import { IconButton, PrivateImage } from "./ui";
 import { useReducedMotion } from "../lib/useReducedMotion";
 type Props = {
   items: { id: string }[];
   onOpen: (id: string) => void;
+  onDoubleTap?: () => void;
 };
-export function PhotoCarousel({ items, onOpen }: Props) {
+export function PhotoCarousel({ items, onOpen, onDoubleTap }: Props) {
   // A different ordered collection must never retain another photo's selection.
   return items.length ? (
     <CarouselFrames
       key={items.map((item) => item.id).join(":")}
       items={items}
       onOpen={onOpen}
+      onDoubleTap={onDoubleTap}
     />
   ) : null;
 }
-function CarouselFrames({ items, onOpen }: Props) {
+function CarouselFrames({ items, onOpen, onDoubleTap }: Props) {
+  const { C } = useTheme();
+  const styles = useStyles();
+
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(340),
     [index, setIndex] = useState(0);
+  const tap = useRef<{
+    id: string;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  React.useEffect(
+    () => () => {
+      if (tap.current) clearTimeout(tap.current.timer);
+    },
+    [],
+  );
+  const open = (id: string) => {
+    if (!onDoubleTap) return onOpen(id);
+    const previous = tap.current;
+    if (previous) {
+      clearTimeout(previous.timer);
+      tap.current = null;
+      if (previous.id === id) {
+        onDoubleTap();
+        return;
+      }
+    }
+    tap.current = {
+      id,
+      timer: setTimeout(() => {
+        tap.current = null;
+        onOpen(id);
+      }, 240),
+    };
+  };
   const scroll = useRef<ScrollView>(null);
   const measuredWidth = useRef(340),
     selection = useRef(0),
@@ -101,7 +136,7 @@ function CarouselFrames({ items, onOpen }: Props) {
             key={item.id}
             accessibilityRole="button"
             accessibilityLabel={`View full photo${items.length > 1 ? ` ${i + 1}` : ""}`}
-            onPress={() => onOpen(item.id)}
+            onPress={() => open(item.id)}
             style={{
               width,
               height: Math.min(420, width * 1.18),
@@ -156,26 +191,28 @@ function CarouselFrames({ items, onOpen }: Props) {
     </View>
   );
 }
-const styles = StyleSheet.create({
-  frame: { borderRadius: 18, overflow: "hidden", backgroundColor: C.blush },
-  count: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-    backgroundColor: "#2C2529BF",
-    color: C.white,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 15,
-    fontSize: 12,
-  },
-  navigation: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: C.bg,
-    paddingVertical: 2,
-  },
-  dots: { flexDirection: "row", gap: 6 },
-  dot: { width: 5, height: 5, borderRadius: 3 },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    frame: { borderRadius: 18, overflow: "hidden", backgroundColor: C.blush },
+    count: {
+      position: "absolute",
+      top: 12,
+      right: 12,
+      backgroundColor: "#2C2529BF",
+      color: C.white,
+      paddingVertical: 4,
+      paddingHorizontal: 10,
+      borderRadius: 15,
+      fontSize: 12,
+    },
+    navigation: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: C.bg,
+      paddingVertical: 2,
+    },
+    dots: { flexDirection: "row", gap: 6 },
+    dot: { width: 5, height: 5, borderRadius: 3 },
+  }),
+);

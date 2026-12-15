@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -17,7 +18,6 @@ import { isUnavailable } from "../../lib/screenErrors";
 import {
   Avatar,
   Button,
-  C,
   Chip,
   Empty,
   Field,
@@ -27,8 +27,6 @@ import {
   Page,
   Skeleton,
   StepProgress,
-  T,
-  s,
 } from "../../components/ui";
 export default function Game() {
   const { id, target, ready, created_at, version } = useLocalSearchParams<{
@@ -62,6 +60,9 @@ function Session({
   initiallyReady: boolean;
   createdAt?: string;
 }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const { request, data, toast } = useStore();
   const {
     enabled,
@@ -178,13 +179,13 @@ function Session({
                 setReview(false);
               }}
             >
-              <Icon name="create-outline" color={C.primary} size={20} />
+              <Icon name="create-outline" color={C.brandTextOnTint} size={20} />
             </Pressable>
           )}
         </View>
         {game.complete && (
           <View style={[s.row, { marginTop: 8 }]}>
-            <Icon name="heart-outline" color={C.primary} size={16} />
+            <Icon name="heart-outline" color={C.brandTextOnTint} size={16} />
             <Text style={[s.body, { flex: 1 }]}>
               {q.options[game.answers[target]?.[i]]}
             </Text>
@@ -302,7 +303,11 @@ function Session({
               )}
               {game.state === "invited" && (
                 <View style={styles.invitation}>
-                  <Icon name="sparkles-outline" size={36} color={C.primary} />
+                  <Icon
+                    name="sparkles-outline"
+                    size={36}
+                    color={C.brandTextOnTint}
+                  />
                   <Text
                     style={[
                       styles.headline,
@@ -350,7 +355,11 @@ function Session({
                 <>
                   {game.complete && (
                     <View style={styles.complete}>
-                      <Icon name="heart-outline" color={C.primary} size={32} />
+                      <Icon
+                        name="heart-outline"
+                        color={C.brandTextOnTint}
+                        size={32}
+                      />
                       <Text style={[s.h2, { marginTop: 16 }]}>
                         A little more to talk about.
                       </Text>
@@ -456,7 +465,7 @@ function Session({
                                   {(guess === i || game.guesses[me] === i) && (
                                     <Icon
                                       name="checkmark-circle"
-                                      color={C.primary}
+                                      color={C.brandTextOnTint}
                                     />
                                   )}
                                 </Pressable>
@@ -514,7 +523,7 @@ function Session({
                         >
                           <Icon
                             name="hourglass-outline"
-                            color={C.primary}
+                            color={C.brandTextOnTint}
                             size={28}
                           />
                           <Text style={[s.h2, { marginTop: 16 }]}>
@@ -610,7 +619,7 @@ function Session({
                               {choices[question] === j && (
                                 <Icon
                                   name="checkmark-circle"
-                                  color={C.primary}
+                                  color={C.brandTextOnTint}
                                 />
                               )}
                             </Pressable>
@@ -668,53 +677,55 @@ function Session({
     </Page>
   );
 }
-const styles = StyleSheet.create({
-  headline: {
-    ...T.type.title,
-  },
-  ready: {
-    paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: C.line,
-  },
-  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.line },
-  invitation: { alignItems: "center", paddingVertical: 36 },
-  option: {
-    minHeight: 84,
-    padding: 24,
-    flexDirection: "row",
-    gap: 16,
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: T.radius.card,
-    borderWidth: 2,
-    borderColor: "transparent",
-    backgroundColor: C.blush,
-  },
-  selected: { borderColor: C.primary },
-  optionText: {
-    flex: 1,
-    fontSize: 18,
-    lineHeight: 27,
-    fontWeight: "500",
-    color: C.ink,
-  },
-  summary: {
-    paddingVertical: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: C.line,
-  },
-  edit: {
-    minWidth: 44,
-    minHeight: 44,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  statement: { marginBottom: 24 },
-  complete: {
-    padding: 24,
-    backgroundColor: C.blush,
-    borderRadius: T.radius.card,
-    marginTop: 24,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    headline: {
+      ...T.type.title,
+    },
+    ready: {
+      paddingVertical: 16,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: C.line,
+    },
+    dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.line },
+    invitation: { alignItems: "center", paddingVertical: 36 },
+    option: {
+      minHeight: 84,
+      padding: 24,
+      flexDirection: "row",
+      gap: 16,
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderRadius: T.radius.card,
+      borderWidth: 2,
+      borderColor: "transparent",
+      backgroundColor: C.blush,
+    },
+    selected: { borderColor: C.primary },
+    optionText: {
+      flex: 1,
+      fontSize: 18,
+      lineHeight: 27,
+      fontWeight: "500",
+      color: C.ink,
+    },
+    summary: {
+      paddingVertical: 20,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: C.line,
+    },
+    edit: {
+      minWidth: 44,
+      minHeight: 44,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    statement: { marginBottom: 24 },
+    complete: {
+      padding: 24,
+      backgroundColor: C.blush,
+      borderRadius: T.radius.card,
+      marginTop: 24,
+    },
+  }),
+);

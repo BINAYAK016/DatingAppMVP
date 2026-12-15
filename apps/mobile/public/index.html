@@ -12,7 +12,8 @@
       content="Find your together with Sangai. Meet people, share moments with your matches and turn a good conversation into a connection."
     />
     <meta name="theme-color" content="#FFFBF8" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
+    <script src="/appearance.js"></script>
     <title>Sangai · Find your together</title>
     <!-- Expo injects fingerprinted scripts, styles and the configured favicon. -->
     <style id="expo-reset">
@@ -24,6 +25,21 @@
         margin: 0;
         overflow: hidden;
         background: #fffbf8;
+      }
+      html[data-appearance="dark"] {
+        color-scheme: dark;
+      }
+      html[data-appearance="dark"] body {
+        background: #1c171b;
+      }
+      html[data-appearance="dark"] .sangai-boot {
+        color: #f9eff1;
+      }
+      html[data-appearance="dark"] .sangai-boot-caption {
+        color: #cebfc6;
+      }
+      html[data-appearance="dark"] .sangai-boot-track {
+        background: #432a35;
       }
       #root {
         display: flex;
@@ -78,7 +94,7 @@
     <noscript>You need to enable JavaScript to use Sangai.</noscript>
     <div id="root">
       <!-- React replaces this lightweight first-paint status on mount. No auth
-           state, personal content, scripts or network requests live here. -->
+           state or personal content lives here. -->
       <div class="sangai-boot" role="status" aria-label="Opening Sangai">
         <p class="sangai-boot-brand">sangai</p>
         <p class="sangai-boot-caption">Find your together.</p>

@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import {
   Animated,
@@ -19,15 +20,12 @@ import {
   Avatar,
   BottomSheet,
   Button,
-  C,
   Chip,
   Empty,
   Field,
   Icon,
   IconButton,
   PrivateImage,
-  T,
-  s,
 } from "./ui";
 import { FeedVideo } from "./FeedVideo";
 import { PhotoCarousel } from "./PhotoCarousel";
@@ -41,6 +39,9 @@ export function PostCard({
   active?: boolean;
   detail?: boolean;
 }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore();
   const [updated, setUpdated] = useState<{ source: Post; value: Post } | null>(
     null,
@@ -204,6 +205,9 @@ export function PostCard({
         ) : (
           <PhotoCarousel
             items={attachments}
+            onDoubleTap={() => {
+              if (!post.liked) reactToMoment();
+            }}
             onOpen={(id) => {
               setPhotoId(id);
               setPhoto(true);
@@ -248,7 +252,7 @@ export function PostCard({
           <Animated.View style={{ transform: [{ scale: heartScale }] }}>
             <Icon
               name={post.liked ? "heart" : "heart-outline"}
-              color={post.liked ? C.primary : C.ink}
+              color={post.liked ? C.brandTextOnTint : C.ink}
               size={24}
             />
           </Animated.View>
@@ -313,7 +317,11 @@ export function PostCard({
               <Text style={[s.body, { flex: 1, color: C.ink }]}>
                 {person.name}
               </Text>
-              <Icon name="paper-plane-outline" size={20} color={C.primary} />
+              <Icon
+                name="paper-plane-outline"
+                size={20}
+                color={C.brandTextOnTint}
+              />
             </Pressable>
           ))
         ) : (
@@ -530,105 +538,107 @@ export function PostCard({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  post: {
-    padding: 18,
-    marginBottom: 20,
-    borderRadius: T.radius.card,
-    ...T.shadow.card,
-    borderWidth: 1,
-    borderColor: C.line,
-    backgroundColor: C.white,
-  },
-  photo: {
-    width: "100%",
-    height: 400,
-    borderRadius: 18,
-    backgroundColor: C.blush,
-  },
-  videoPlaceholder: {
-    height: 400,
-    borderRadius: 18,
-    backgroundColor: C.lavender,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 18,
-    padding: 24,
-  },
-  author: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 0,
-    marginBottom: 12,
-  },
-  name: { fontSize: 16, lineHeight: 23, color: C.ink, fontWeight: "600" },
-  caption: { color: C.ink, fontSize: 16, lineHeight: 24, marginTop: 14 },
-  question: {
-    backgroundColor: C.peach,
-    padding: 20,
-    borderRadius: 18,
-    marginVertical: 8,
-    fontFamily: T.font.editorial,
-    fontSize: 24,
-    lineHeight: 33,
-  },
-  videoPrompt: {
-    gap: 12,
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: "#2C2529AA",
-    alignItems: "center",
-  },
-  textMoment: {
-    color: C.ink,
-    fontSize: 18,
-    lineHeight: 28,
-    fontWeight: "400",
-    paddingTop: 8,
-    paddingBottom: 12,
-  },
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 12,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: C.line,
-    marginLeft: -6,
-    marginRight: -6,
-  },
-  action: {
-    minWidth: 44,
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 6,
-  },
-  count: { fontSize: 13, color: C.ink },
-  sharePerson: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingVertical: 12,
-    minHeight: 72,
-  },
-  comment: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    padding: 14,
-    marginBottom: 10,
-    borderRadius: 18,
-    backgroundColor: C.bg,
-  },
-  commentName: { fontSize: 14, fontWeight: "600", color: C.ink },
-  fullPhoto: { flex: 1, backgroundColor: C.bg, paddingHorizontal: 20 },
-  fullPhotoHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 16,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    post: {
+      padding: 18,
+      marginBottom: 20,
+      borderRadius: T.radius.card,
+      ...T.shadow.card,
+      borderWidth: 1,
+      borderColor: C.line,
+      backgroundColor: C.surface,
+    },
+    photo: {
+      width: "100%",
+      height: 400,
+      borderRadius: 18,
+      backgroundColor: C.blush,
+    },
+    videoPlaceholder: {
+      height: 400,
+      borderRadius: 18,
+      backgroundColor: C.lavender,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 18,
+      padding: 24,
+    },
+    author: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      marginTop: 0,
+      marginBottom: 12,
+    },
+    name: { fontSize: 16, lineHeight: 23, color: C.ink, fontWeight: "600" },
+    caption: { color: C.ink, fontSize: 16, lineHeight: 24, marginTop: 14 },
+    question: {
+      backgroundColor: C.peach,
+      padding: 20,
+      borderRadius: 18,
+      marginVertical: 8,
+      fontFamily: T.font.editorial,
+      fontSize: 24,
+      lineHeight: 33,
+    },
+    videoPrompt: {
+      gap: 12,
+      padding: 16,
+      borderRadius: 20,
+      backgroundColor: "#2C2529AA",
+      alignItems: "center",
+    },
+    textMoment: {
+      color: C.ink,
+      fontSize: 18,
+      lineHeight: 28,
+      fontWeight: "400",
+      paddingTop: 8,
+      paddingBottom: 12,
+    },
+    actions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 12,
+      paddingTop: 8,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: C.line,
+      marginLeft: -6,
+      marginRight: -6,
+    },
+    action: {
+      minWidth: 44,
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 6,
+    },
+    count: { fontSize: 13, color: C.ink },
+    sharePerson: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      paddingVertical: 12,
+      minHeight: 72,
+    },
+    comment: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 10,
+      padding: 14,
+      marginBottom: 10,
+      borderRadius: 18,
+      backgroundColor: C.bg,
+    },
+    commentName: { fontSize: 14, fontWeight: "600", color: C.ink },
+    fullPhoto: { flex: 1, backgroundColor: C.bg, paddingHorizontal: 20 },
+    fullPhotoHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 16,
+    },
+  }),
+);

@@ -1,11 +1,14 @@
+import { useTheme } from "../theme";
 import React from "react";
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useStore } from "../lib/store";
-import { C, Icon, s } from "./ui";
+import { Icon } from "./ui";
 
 export function DemoBar() {
+  const { C, s } = useTheme();
+
   const st = useStore();
   const insets = useSafeAreaInsets();
   if (!st.demoMode || !st.data?.me.demo) return null;
@@ -27,7 +30,7 @@ export function DemoBar() {
           gap: 10,
         }}
       >
-        <Icon name="flask-outline" size={16} color={C.primary} />
+        <Icon name="flask-outline" size={16} color={C.brandTextOnTint} />
         <Text numberOfLines={1} style={[s.small, { flex: 1, color: C.ink }]}>
           DEMO MODE · {st.data.me.name}
         </Text>

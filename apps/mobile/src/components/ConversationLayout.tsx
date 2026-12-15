@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React from "react";
 import {
   FlatList,
@@ -10,7 +11,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { useStore } from "../lib/store";
-import { Avatar, C, Icon, s } from "./ui";
+import { Avatar, Icon } from "./ui";
 
 // The conversation remains the same mounted screen. Desktop adds navigation
 // using the existing match page; native keeps its single-column chat layout.
@@ -21,6 +22,9 @@ export function ConversationLayout({
   target: string;
   children: React.ReactNode;
 }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const wide = useWindowDimensions().width >= 1280 && Platform.OS === "web";
   const st = useStore();
   return (
@@ -71,24 +75,31 @@ export function ConversationLayout({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  layout: { flex: 1, flexDirection: "row", minWidth: 0 },
-  sidebar: {
-    width: 224,
-    backgroundColor: C.white,
-    borderRightWidth: 1,
-    borderColor: C.line,
-    padding: 12,
-    paddingTop: 24,
-  },
-  person: {
-    minHeight: 66,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 8,
-    borderRadius: 12,
-    marginBottom: 4,
-  },
-  unread: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.primary },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    layout: { flex: 1, flexDirection: "row", minWidth: 0 },
+    sidebar: {
+      width: 224,
+      backgroundColor: C.surface,
+      borderRightWidth: 1,
+      borderColor: C.line,
+      padding: 12,
+      paddingTop: 24,
+    },
+    person: {
+      minHeight: 66,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      padding: 8,
+      borderRadius: 12,
+      marginBottom: 4,
+    },
+    unread: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: C.primary,
+    },
+  }),
+);

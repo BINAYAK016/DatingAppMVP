@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect, useIsFocused } from "expo-router";
@@ -10,20 +11,16 @@ import {
   readGameDraft,
   saveGameDraft,
 } from "../lib/gameDrafts";
-import {
-  Avatar,
-  BottomSheet,
-  Button,
-  C,
-  Chip,
-  Empty,
-  Icon,
-  s,
-  Skeleton,
-  T,
-} from "./ui";
+import { Avatar, BottomSheet, Button, Chip, Empty, Icon, Skeleton } from "./ui";
 
 type InviteDraft = { kind: string; clientId: string };
+function gameIcon(category: GameDefinitionV2["category"]) {
+  return category === "Make them laugh"
+    ? "happy-outline"
+    : category === "See if you click"
+      ? "heart-half-outline"
+      : "chatbubbles-outline";
+}
 export function GamePickerV2({
   target,
   initialKind,
@@ -31,6 +28,9 @@ export function GamePickerV2({
   target: string;
   initialKind?: string;
 }) {
+  const { C, s, T } = useTheme();
+  const styles = useStyles();
+
   const st = useStore(),
     focused = useIsFocused();
   const request = st.request;
@@ -161,7 +161,7 @@ export function GamePickerV2({
           <View style={[s.row, styles.pair]}>
             <Avatar person={person} size={40} />
             <Text style={[s.label, { flex: 1 }]}>You + {person.name}</Text>
-            <Icon name="heart-outline" color={C.primary} size={20} />
+            <Icon name="heart-outline" color={C.brandTextOnTint} size={20} />
           </View>
           {!!error && (
             <View accessibilityLiveRegion="polite" style={styles.notice}>
@@ -187,7 +187,13 @@ export function GamePickerV2({
             />
           ) : selected ? (
             <>
-              <Text style={styles.emoji}>{selected.emoji}</Text>
+              <View style={{ marginVertical: 24, alignItems: "center" }}>
+                <Icon
+                  name={gameIcon(selected.category)}
+                  color={C.brandTextOnTint}
+                  size={46}
+                />
+              </View>
               <Text
                 accessibilityRole="header"
                 style={[T.type.title, { textAlign: "center" }]}
@@ -293,7 +299,11 @@ export function GamePickerV2({
                     ]}
                   >
                     <View style={styles.gameArt}>
-                      <Text style={styles.smallEmoji}>{game.emoji}</Text>
+                      <Icon
+                        name={gameIcon(game.category)}
+                        color={C.brandTextOnTint}
+                        size={26}
+                      />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={s.label}>{game.title}</Text>
@@ -309,7 +319,11 @@ export function GamePickerV2({
                         {game.durationMinutes} min · You + your match
                       </Text>
                     </View>
-                    <Icon name="arrow-forward" color={C.primary} size={20} />
+                    <Icon
+                      name="arrow-forward"
+                      color={C.brandTextOnTint}
+                      size={20}
+                    />
                   </Pressable>
                 ))}
               </View>
@@ -344,45 +358,47 @@ export function GamePickerV2({
     </BottomSheet>
   );
 }
-const styles = StyleSheet.create({
-  pair: {
-    marginBottom: 24,
-    padding: 14,
-    borderRadius: 18,
-    backgroundColor: C.peach,
-  },
-  emoji: { fontSize: 48, textAlign: "center", marginVertical: 24 },
-  gameArt: {
-    width: 48,
-    height: 56,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: C.blush,
-  },
-  smallEmoji: { fontSize: 26 },
-  game: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    backgroundColor: C.white,
-    padding: 16,
-    borderRadius: T.radius.card,
-    minHeight: 104,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  notice: {
-    backgroundColor: C.lavender,
-    borderRadius: T.radius.card,
-    padding: 20,
-    marginBottom: 16,
-    gap: 6,
-  },
-  advisory: {
-    marginTop: 28,
-    padding: 20,
-    borderRadius: T.radius.card,
-    backgroundColor: C.peach,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    pair: {
+      marginBottom: 24,
+      padding: 14,
+      borderRadius: 18,
+      backgroundColor: C.peach,
+    },
+    emoji: { fontSize: 48, textAlign: "center", marginVertical: 24 },
+    gameArt: {
+      width: 48,
+      height: 56,
+      borderRadius: 16,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: C.blush,
+    },
+    smallEmoji: { fontSize: 26 },
+    game: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      backgroundColor: C.surface,
+      padding: 16,
+      borderRadius: T.radius.card,
+      minHeight: 104,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    notice: {
+      backgroundColor: C.lavender,
+      borderRadius: T.radius.card,
+      padding: 20,
+      marginBottom: 16,
+      gap: 6,
+    },
+    advisory: {
+      marginTop: 28,
+      padding: 20,
+      borderRadius: T.radius.card,
+      backgroundColor: C.peach,
+    },
+  }),
+);

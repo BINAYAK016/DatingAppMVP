@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import { Text, View, StyleSheet } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -5,18 +6,19 @@ import { useStore } from "../lib/store";
 import { invitationTime } from "../lib/dateInvitation";
 import {
   Avatar,
+  Chip,
   Button,
-  C,
   Field,
   Header,
   Icon,
   Page,
   SelectionTile,
   StepProgress,
-  T,
-  s,
 } from "../components/ui";
 export default function Plan() {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const { target, title: initial } = useLocalSearchParams<{
     target?: string;
     title?: string;
@@ -199,6 +201,37 @@ export default function Plan() {
             onChangeText={setVenue}
             placeholder="A favorite café or a public park"
           />
+          <View style={[s.wrap, { marginBottom: 12 }]}>
+            {[0, 1, 2, 3, 4].map((offset) => {
+              const day = new Date();
+              day.setDate(day.getDate() + offset);
+              const local = [
+                day.getFullYear(),
+                String(day.getMonth() + 1).padStart(2, "0"),
+                String(day.getDate()).padStart(2, "0"),
+              ].join("-");
+              return (
+                <Chip
+                  key={local}
+                  label={
+                    offset === 0
+                      ? "Today"
+                      : offset === 1
+                        ? "Tomorrow"
+                        : day.toLocaleDateString([], {
+                            weekday: "short",
+                            day: "numeric",
+                          })
+                  }
+                  selected={date === local}
+                  onPress={() => {
+                    setDate(local);
+                    setValidation("");
+                  }}
+                />
+              );
+            })}
+          </View>
           <Field
             label="Date · YYYY-MM-DD"
             editable={!busy}
@@ -209,6 +242,19 @@ export default function Plan() {
             }}
             placeholder="YYYY-MM-DD"
           />
+          <View style={[s.wrap, { marginBottom: 12 }]}>
+            {["10:00", "13:00", "17:00", "19:00"].map((slot) => (
+              <Chip
+                key={slot}
+                label={slot}
+                selected={time === slot}
+                onPress={() => {
+                  setTime(slot);
+                  setValidation("");
+                }}
+              />
+            ))}
+          </View>
           <Field
             label="Time · HH:MM · your local time"
             editable={!busy}
@@ -246,13 +292,16 @@ export default function Plan() {
                 "heart-outline"
               }
               size={36}
-              color={C.primary}
+              color={C.brandTextOnTint}
             />
             <Text style={[s.h2, { marginTop: 20 }]}>{title}</Text>
             <View style={styles.detail}>
               <Icon name="calendar-outline" size={20} color={C.muted} />
               <Text style={[s.body, { color: C.ink }]}>
-                {date} · {time}
+                {invitationTime(date, time).scheduled?.toLocaleString([], {
+                  dateStyle: "full",
+                  timeStyle: "short",
+                }) ?? `${date} · ${time}`}
               </Text>
             </View>
             {!!venue && (
@@ -269,7 +318,11 @@ export default function Plan() {
         </>
       )}
       <View style={styles.safety}>
-        <Icon name="shield-checkmark-outline" size={20} color={C.primary} />
+        <Icon
+          name="shield-checkmark-outline"
+          size={20}
+          color={C.brandTextOnTint}
+        />
         <Text style={[s.small, { flex: 1 }]}>
           Meet in public, arrange your own transport and tell someone you trust.
           Your live location stays private.
@@ -278,40 +331,42 @@ export default function Plan() {
     </Page>
   );
 }
-const styles = StyleSheet.create({
-  heading: {
-    ...T.type.title,
-    marginBottom: 8,
-  },
-  with: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginTop: 20,
-    padding: 16,
-    backgroundColor: C.white,
-    borderRadius: T.radius.card,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  summary: {
-    backgroundColor: C.peach,
-    borderRadius: T.radius.card,
-    padding: 24,
-  },
-  detail: {
-    flexDirection: "row",
-    gap: 12,
-    alignItems: "center",
-    marginTop: 16,
-  },
-  safety: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 28,
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: C.lavender,
-    alignItems: "flex-start",
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    heading: {
+      ...T.type.title,
+      marginBottom: 8,
+    },
+    with: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      marginTop: 20,
+      padding: 16,
+      backgroundColor: C.surface,
+      borderRadius: T.radius.card,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    summary: {
+      backgroundColor: C.peach,
+      borderRadius: T.radius.card,
+      padding: 24,
+    },
+    detail: {
+      flexDirection: "row",
+      gap: 12,
+      alignItems: "center",
+      marginTop: 16,
+    },
+    safety: {
+      flexDirection: "row",
+      gap: 12,
+      marginTop: 28,
+      padding: 16,
+      borderRadius: 18,
+      backgroundColor: C.lavender,
+      alignItems: "flex-start",
+    },
+  }),
+);

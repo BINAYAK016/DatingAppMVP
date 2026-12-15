@@ -28,6 +28,7 @@ services:
       DATABASE_URL: postgres://sangai:${POSTGRES_PASSWORD:-local-beta-only}@db:5432/sangai
       ENABLE_DEMO: ${ENABLE_DEMO:-true}
       DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_CATALOG: ${DEMO_CATALOG:-portraits}
       ENABLE_PUSH: ${ENABLE_PUSH:-false}
       ENABLE_GAMES_V2: ${ENABLE_GAMES_V2:-true}
       MAX_UPLOAD_REQUESTS: ${MAX_UPLOAD_REQUESTS:-4}

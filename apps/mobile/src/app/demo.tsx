@@ -1,8 +1,9 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { connectionSettingsEnabled } from "../lib/connection";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { DemoAvatarArt } from "../components/DemoAvatarArt";
+import { featured } from "../lib/portraits";
 import { WelcomeBrand } from "../components/WelcomeBrand";
 import {
   DemoConfigRecovery,
@@ -10,7 +11,6 @@ import {
 } from "../components/DemoConnection";
 import {
   Button,
-  C,
   Header,
   Icon,
   Loading,
@@ -18,7 +18,6 @@ import {
   PersonImage,
   Skeleton,
   humanMessage,
-  s,
 } from "../components/ui";
 import { DEMO_GROUPS, DemoGroup, DemoPerson, DemoUsersPage } from "../lib/demo";
 import { useStore } from "../lib/store";
@@ -33,6 +32,9 @@ export default function Demo() {
 }
 
 function DemoSelector() {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore();
   const { account, profiles } = useLocalSearchParams<{
     account?: string;
@@ -132,7 +134,7 @@ function DemoSelector() {
             Explore with a fictional profile.
           </Text>
           <Text style={[s.small, { marginBottom: 12 }]}>
-            All 30 profiles are fictional adults. No signup needed.
+            Six fictional adults with AI-generated portraits. No signup needed.
           </Text>
           <Text
             style={[
@@ -174,7 +176,7 @@ function DemoSelector() {
               onPress={() => router.replace("/(tabs)")}
               style={styles.returnLink}
             >
-              <Icon name="arrow-back" size={18} color={C.primary} />
+              <Icon name="arrow-back" size={18} color={C.brandTextOnTint} />
               <Text style={s.link}>Return as {st.data.me.name}</Text>
             </Pressable>
           )}
@@ -206,7 +208,7 @@ function DemoSelector() {
                 <Text
                   style={[s.label, group === item.id && { color: C.white }]}
                 >
-                  {item.title} · {st.demoConfig?.groups[item.id] ?? 10}
+                  {item.title} · 2
                 </Text>
               </Pressable>
             ))}
@@ -264,6 +266,9 @@ function DemoUsers({
   busy: boolean;
   onEnter: (person: DemoPerson) => void;
 }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore(),
     { request } = st;
   const [items, setItems] = useState<DemoPerson[]>([]),
@@ -282,10 +287,10 @@ function DemoUsers({
   }, []);
   useEffect(() => {
     let active = true;
-    request<DemoUsersPage>(`/demo/users?group=${group}&limit=6`)
+    request<DemoUsersPage>(`/demo/users?group=${group}&limit=10`)
       .then((result) => {
         if (active) {
-          setItems(result.items);
+          setItems(result.items.filter(featured));
           setNextCursor(result.nextCursor);
           setError("");
         }
@@ -308,12 +313,15 @@ function DemoUsers({
     setError("");
     try {
       const result = await request<DemoUsersPage>(
-        `/demo/users?group=${group}&limit=6&cursor=${encodeURIComponent(nextCursor)}`,
+        `/demo/users?group=${group}&limit=10&cursor=${encodeURIComponent(nextCursor)}`,
       );
       if (!mounted.current) return;
       setItems((old) => [
         ...new Map(
-          [...old, ...result.items].map((person) => [person.id, person]),
+          [...old, ...result.items.filter(featured)].map((person) => [
+            person.id,
+            person,
+          ]),
         ).values(),
       ]);
       setNextCursor(result.nextCursor);
@@ -338,17 +346,10 @@ function DemoUsers({
       {items.map((person) => (
         <View key={person.id} style={styles.person}>
           <View style={[s.row, { alignItems: "flex-start" }]}>
-            {st.data?.me.demo ? (
-              <PersonImage
-                person={person}
-                style={{ width: 76, height: 92, borderRadius: 14 }}
-              />
-            ) : (
-              <DemoAvatarArt
-                person={person}
-                style={{ width: 76, height: 92, borderRadius: 14 }}
-              />
-            )}
+            <PersonImage
+              person={{ ...person, demo: true }}
+              style={{ width: 98, height: 126, borderRadius: 18 }}
+            />
             <View style={{ flex: 1, gap: 5 }}>
               <Text accessibilityRole="header" style={s.h2}>
                 {person.name}, {person.age}
@@ -362,7 +363,9 @@ function DemoUsers({
               <Text style={s.small}>
                 Interested in {person.looking_for.join(", ")}
               </Text>
-              <Text style={[s.meta, { color: C.primary }]}>FICTIONAL DEMO</Text>
+              <Text style={[s.meta, { color: C.brandTextOnTint }]}>
+                AI PORTRAIT · DEMO
+              </Text>
             </View>
           </View>
           <Text numberOfLines={2} style={[s.body, { marginVertical: 14 }]}>
@@ -423,28 +426,30 @@ function DemoUsers({
   );
 }
 
-const styles = StyleSheet.create({
-  group: {
-    minHeight: 44,
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    backgroundColor: C.blush,
-  },
-  selectedGroup: { backgroundColor: C.primary },
-  person: {
-    borderRadius: 24,
-    padding: 20,
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  returnLink: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    minHeight: 44,
-    marginBottom: 16,
-  },
-  policy: { minHeight: 44, justifyContent: "center", alignItems: "center" },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    group: {
+      minHeight: 44,
+      borderRadius: 22,
+      paddingHorizontal: 16,
+      paddingVertical: 11,
+      backgroundColor: C.blush,
+    },
+    selectedGroup: { backgroundColor: C.primary },
+    person: {
+      borderRadius: 24,
+      padding: 20,
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    returnLink: {
+      flexDirection: "row",
+      gap: 8,
+      alignItems: "center",
+      minHeight: 44,
+      marginBottom: 16,
+    },
+    policy: { minHeight: 44, justifyContent: "center", alignItems: "center" },
+  }),
+);

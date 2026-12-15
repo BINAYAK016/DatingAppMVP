@@ -1,11 +1,16 @@
+import { useAppearance } from "../../components/AppearanceProvider";
+import { useTheme } from "../../theme";
 import React from "react";
 import { Platform, Text, View, useWindowDimensions } from "react-native";
 import { Tabs, Redirect } from "expo-router";
 import { useStore } from "../../lib/store";
-import { C, Icon, Loading } from "../../components/ui";
+import { Icon, Loading } from "../../components/ui";
 import { DemoBar } from "../../components/DemoBar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function Layout() {
+  const { t } = useAppearance();
+  const { C } = useTheme();
+
   const { ready, token, data, demoMode, sessionKey } = useStore();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
@@ -50,7 +55,7 @@ export default function Layout() {
           },
           tabBarLabelPosition: "below-icon",
           tabBarItemStyle: { borderRadius: 14, marginHorizontal: 4 },
-          tabBarActiveBackgroundColor: C.blush,
+          tabBarActiveBackgroundColor: "transparent",
           tabBarAllowFontScaling: true,
           // The default navigation Label forces one line. A wrapping Text
           // keeps every destination readable when text is enlarged.
@@ -75,36 +80,53 @@ export default function Layout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: "Discover",
-            tabBarIcon: ({ color }) => (
-              <Icon name="heart-outline" color={color} />
+            title: t("Discover"),
+            tabBarIcon: ({ color, focused }) => (
+              <Icon name={focused ? "heart" : "heart-outline"} color={color} />
             ),
           }}
         />
         <Tabs.Screen
           name="chat"
           options={{
-            title: "Chat",
-            tabBarIcon: ({ color }) => (
-              <Icon name="chatbubbles-outline" color={color} />
+            title: t("Chat"),
+            tabBarBadge:
+              data.matches.reduce((n, m) => n + (m.unread || 0), 0) ||
+              undefined,
+            tabBarBadgeStyle: {
+              backgroundColor: C.primary,
+              color: C.white,
+              fontSize: 10,
+            },
+            tabBarIcon: ({ color, focused }) => (
+              <Icon
+                name={focused ? "chatbubbles" : "chatbubbles-outline"}
+                color={color}
+              />
             ),
           }}
         />
         <Tabs.Screen
           name="sangai"
           options={{
-            title: "Sangai",
-            tabBarIcon: ({ color }) => (
-              <Icon name="flower-outline" color={color} />
+            title: t("Sangai"),
+            tabBarIcon: ({ color, focused }) => (
+              <Icon
+                name={focused ? "flower" : "flower-outline"}
+                color={color}
+              />
             ),
           }}
         />
         <Tabs.Screen
           name="profile"
           options={{
-            title: "Profile",
-            tabBarIcon: ({ color }) => (
-              <Icon name="person-outline" color={color} />
+            title: t("Profile"),
+            tabBarIcon: ({ color, focused }) => (
+              <Icon
+                name={focused ? "person" : "person-outline"}
+                color={color}
+              />
             ),
           }}
         />

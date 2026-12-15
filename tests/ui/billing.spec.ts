@@ -97,24 +97,25 @@ test("Nepal and international prices, annual totals and Premium remain responsiv
   for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 960 });
     await page.goto("/subscriptions");
-    await expect(page.getByLabel("Sangai Plus price")).toHaveText("NPR 299.00");
-    await expect(page.getByLabel("Sangai Premium price")).toHaveText(
-      "NPR 399.00",
-    );
+    await expect(page.getByText("NPR 2,870 billed yearly")).toBeVisible();
+    await page.getByRole("button", { name: "Monthly", exact: true }).click();
+    await expect(page.getByLabel("Sangai Plus price")).toHaveText("NPR 299");
+    await expect(page.getByLabel("Sangai Premium price")).toHaveText("NPR 399");
     await page
-      .getByRole("button", { name: "Annual · about 20% less", exact: true })
+      .getByRole("button", { name: "Annual · save 20%", exact: true })
       .click();
-    await expect(page.getByLabel("Sangai Premium price")).toHaveText(
-      "NPR 3,830.00",
-    );
+    await expect(page.getByLabel("Sangai Premium price")).toHaveText("NPR 319");
+    await expect(page.getByText("Save NPR 718 a year")).toBeVisible();
+    await expect(page.getByText("Save NPR 958 a year")).toBeVisible();
     await page
       .getByRole("button", { name: "Nepal · change country", exact: true })
       .click();
     await page.getByRole("button", { name: "Australia", exact: true }).click();
-    await expect(page.getByLabel("Sangai Plus price")).toHaveText("AUD 76.70");
+    await expect(page.getByLabel("Sangai Plus price")).toHaveText("AUD 6.39");
     await expect(page.getByLabel("Sangai Premium price")).toHaveText(
-      "AUD 95.90",
+      "AUD 7.99",
     );
+    await expect(page.getByText("AUD 95.90 billed yearly")).toBeVisible();
     expect(
       await page.evaluate(
         () =>
@@ -123,7 +124,7 @@ test("Nepal and international prices, annual totals and Premium remain responsiv
       ),
     ).toBeLessThanOrEqual(1);
     await page
-      .getByRole("button", { name: "Review Premium", exact: true })
+      .getByRole("button", { name: "Choose Premium", exact: true })
       .scrollIntoViewIfNeeded();
     await page.screenshot({
       path: `artifacts/ui/billing-premium-${width}.png`,

@@ -8,9 +8,9 @@ import type { Person, State } from "../../apps/mobile/src/lib/types";
 
 // Every API request is intercepted. These synthetic sessions never create a
 // server account, game, message, report, ready status, or provider request.
-const hostId = "71000000-0000-4000-8000-000000000001";
-const matchId = "71000000-0000-4000-8000-000000000002";
-const otherId = "71000000-0000-4000-8000-000000000003";
+const hostId = "10000000-0000-4000-8000-000000000001";
+const matchId = "10000000-0000-4000-8000-000000000002";
+const otherId = "10000000-0000-4000-8000-000000000004";
 const gameId = "72000000-0000-4000-8000-000000000001";
 function person(id: string, name: string): Person {
   return {

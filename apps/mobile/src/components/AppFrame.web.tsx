@@ -1,3 +1,5 @@
+import { useAppearance } from "./AppearanceProvider";
+import { useTheme, themedStyles } from "../theme";
 import React from "react";
 import {
   View,
@@ -7,7 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Link, usePathname } from "expo-router";
-import { Avatar, C, Icon, s, T } from "./ui";
+import { Avatar, Icon } from "./ui";
 import { useStore } from "../lib/store";
 import { BrandMark } from "./WelcomeBrand";
 import "../web.css";
@@ -34,6 +36,10 @@ const destinations = [
   },
 ] as const;
 export function AppFrame({ children }: { children: React.ReactNode }) {
+  const { t } = useAppearance();
+  const { C, s, T } = useTheme();
+  const styles = useStyles();
+
   const wide = useWindowDimensions().width >= 1024;
   const { data, token } = useStore();
   const pathname = usePathname();
@@ -66,9 +72,9 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                         ? pathname === "/"
                         : pathname.startsWith(item.path);
                     return (
-                      <Link key={item.label} href={item.href} asChild>
+                      <Link key={t(item.label)} href={item.href} asChild>
                         <Pressable
-                          accessibilityLabel={`Navigate to ${item.label}`}
+                          accessibilityLabel={`Navigate to ${t(item.label)}`}
                           aria-current={selected ? "page" : undefined}
                           style={StyleSheet.flatten([
                             styles.destination,
@@ -89,7 +95,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                               selected && { color: C.brandTextOnTint },
                             ]}
                           >
-                            {item.label}
+                            {t(item.label)}
                           </Text>
                         </Pressable>
                       </Link>
@@ -135,7 +141,11 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                 { marginTop: "auto", paddingTop: 32, alignItems: "flex-start" },
               ]}
             >
-              <Icon name="lock-closed-outline" size={16} color={C.primary} />
+              <Icon
+                name="lock-closed-outline"
+                size={16}
+                color={C.brandTextOnTint}
+              />
               <Text
                 style={[
                   s.small,
@@ -163,58 +173,60 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
     </View>
   );
 }
-const styles = StyleSheet.create({
-  canvas: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: C.peach,
-  },
-  shell: {
-    flex: 1,
-    width: "100%",
-    maxWidth: 1240,
-    flexDirection: "row",
-    justifyContent: "center",
-    minWidth: 0,
-  },
-  rail: { width: 240, padding: 24, paddingVertical: 40 },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  brand: {
-    color: C.ink,
-    fontSize: 34,
-    fontWeight: "600",
-    letterSpacing: -1.3,
-  },
-  destination: {
-    minHeight: 48,
-    flexDirection: "row",
-    gap: 12,
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderRadius: 16,
-  },
-  account: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "center",
-    marginTop: 32,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: C.line,
-  },
-  app: {
-    flex: 1,
-    width: "100%",
-    maxWidth: 760,
-    minWidth: 0,
-    backgroundColor: C.bg,
-  },
-  desktopApp: {
-    maxWidth: 960,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: C.line,
-  },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    canvas: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      backgroundColor: C.peach,
+    },
+    shell: {
+      flex: 1,
+      width: "100%",
+      maxWidth: 1240,
+      flexDirection: "row",
+      justifyContent: "center",
+      minWidth: 0,
+    },
+    rail: { width: 240, padding: 24, paddingVertical: 40 },
+    brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    brand: {
+      color: C.ink,
+      fontSize: 34,
+      fontWeight: "600",
+      letterSpacing: -1.3,
+    },
+    destination: {
+      minHeight: 48,
+      flexDirection: "row",
+      gap: 12,
+      alignItems: "center",
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      borderRadius: 16,
+    },
+    account: {
+      flexDirection: "row",
+      gap: 10,
+      alignItems: "center",
+      marginTop: 32,
+      paddingTop: 16,
+      borderTopWidth: 1,
+      borderTopColor: C.line,
+    },
+    app: {
+      flex: 1,
+      width: "100%",
+      maxWidth: 760,
+      minWidth: 0,
+      backgroundColor: C.bg,
+    },
+    desktopApp: {
+      maxWidth: 960,
+      borderLeftWidth: 1,
+      borderRightWidth: 1,
+      borderColor: C.line,
+    },
+  }),
+);

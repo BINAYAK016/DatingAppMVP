@@ -1,3 +1,5 @@
+import { BrandMark } from "./WelcomeBrand";
+import { useTheme } from "../theme";
 import React, { useEffect, useState } from "react";
 import {
   Animated,
@@ -8,7 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button, C, Icon, PersonImage, s } from "./ui";
+import { Button, Icon, PersonImage } from "./ui";
 import { Person } from "../lib/types";
 import { useReducedMotion } from "../lib/useReducedMotion";
 
@@ -17,12 +19,16 @@ export function MatchMoment({
   person,
   onChat,
   onExplore,
+  onPlay,
 }: {
   me: Person;
   person: Person;
   onChat: () => void;
   onExplore: () => void;
+  onPlay?: () => void;
 }) {
+  const { C, s } = useTheme();
+
   const [progress] = useState(() => new Animated.Value(0));
   const reduced = useReducedMotion();
   const { height } = useWindowDimensions();
@@ -57,14 +63,32 @@ export function MatchMoment({
               flexDirection: "row",
               justifyContent: "center",
               alignItems: "center",
-              gap: 8,
+              gap: 0,
               paddingVertical: 12,
             }}
           >
-            <Icon name="heart-outline" color={C.primary} size={22} />
-            <Text style={[s.label, { color: C.primary, fontSize: 18 }]}>
-              sangai
-            </Text>
+            {[-1, 1].map((side) => (
+              <Animated.View
+                key={side}
+                style={{
+                  width: 40,
+                  overflow: "hidden",
+                  opacity: progress,
+                  transform: [
+                    {
+                      translateX: progress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [side * 44, 0],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <View style={{ marginLeft: side === 1 ? -40 : 0 }}>
+                  <BrandMark width={80} />
+                </View>
+              </Animated.View>
+            ))}
           </View>
           <ScrollView
             style={{ flex: 1 }}
@@ -165,8 +189,10 @@ export function MatchMoment({
                   },
                 ]}
               >
-                You and {person.name} chose each other. Every good story starts
-                with a hello.
+                You and {person.name} chose each other.{" "}
+                {me.interests.some((i) => person.interests.includes(i))
+                  ? `You both love ${me.interests.find((i) => person.interests.includes(i))?.toLowerCase()}. Start there.`
+                  : "Start with a hello."}
               </Text>
               {person.demo && (
                 <Text style={[s.small, { textAlign: "center", marginTop: 12 }]}>
@@ -177,6 +203,16 @@ export function MatchMoment({
           </ScrollView>
           <Button title="Start Chat" onPress={onChat} />
           <View style={{ height: 12 }} />
+          {onPlay && (
+            <View style={{ marginBottom: 10 }}>
+              <Button
+                title="Break the ice with a game"
+                icon="game-controller-outline"
+                onPress={onPlay}
+                secondary
+              />
+            </View>
+          )}
           <Button title="Keep discovering" secondary onPress={onExplore} />
         </View>
       </SafeAreaView>

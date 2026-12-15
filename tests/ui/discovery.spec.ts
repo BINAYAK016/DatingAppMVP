@@ -21,9 +21,10 @@ test("a card drag records a Pass, Undo restores it, and a tap opens its profile"
         headers: { Authorization: `Bearer ${session.token}` },
       })
     ).json();
-    if (state.discover?.length) {
+    const candidate=state.discover?.find((p:{id:string})=>[2,5,25,27].some(index=>p.id===`10000000-0000-4000-8000-${String(index).padStart(12,"0")}`));
+    if (candidate && ["Aarav","Rohan"].includes(account.name)) {
       accountName = account.name;
-      candidateName = state.discover[0].name;
+      candidateName = candidate.name;
       break;
     }
   }

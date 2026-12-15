@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -5,17 +6,17 @@ import { useStore } from "../lib/store";
 import {
   BottomSheet,
   Button,
-  C,
   Empty,
   Field,
   Header,
   Icon,
   Page,
   Skeleton,
-  T,
-  s,
 } from "../components/ui";
 export default function Safety() {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const {
     target,
     context = "profile",
@@ -93,7 +94,11 @@ export default function Safety() {
           action={<View />}
         />
         <View style={styles.intro}>
-          <Icon name="shield-checkmark-outline" size={38} color={C.primary} />
+          <Icon
+            name="shield-checkmark-outline"
+            size={38}
+            color={C.brandTextOnTint}
+          />
           <Text accessibilityRole="header" style={styles.headline}>
             Your comfort matters.
           </Text>
@@ -111,7 +116,7 @@ export default function Safety() {
                 onPress={a.onPress}
                 style={styles.action}
               >
-                <Icon name={a.icon} size={24} color={C.primary} />
+                <Icon name={a.icon} size={24} color={C.brandTextOnTint} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.label}>{a.title}</Text>
                   <Text style={[s.small, { marginTop: 4 }]}>{a.body}</Text>
@@ -187,7 +192,7 @@ export default function Safety() {
           </>
         )}
         <View style={styles.meeting}>
-          <Icon name="cafe-outline" color={C.primary} size={24} />
+          <Icon name="cafe-outline" color={C.brandTextOnTint} size={24} />
           <Text style={[s.h2, { marginTop: 16 }]}>Before you meet</Text>
           <Text style={[s.body, { marginTop: 12 }]}>
             Choose a public place, arrange your own transport and tell someone
@@ -267,46 +272,48 @@ export default function Safety() {
     </>
   );
 }
-const styles = StyleSheet.create({
-  intro: {
-    marginBottom: 28,
-    padding: 24,
-    backgroundColor: C.peach,
-    borderRadius: T.radius.card,
-  },
-  headline: {
-    ...T.type.title,
-    marginTop: 20,
-  },
-  action: {
-    flexDirection: "row",
-    gap: 16,
-    alignItems: "center",
-    minHeight: 84,
-    padding: 18,
-    marginBottom: 10,
-    backgroundColor: C.white,
-    borderRadius: T.radius.card,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  report: {
-    padding: 18,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 18,
-    backgroundColor: C.white,
-    marginBottom: 12,
-  },
-  block: {
-    paddingVertical: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: C.line,
-  },
-  meeting: {
-    backgroundColor: C.lavender,
-    padding: 24,
-    borderRadius: T.radius.card,
-    marginTop: 32,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    intro: {
+      marginBottom: 28,
+      padding: 24,
+      backgroundColor: C.peach,
+      borderRadius: T.radius.card,
+    },
+    headline: {
+      ...T.type.title,
+      marginTop: 20,
+    },
+    action: {
+      flexDirection: "row",
+      gap: 16,
+      alignItems: "center",
+      minHeight: 84,
+      padding: 18,
+      marginBottom: 10,
+      backgroundColor: C.surface,
+      borderRadius: T.radius.card,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    report: {
+      padding: 18,
+      borderWidth: 1,
+      borderColor: C.line,
+      borderRadius: 18,
+      backgroundColor: C.surface,
+      marginBottom: 12,
+    },
+    block: {
+      paddingVertical: 16,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: C.line,
+    },
+    meeting: {
+      backgroundColor: C.lavender,
+      padding: 24,
+      borderRadius: T.radius.card,
+      marginTop: 32,
+    },
+  }),
+);

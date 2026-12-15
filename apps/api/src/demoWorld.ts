@@ -18,7 +18,12 @@ import {
   id,
 } from "./demoPersonas";
 import { DemoMediaPreparationError, ensureDemoMedia } from "./demoMedia";
-import { demoModeEnabled } from "./demo-mode";
+import {
+  demoModeEnabled,
+  activeDemoIds,
+  portraitsEnabled,
+  portraitIds,
+} from "./demo-mode";
 import { RateLimitExceeded } from "./rate-limit";
 
 export const DEMO_WORLD_VERSION = 1;
@@ -45,7 +50,9 @@ export function demoConfig() {
     enabled: demoEnabled(),
     version: DEMO_WORLD_VERSION,
     synthetic: true,
-    groups: { men: 10, women: 10, lgbtq: 10 },
+    groups: portraitsEnabled()
+      ? { men: 2, women: 2, lgbtq: 2 }
+      : { men: 10, women: 10, lgbtq: 10 },
     groupLabels: { men: "Men", women: "Women", lgbtq: "LGBTQ+ / Other" },
     resetShared: true,
   };
@@ -84,7 +91,10 @@ export async function demoUsersPage(query: unknown = {}) {
     }
   }
   const wanted = demoPersonas.filter(
-    (p) => (!input.group || p.selectorGroup === input.group) && p.index > after,
+    (p) =>
+      activeDemoIds().includes(p.id) &&
+      (!input.group || p.selectorGroup === input.group) &&
+      p.index > after,
   );
   return readTx(async (db) => {
     const found = await rows(
@@ -206,6 +216,14 @@ async function prepareAssets(
 ): Promise<Assets> {
   const all: Asset[] = [],
     profiles = new Map<string, Asset[]>();
+  if (portraitsEnabled())
+    return {
+      all,
+      profiles,
+      get() {
+        throw new Error("Portrait demos do not use legacy assets.");
+      },
+    };
   const indexed = new Map<string, Asset>();
   const add = async (
     persona: Persona,
@@ -355,6 +373,7 @@ async function clearActivity(db: DB) {
 }
 async function restoreProfiles(db: DB, assets: Assets, anchor: Date) {
   for (const persona of demoPersonas) {
+    if (!activeDemoIds().includes(persona.id)) continue;
     const p = persona.profile;
     await db.query(
       `INSERT INTO users(id,email,password_hash,name,birth_date,city,bio,intent,interests,prompt,gender,preferences,color,demo,languages,hobbies,profession,education,lifestyle,email_verified_at,adult_declared_at,onboarded_at,onboarding_step,notifications,push_token,created_at)
@@ -466,7 +485,11 @@ const chatLines = [
 ];
 async function restoreRelationships(db: DB, anchor: Date) {
   const scenarios: Scenario[] = [];
-  for (const [a, b] of demoMatchPairs) {
+  const pairs = demoMatchPairs.filter(
+    ([a, b]) =>
+      activeDemoIds().includes(id(a)) && activeDemoIds().includes(id(b)),
+  );
+  for (const [a, b] of pairs) {
     await swipeInTx(db, id(a), id(b), {
       action: "like",
       clientId: demoEntityId("swipe", `${a}-${b}`),
@@ -486,7 +509,7 @@ async function restoreRelationships(db: DB, anchor: Date) {
         "Both users explicitly liked each other through the normal matching engine.",
     });
   }
-  for (const [a, b, action, key] of demoDecisions) {
+  for (const [a, b, action, key] of portraitsEnabled() ? [] : demoDecisions) {
     await swipeInTx(db, id(a), id(b), {
       action,
       clientId: demoEntityId("swipe", `${a}-${b}`),
@@ -512,8 +535,8 @@ async function restoreRelationships(db: DB, anchor: Date) {
     description:
       "Like Tavi, switch to that profile, then Like Aarav to create a real match.",
   });
-  const lengths = [4, 75, 1, 0, 4, 3, 2, 0];
-  for (const [pairIndex, [a, b]] of demoMatchPairs.entries()) {
+  const lengths = portraitsEnabled() ? [4, 0, 2] : [4, 75, 1, 0, 4, 3, 2, 0];
+  for (const [pairIndex, [a, b]] of pairs.entries()) {
     await requireMatch(db, id(a), id(b));
     for (let i = 0; i < lengths[pairIndex]; i++) {
       const sender = i % 2 ? id(a) : id(b),
@@ -816,12 +839,57 @@ async function restore(
     "SELECT id,path FROM media WHERE owner=ANY($1::uuid[])",
     [demoIds],
   );
+  // Never turn the full QA fixture into a small catalog by clearing it.
+  if (
+    portraitsEnabled() &&
+    (await one(
+      db,
+      "SELECT 1 FROM users WHERE demo AND id=ANY($1::uuid[]) AND NOT (id=ANY($2::uuid[]))",
+      [demoIds, portraitIds],
+    ))
+  )
+    throw new ConflictException(
+      "Use a separate empty demo database for the six-profile catalog.",
+    );
   await clearActivity(db);
   await restoreProfiles(db, assets, anchor);
   const scenarios = await restoreRelationships(db, anchor);
-  await restoreSocial(db, assets, anchor);
-  await restoreGames(db, scenarios);
-  await restoreDates(db, anchor, scenarios);
+  if (portraitsEnabled()) {
+    const notes = [
+      "I found a bookshop with a tiny café upstairs. What are you reading?",
+      "Trading clay for a long walk today. Where do you go to clear your head?",
+      "Best part of the hike was the tea at the end.",
+      "First attempt at making momos from scratch. The shapes need work!",
+      "The light just before the rain is my favourite.",
+      "If your week were a short film, what would you call it?",
+    ];
+    for (const [i, owner] of portraitIds.entries()) {
+      await db.query(
+        "INSERT INTO posts(id,author,body,client_id,created_at) VALUES($1,$2,$3,$4,$5)",
+        [
+          demoEntityId("post", owner),
+          owner,
+          notes[i],
+          demoEntityId("portrait-post", i),
+          new Date(anchor.getTime() - (i + 1) * 3600000),
+        ],
+      );
+      await db.query(
+        "INSERT INTO stories(id,author,body,expires_at,created_at) VALUES($1,$2,$3,$4,$5)",
+        [
+          demoEntityId("story", owner),
+          owner,
+          notes[i],
+          new Date(anchor.getTime() + 86400000),
+          anchor,
+        ],
+      );
+    }
+  } else {
+    await restoreSocial(db, assets, anchor);
+    await restoreGames(db, scenarios);
+    await restoreDates(db, anchor, scenarios);
+  }
   await db.query(
     "UPDATE notifications SET push_state='skipped' WHERE recipient=ANY($1::uuid[])",
     [demoIds],
@@ -862,10 +930,17 @@ async function restore(
     resetAt: anchor.toISOString(),
     counts,
     scenarios,
-    inventory: {
-      ...demoInventory,
-      games: gamesV2Enabled() ? demoInventory.games : [],
-    },
+    inventory: portraitsEnabled()
+      ? {
+          profiles: demoInventory.profiles.filter((p) =>
+            portraitIds.includes(p.id),
+          ),
+          matches: scenarios.filter((s) => s.state === "matched"),
+        }
+      : {
+          ...demoInventory,
+          games: gamesV2Enabled() ? demoInventory.games : [],
+        },
   };
   await db.query(
     "INSERT INTO demo_world_metadata(singleton,version,generation,reset_at,manifest) VALUES(true,$1,$2,$3,$4) ON CONFLICT(singleton) DO UPDATE SET version=EXCLUDED.version,generation=EXCLUDED.generation,reset_at=EXCLUDED.reset_at,manifest=EXCLUDED.manifest",

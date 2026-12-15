@@ -1,3 +1,6 @@
+import { BrandMark } from "../../components/WelcomeBrand";
+import { useAppearance } from "../../components/AppearanceProvider";
+import { useTheme, themedStyles } from "../../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
@@ -24,14 +27,12 @@ import { consumeGameConversation } from "../../lib/gameChatBridge";
 import {
   Avatar,
   Button,
-  C,
   Empty,
   BottomSheet,
   IconButton,
   Icon,
   PrivateImage,
   Skeleton,
-  s,
 } from "../../components/ui";
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -43,9 +44,14 @@ export default function Chat() {
   );
 }
 function ChatScreen({ id }: { id: string }) {
+  const { t } = useAppearance();
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore();
   const reducedMotion = useReducedMotion();
   const { request } = st;
+  const [memories, setMemories] = useState(false);
   const [chat, setChat] = useState<any>(null),
     [error, setError] = useState(""),
     [body, setBody] = useState(""),
@@ -55,11 +61,23 @@ function ChatScreen({ id }: { id: string }) {
   const [history, setHistory] = useState<any[]>([]);
   const [more, setMore] = useState(true);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const tools = !!st.data?.features?.conversationTools;
+  const cursor = useRef<string | null>(null),
+    typingAt = useRef(0);
+  const [reply, setReply] = useState<{ id: string; body: string } | null>(null);
+  const [reaction, setReaction] = useState<{
+    id: string;
+    recipient_reaction?: string;
+  } | null>(null);
+  const [outgoing, setOutgoing] = useState<{ text: string; id: string } | null>(
+    null,
+  );
   const bodyRef = useRef(body);
   useEffect(() => {
     bodyRef.current = body;
   }, [body]);
   const account = st.data?.me.id;
+  const composerRef = useRef<TextInput>(null);
   const conversationScroll = useRef<FlatList<any>>(null);
   const accessGeneration = useRef(0);
   const mounted = useRef(true),
@@ -138,7 +156,9 @@ function ChatScreen({ id }: { id: string }) {
         nativeEvent.contentOffset.y <
       100;
   };
-  const pending = useRef<{ text: string; id: string } | null>(null);
+  const pending = useRef<{ text: string; id: string; replyTo?: string } | null>(
+    null,
+  );
   const loadSequence = useRef(0);
   const loadFailures = useRef(0);
   const initialLoad = useRef(true);
@@ -157,6 +177,11 @@ function ChatScreen({ id }: { id: string }) {
         return;
       accessGeneration.current++;
       cancelSentFollow();
+      cursor.current = null;
+      setReply(null);
+      setReaction(null);
+      setOutgoing(null);
+      setMemories(false);
       setChat(null);
       setHistory([]);
       setSnap(null);
@@ -191,6 +216,7 @@ function ChatScreen({ id }: { id: string }) {
           setFollowSentId(newest.id);
         }
       }
+      cursor.current = next.cursor ?? null;
       setChat(next);
       setError("");
       loadFailures.current = 0;
@@ -231,7 +257,27 @@ function ChatScreen({ id }: { id: string }) {
         generation = 0;
       let timer: ReturnType<typeof setTimeout>;
       const poll = async (current: number) => {
-        if (AppState.currentState === "active") await load();
+        if (AppState.currentState === "active") {
+          const ok = await load();
+          if (
+            ok &&
+            alive &&
+            current === generation &&
+            cursor.current &&
+            tools
+          ) {
+            try {
+              await request(
+                `/chat/${id}/updates?cursor=${encodeURIComponent(cursor.current)}`,
+              );
+              if (alive && current === generation)
+                timer = setTimeout(() => void poll(current), 180);
+              return;
+            } catch (e: any) {
+              if (alive && current === generation) invalidateAccess(e);
+            }
+          }
+        }
         if (alive && current === generation)
           timer = setTimeout(
             () => void poll(current),
@@ -253,7 +299,16 @@ function ChatScreen({ id }: { id: string }) {
         clearTimeout(timer);
         listener.remove();
       };
-    }, [load, account, id, st.url, cancelSentFollow]),
+    }, [
+      load,
+      account,
+      id,
+      st.url,
+      cancelSentFollow,
+      tools,
+      request,
+      invalidateAccess,
+    ]),
   );
   const close = useCallback(async () => {
     if (snap) {
@@ -282,19 +337,27 @@ function ChatScreen({ id }: { id: string }) {
     const generation = accessGeneration.current;
     setBusy(true);
     const message = body.trim();
-    if (!pending.current || pending.current.text !== message)
+    if (
+      !pending.current ||
+      pending.current.text !== message ||
+      pending.current.replyTo !== reply?.id
+    )
       pending.current = {
         text: message,
+        replyTo: reply?.id,
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       };
+    setOutgoing(pending.current);
     try {
       const sent = await request<{ id: string }>(`/chat/${id}`, {
         body: message,
         clientId: pending.current.id,
+        replyTo: pending.current.replyTo,
       });
       if (!mounted.current || generation !== accessGeneration.current) return;
       pending.current = null;
-      setBody("");
+      setReply((current) => (current === reply ? null : current));
+      setBody((current) => (current.trim() === message ? "" : current));
       followNewest.current = true;
       sentFollow.current = { id: sent.id, generation, ready: false };
       setFollowSentId(sent.id);
@@ -310,7 +373,10 @@ function ChatScreen({ id }: { id: string }) {
         );
       }
     } finally {
-      if (mounted.current) setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+        setOutgoing(null);
+      }
     }
   };
   const [options, setOptions] = useState(false);
@@ -363,53 +429,28 @@ function ChatScreen({ id }: { id: string }) {
               <Text style={styles.name} numberOfLines={1}>
                 {chat?.person.name || "Conversation"}
               </Text>
-              <Text style={styles.subtitle}>Just the two of you</Text>
+              <Text style={styles.subtitle}>
+                {chat?.typing && st.data?.me.typing_visible
+                  ? t("Typing…")
+                  : t("Just the two of you")}
+              </Text>
             </View>
           </Pressable>
+          {chat && (
+            <IconButton
+              name="game-controller-outline"
+              label="Play together"
+              onPress={() =>
+                router.push({ pathname: "/games", params: { target: id } })
+              }
+            />
+          )}
           <IconButton
             name="ellipsis-horizontal"
             label="Chat options"
             onPress={() => setOptions(true)}
           />
         </View>
-        {chat && (
-          <View
-            style={{
-              paddingHorizontal: 20,
-              paddingVertical: 8,
-              borderBottomWidth: 1,
-              borderColor: C.line,
-            }}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Play together"
-              onPress={() =>
-                router.push({ pathname: "/games", params: { target: id } })
-              }
-              style={[
-                s.row,
-                {
-                  minHeight: 44,
-                  justifyContent: "space-between",
-                  backgroundColor: C.lavender,
-                  borderRadius: 14,
-                  paddingHorizontal: 12,
-                },
-              ]}
-            >
-              <View style={s.row}>
-                <Icon
-                  name="game-controller-outline"
-                  size={20}
-                  color={C.primary}
-                />
-                <Text style={s.link}>Play together</Text>
-              </View>
-              <Text style={s.small}>Quick Play</Text>
-            </Pressable>
-          </View>
-        )}
         <FlatList
           {...(Platform.OS === "web"
             ? {
@@ -437,47 +478,80 @@ function ChatScreen({ id }: { id: string }) {
           maintainVisibleContentPosition={
             followSentId ? undefined : { minIndexForVisible: 0 }
           }
-          renderItem={({ item }) => (
-            <ConversationItem
-              item={item}
-              target={id}
-              reload={load}
-              updateGame={(next) => {
-                setHistory((old) =>
-                  old.map((item) =>
-                    item.id === next.id ? { ...item, ...next } : item,
-                  ),
-                );
-                setChat(
-                  (old: any) =>
-                    old && {
-                      ...old,
-                      timeline: old.timeline.map((item: any) =>
-                        item.id === next.id ? { ...item, ...next } : item,
-                      ),
-                    },
-                );
-              }}
-              openSnap={async (snapId) => {
-                const generation = accessGeneration.current;
-                try {
-                  const opened = await request(`/snaps/${snapId}/open`, {});
-                  if (
-                    !mounted.current ||
-                    generation !== accessGeneration.current
-                  )
-                    return;
-                  setSnap({
-                    ...opened,
-                    id: snapId,
-                  });
-                } catch (e: any) {
-                  invalidateAccess(e);
-                  st.toast(e.message);
+          renderItem={({ item, index }) => (
+            <>
+              {(index === 0 ||
+                new Date(timeline[index - 1].created_at).toDateString() !==
+                  new Date(item.created_at).toDateString()) && (
+                <Text
+                  style={[s.meta, { alignSelf: "center", paddingVertical: 14 }]}
+                >
+                  {new Date(item.created_at).toLocaleDateString([], {
+                    weekday: "short",
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </Text>
+              )}
+              <ConversationItem
+                item={item}
+                tools={tools}
+                receipts={!!chat?.receipts && !!st.data?.me.read_receipts}
+                grouped={
+                  item.type === "message" &&
+                  timeline[index + 1]?.type === "message" &&
+                  item.sender === timeline[index + 1]?.sender &&
+                  new Date(item.created_at).toDateString() ===
+                    new Date(timeline[index + 1].created_at).toDateString() &&
+                  Date.parse(timeline[index + 1].created_at) -
+                    Date.parse(item.created_at) <
+                    180000
                 }
-                void load();
-              }}
-            />
+                onReply={(m) => {
+                  setReply(m);
+                  composerRef.current?.focus();
+                }}
+                onReact={setReaction}
+                target={id}
+                reload={load}
+                updateGame={(next) => {
+                  setHistory((old) =>
+                    old.map((item) =>
+                      item.id === next.id ? { ...item, ...next } : item,
+                    ),
+                  );
+                  setChat(
+                    (old: any) =>
+                      old && {
+                        ...old,
+                        timeline: old.timeline.map((item: any) =>
+                          item.id === next.id ? { ...item, ...next } : item,
+                        ),
+                      },
+                  );
+                }}
+                openSnap={async (snapId) => {
+                  const generation = accessGeneration.current;
+                  try {
+                    const opened = await request(`/snaps/${snapId}/open`, {});
+                    if (
+                      !mounted.current ||
+                      generation !== accessGeneration.current
+                    )
+                      return;
+                    setSnap({
+                      ...opened,
+                      id: snapId,
+                    });
+                  } catch (e: any) {
+                    invalidateAccess(e);
+                    st.toast(e.message);
+                  }
+                  void load();
+                }}
+              />
+            </>
           )}
           onScrollBeginDrag={() => {
             cancelSentFollow();
@@ -541,20 +615,34 @@ function ChatScreen({ id }: { id: string }) {
                         <Avatar person={st.data?.me || {}} size={56} />
                         <Icon
                           name="heart-outline"
-                          color={C.primary}
+                          color={C.brandTextOnTint}
                           size={20}
                         />
                         <Avatar person={chat.person} size={56} />
                       </View>
                       <Text style={[s.h2, { textAlign: "center" }]}>
-                        A little hello goes a long way
+                        {chat.person.prompt
+                          ? chat.person.name + " mentioned"
+                          : "A little hello goes a long way"}
                       </Text>
                       <Text
                         style={[s.body, { textAlign: "center", marginTop: 8 }]}
                       >
-                        You chose each other. Start with something that feels
-                        like you.
+                        {chat.person.prompt
+                          ? `“${chat.person.prompt}”`
+                          : "You chose each other. Start with something that feels like you."}
                       </Text>
+                      {!!chat.person.prompt && (
+                        <Button
+                          compact
+                          secondary
+                          title={`Reply to ${chat.person.name}`}
+                          onPress={() => {
+                            setBody((v) => v || "About your prompt… ");
+                            composerRef.current?.focus();
+                          }}
+                        />
+                      )}
                     </View>
                   )}
                   {chat.hasMore && more && (
@@ -606,6 +694,114 @@ function ChatScreen({ id }: { id: string }) {
           }
         />
         {chat && (
+          <BottomSheet
+            visible={!!reaction}
+            title="React to message"
+            onClose={() => setReaction(null)}
+          >
+            <View style={[s.row, { justifyContent: "space-around" }]}>
+              {Object.entries({
+                heart: "❤️",
+                laugh: "😄",
+                surprise: "😮",
+                cheer: "🙌",
+              }).map(([name, glyph]) => (
+                <Pressable
+                  key={name}
+                  accessibilityRole="button"
+                  accessibilityLabel={name}
+                  accessibilityState={{
+                    selected: reaction?.recipient_reaction === name,
+                  }}
+                  style={{
+                    padding: 14,
+                    borderRadius: 28,
+                    backgroundColor:
+                      reaction?.recipient_reaction === name
+                        ? C.blush
+                        : C.surface,
+                  }}
+                  onPress={async () => {
+                    if (!reaction) return;
+                    setReaction(null);
+                    const next =
+                      reaction.recipient_reaction === name ? null : name;
+                    try {
+                      await request(
+                        `/chat/${id}/reaction`,
+                        { id: reaction.id, reaction: next },
+                        "PATCH",
+                      );
+                      setHistory((old) =>
+                        old.map((m) =>
+                          m.id === reaction.id
+                            ? { ...m, recipient_reaction: next }
+                            : m,
+                        ),
+                      );
+                      await load();
+                    } catch (e: any) {
+                      invalidateAccess(e);
+                      st.toast(e.message);
+                    }
+                  }}
+                >
+                  <Text style={{ fontSize: 26 }}>{glyph}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </BottomSheet>
+        )}
+        {chat && reply && (
+          <View
+            style={[s.row, { padding: 12, backgroundColor: C.surfaceSubtle }]}
+          >
+            <Icon name="arrow-undo-outline" size={18} />
+            <Text style={[s.small, { flex: 1 }]} numberOfLines={2}>
+              {reply.body || "Attachment"}
+            </Text>
+            <IconButton
+              name="close"
+              label="Cancel reply"
+              onPress={() => setReply(null)}
+            />
+          </View>
+        )}
+        {chat &&
+          outgoing &&
+          !timeline.some(
+            (m) => m.client_id === outgoing.id && m.sender === account,
+          ) && (
+            <View
+              style={{
+                marginHorizontal: 18,
+                marginBottom: 6,
+                padding: 10,
+                borderRadius: 18,
+                alignSelf: "flex-end",
+                maxWidth: "82%",
+                backgroundColor: C.blush,
+              }}
+            >
+              <Text style={s.body} numberOfLines={3}>
+                {outgoing.text}
+              </Text>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[
+                  s.meta,
+                  {
+                    paddingHorizontal: 20,
+                    paddingVertical: 4,
+                    textAlign: "right",
+                  },
+                ]}
+              >
+                Sending…
+              </Text>
+            </View>
+          )}
+        {chat && (
           <View style={styles.composer}>
             <IconButton
               name="add"
@@ -614,10 +810,22 @@ function ChatScreen({ id }: { id: string }) {
               onPress={() => setAttachments(true)}
             />
             <TextInput
+              ref={composerRef}
               accessibilityLabel="A thought, a question, a hello…"
               value={body}
-              onChangeText={setBody}
-              placeholder="A thought, a question, a hello…"
+              onChangeText={(v) => {
+                setBody(v);
+                if (
+                  tools &&
+                  st.data?.me.typing_visible &&
+                  v.trim() &&
+                  Date.now() - typingAt.current > 3200
+                ) {
+                  typingAt.current = Date.now();
+                  void request(`/chat/${id}/typing`, {}).catch(() => {});
+                }
+              }}
+              placeholder={t("A thought, a question, a hello…")}
               placeholderTextColor={C.muted}
               style={styles.input}
               returnKeyType="send"
@@ -626,7 +834,7 @@ function ChatScreen({ id }: { id: string }) {
             {body.trim() ? (
               <IconButton
                 name="arrow-up"
-                label="Send message"
+                label={t("Send message")}
                 variant="primary"
                 disabled={busy || !body.trim()}
                 onPress={() => void send()}
@@ -711,6 +919,17 @@ function ChatScreen({ id }: { id: string }) {
               router.push(`/profile/${id}`);
             }}
           />
+          {chat && (
+            <Button
+              title="Shared memories"
+              icon="images-outline"
+              secondary
+              onPress={() => {
+                setOptions(false);
+                setMemories(true);
+              }}
+            />
+          )}
           <Button
             title="Safety"
             secondary
@@ -725,6 +944,74 @@ function ChatScreen({ id }: { id: string }) {
           />
         </View>
       </BottomSheet>
+      {chat && memories && (
+        <BottomSheet
+          title="Shared memories"
+          visible
+          onClose={() => setMemories(false)}
+        >
+          <View
+            style={{
+              alignItems: "center",
+              padding: 18,
+              gap: 8,
+              backgroundColor: C.blush,
+              borderRadius: 20,
+            }}
+          >
+            <BrandMark width={66} />
+            <Text style={s.h2}>You & {chat.person.name}</Text>
+            {!!chat.connectedAt && (
+              <Text style={s.small}>
+                {chat.superMatch ? "A Super Like match" : "Matched"} ·{" "}
+                {new Date(chat.connectedAt).toLocaleDateString([], {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })}
+              </Text>
+            )}
+          </View>
+          <Text style={[s.small, { marginVertical: 16 }]}>
+            Recent photos and accepted plans from this chat. View-once snaps
+            stay out of this collection.
+          </Text>
+          {timeline
+            .filter(
+              (m) =>
+                (m.type === "message" && m.media_id && m.kind === "image") ||
+                (m.type === "plan" && m.state === "accepted"),
+            )
+            .slice(-8)
+            .reverse()
+            .map((m) => (
+              <View key={m.id} style={[s.card, { gap: 8 }]}>
+                {m.type === "message" ? (
+                  <PrivateImage
+                    id={m.media_id}
+                    resizeMode="contain"
+                    style={{ width: "100%", height: 230, borderRadius: 14 }}
+                  />
+                ) : (
+                  <Text style={s.h2}>{m.title}</Text>
+                )}
+                <Text style={s.small}>
+                  {new Date(m.scheduled_at || m.created_at).toLocaleDateString(
+                    [],
+                    { month: "long", day: "numeric", year: "numeric" },
+                  )}
+                </Text>
+              </View>
+            ))}
+          <Button
+            title="Plan a Date"
+            onPress={() => {
+              setMemories(false);
+              router.push({ pathname: "/plan", params: { target: id } });
+            }}
+          />
+        </BottomSheet>
+      )}
       <Modal
         visible={!!snap}
         animationType={reducedMotion ? "none" : "fade"}
@@ -777,85 +1064,92 @@ function ChatScreen({ id }: { id: string }) {
     </SafeAreaView>
   );
 }
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    backgroundColor: C.white,
-    borderBottomWidth: 1,
-    borderBottomColor: C.line,
-  },
-  person: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
-    minHeight: 48,
-  },
-  name: { fontSize: 17, fontWeight: "600", color: C.ink },
-  subtitle: { fontSize: 12, lineHeight: 18, color: C.textOnTint, marginTop: 2 },
-  messages: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 16,
-    maxWidth: 600,
-    width: "100%",
-    alignSelf: "center",
-    flexGrow: 1,
-  },
-  hello: { paddingVertical: 36, maxWidth: 320, alignSelf: "center" },
-  composer: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 6,
-    flexDirection: "row",
-    alignItems: "center",
-    borderTopWidth: 1,
-    borderColor: C.line,
-    backgroundColor: C.bg,
-  },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: C.white,
-    borderRadius: 16,
-    color: C.ink,
-    fontSize: 15,
-    height: 48,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: C.controlBorder,
-  },
-  snap: { flex: 1, backgroundColor: C.bg, paddingHorizontal: 20 },
-  snapHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 16,
-    gap: 12,
-  },
-  snapContent: {
-    flex: 1,
-    justifyContent: "center",
-    gap: 16,
-    overflow: "hidden",
-    borderRadius: 20,
-  },
-  snapPhoto: { width: "100%", flex: 1, minHeight: 200, borderRadius: 20 },
-  snapCaption: {
-    fontSize: 20,
-    color: C.ink,
-    lineHeight: 28,
-    textAlign: "center",
-    paddingVertical: 12,
-  },
-  snapHint: {
-    fontSize: 12,
-    color: C.muted,
-    textAlign: "center",
-    paddingVertical: 20,
-  },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      backgroundColor: C.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: C.line,
+    },
+    person: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      flex: 1,
+      minWidth: 0,
+      minHeight: 48,
+    },
+    name: { fontSize: 17, fontWeight: "600", color: C.ink },
+    subtitle: {
+      fontSize: 12,
+      lineHeight: 18,
+      color: C.textOnTint,
+      marginTop: 2,
+    },
+    messages: {
+      paddingHorizontal: 20,
+      paddingTop: 20,
+      paddingBottom: 16,
+      maxWidth: 600,
+      width: "100%",
+      alignSelf: "center",
+      flexGrow: 1,
+    },
+    hello: { paddingVertical: 36, maxWidth: 320, alignSelf: "center" },
+    composer: {
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      gap: 6,
+      flexDirection: "row",
+      alignItems: "center",
+      borderTopWidth: 1,
+      borderColor: C.line,
+      backgroundColor: C.bg,
+    },
+    input: {
+      flex: 1,
+      minWidth: 0,
+      backgroundColor: C.surface,
+      borderRadius: 16,
+      color: C.ink,
+      fontSize: 15,
+      height: 48,
+      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: C.controlBorder,
+    },
+    snap: { flex: 1, backgroundColor: C.bg, paddingHorizontal: 20 },
+    snapHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 16,
+      gap: 12,
+    },
+    snapContent: {
+      flex: 1,
+      justifyContent: "center",
+      gap: 16,
+      overflow: "hidden",
+      borderRadius: 20,
+    },
+    snapPhoto: { width: "100%", flex: 1, minHeight: 200, borderRadius: 20 },
+    snapCaption: {
+      fontSize: 20,
+      color: C.ink,
+      lineHeight: 28,
+      textAlign: "center",
+      paddingVertical: 12,
+    },
+    snapHint: {
+      fontSize: 12,
+      color: C.muted,
+      textAlign: "center",
+      paddingVertical: 20,
+    },
+  }),
+);

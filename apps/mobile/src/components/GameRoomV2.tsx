@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useEffect, useState } from "react";
 import {
   Animated,
@@ -17,7 +18,6 @@ import { prepareGameConversation } from "../lib/gameChatBridge";
 import {
   Avatar,
   Button,
-  C,
   Chip,
   Empty,
   Field,
@@ -25,13 +25,14 @@ import {
   Icon,
   IconButton,
   Page,
-  s,
   Skeleton,
   StepProgress,
-  T,
 } from "./ui";
 
 export function GameRoomV2({ id, target }: { id: string; target?: string }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore(),
     account = st.data?.me.id || "";
   const game = useGameSessionV2(id),
@@ -120,7 +121,7 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
         >
           <Text style={styles.optionText}>{option.label}</Text>
           {game.form.choice === option.id && (
-            <Icon name="checkmark-circle" color={C.primary} />
+            <Icon name="checkmark-circle" color={C.brandTextOnTint} />
           )}
         </Pressable>
       ))}
@@ -248,7 +249,11 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
           ) : session.complete && session.results ? (
             <>
               <View style={styles.result}>
-                <Icon name="heart-outline" size={36} color={C.primary} />
+                <Icon
+                  name="heart-outline"
+                  size={36}
+                  color={C.brandTextOnTint}
+                />
                 <Text
                   accessibilityRole="header"
                   style={[styles.headline, { marginTop: 16 }]}
@@ -588,54 +593,56 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
     </Page>
   );
 }
-const styles = StyleSheet.create({
-  headline: {
-    ...T.type.title,
-  },
-  pair: {
-    marginBottom: 24,
-    padding: 16,
-    backgroundColor: C.white,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  invitation: {
-    backgroundColor: C.peach,
-    padding: 24,
-    borderRadius: T.radius.card,
-  },
-  emoji: { fontSize: 42, marginVertical: 8 },
-  option: {
-    minHeight: 84,
-    padding: 20,
-    borderRadius: T.radius.card,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    borderWidth: 2,
-    borderColor: "transparent",
-  },
-  selected: { borderColor: C.primary },
-  optionText: { flex: 1, fontSize: 18, lineHeight: 27, color: C.ink },
-  notice: {
-    backgroundColor: C.peach,
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 20,
-    gap: 12,
-  },
-  reveal: {
-    padding: 20,
-    marginTop: 12,
-    borderRadius: 18,
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  result: {
-    padding: 24,
-    backgroundColor: C.blush,
-    borderRadius: T.radius.card,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    headline: {
+      ...T.type.title,
+    },
+    pair: {
+      marginBottom: 24,
+      padding: 16,
+      backgroundColor: C.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    invitation: {
+      backgroundColor: C.peach,
+      padding: 24,
+      borderRadius: T.radius.card,
+    },
+    emoji: { fontSize: 42, marginVertical: 8 },
+    option: {
+      minHeight: 84,
+      padding: 20,
+      borderRadius: T.radius.card,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      borderWidth: 2,
+      borderColor: "transparent",
+    },
+    selected: { borderColor: C.primary },
+    optionText: { flex: 1, fontSize: 18, lineHeight: 27, color: C.ink },
+    notice: {
+      backgroundColor: C.peach,
+      padding: 16,
+      borderRadius: 16,
+      marginBottom: 20,
+      gap: 12,
+    },
+    reveal: {
+      padding: 20,
+      marginTop: 12,
+      borderRadius: 18,
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    result: {
+      padding: 24,
+      backgroundColor: C.blush,
+      borderRadius: T.radius.card,
+    },
+  }),
+);

@@ -1,3 +1,5 @@
+import { useAppearance } from "../../components/AppearanceProvider";
+import { useTheme, themedStyles } from "../../theme";
 import React, { useRef, useState } from "react";
 import {
   Animated,
@@ -16,26 +18,79 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import {
   BottomSheet,
   Button,
-  C,
-  T,
   Empty,
   Icon,
   IconButton,
   humanMessage,
   PersonImage,
-  s,
+  PrivateImage,
 } from "../../components/ui";
+import {
+  ProfileForm,
+  cleanDraft,
+  draftFrom,
+} from "../../components/ProfileForm";
 import { MatchMoment } from "../../components/MatchMoment";
 import { Person } from "../../lib/types";
 import { useStore } from "../../lib/store";
 import { useReducedMotion } from "../../lib/useReducedMotion";
 
+function DiscoveryPreferences({ close }: { close: () => void }) {
+  const st = useStore(),
+    me = st.data!.me,
+    { s, C } = useTheme();
+  const [draft, setDraft] = useState(() => draftFrom(me));
+  const [saving, setSaving] = useState(false),
+    [error, setError] = useState("");
+  const apply = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await st.request(
+        "/profile",
+        cleanDraft({
+          ...draftFrom(me),
+          preferences: draft.preferences,
+          lifestyle: draft.lifestyle,
+        }),
+        "PATCH",
+      );
+      await st.refresh();
+      close();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <>
+      <ProfileForm step={3} editing draft={draft} setDraft={setDraft} me={me} />
+      {!!error && (
+        <Text accessibilityRole="alert" style={[s.body, { color: C.primary }]}>
+          {humanMessage(error)}
+        </Text>
+      )}
+      <Button
+        title="Apply preferences"
+        onPress={() => void apply()}
+        disabled={saving}
+        loading={saving}
+      />
+    </>
+  );
+}
 export default function Discover() {
+  const { t } = useAppearance();
+  const { C, s } = useTheme();
+
   const st = useStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,6 +111,7 @@ export default function Discover() {
     clientId: string;
   } | null>(null);
   const p = st.data?.discover[0];
+  const quota = /daily|allowance|limit reached|out of likes/i.test(error);
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // The persistent demo switch bar occupies space beyond the ordinary tabs.
@@ -63,10 +119,10 @@ export default function Discover() {
   const demoControlsHeight =
     st.demoMode && st.data?.me.demo ? 44 + Math.min(insets.bottom, 12) : 0;
   const cardHeight = Math.min(
-    560,
+    650,
     Math.max(
       280,
-      height - insets.top - insets.bottom - 264 - demoControlsHeight,
+      height - insets.top - insets.bottom - 234 - demoControlsHeight,
     ),
   );
   const decide = async (action: "like" | "pass" | "super") => {
@@ -84,8 +140,25 @@ export default function Discover() {
         st.toast("Super Like saved. It stays private until you both match.");
       else if (action === "like")
         st.toast("Like sent. Match when you both choose each other.");
-      await st.refresh();
+      if (
+        result.matched ||
+        !result.id ||
+        !st.data ||
+        st.data.discover.length < 2
+      )
+        await st.refresh();
+      else {
+        st.advanceDiscovery(st.data.me.id, p.id, result.id);
+        if (st.data.discover.length <= 3) void st.refresh();
+      }
     } catch (e: any) {
+      if (e.status === 404 || e.status === 410) {
+        await st.refresh();
+        st.toast(
+          "This profile is no longer available. We’ve refreshed your suggestions.",
+        );
+        return;
+      }
       setError(e.message);
     } finally {
       inFlight.current = false;
@@ -121,7 +194,7 @@ export default function Discover() {
         contentContainerStyle={{
           flexGrow: 1,
           width: "100%",
-          maxWidth: 500,
+          maxWidth: 548,
           alignSelf: "center",
           paddingHorizontal: 16,
           paddingTop: 8,
@@ -130,10 +203,7 @@ export default function Discover() {
         <View style={[s.row, { marginBottom: 16, minHeight: 44 }]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text accessibilityRole="header" style={s.title}>
-              Discover
-            </Text>
-            <Text style={[s.meta, { marginTop: 2 }]}>
-              A little closer to your kind of person.
+              {t("Discover")}
             </Text>
           </View>
           {!!st.data?.undoId && (
@@ -207,54 +277,54 @@ export default function Discover() {
             setMatch(null);
             router.push(`/chat/${id}`);
           }}
+          onPlay={
+            st.data.features?.gamesV2
+              ? () => {
+                  setMatch(null);
+                  router.push({
+                    pathname: "/games",
+                    params: { target: match.id },
+                  });
+                }
+              : undefined
+          }
           onExplore={() => setMatch(null)}
         />
       )}
       <BottomSheet
         visible={filters}
         onClose={() => setFilters(false)}
-        title="Your preferences"
+        title={t("Your preferences")}
       >
-        <Text style={[s.body, { marginBottom: 24 }]}>
-          Meet people who fit what you’re looking for.
-        </Text>
-        <Text style={s.label}>Age range</Text>
-        <Text style={[s.body, { marginBottom: 20 }]}>
-          {st.data?.me.preferences.minAge}–{st.data?.me.preferences.maxAge}
-        </Text>
-        <Text style={s.label}>Cities</Text>
-        <Text style={[s.body, { marginBottom: 20 }]}>
-          {st.data?.me.preferences.cities.join(", ") || "All launch cities"}
-        </Text>
-        <Text style={s.label}>Interested in</Text>
-        <Text style={[s.body, { marginBottom: 20 }]}>
-          {st.data?.me.preferences.genders.join(", ") || "Everyone"}
-        </Text>
-        <Text style={s.label}>Relationship intent</Text>
-        <Text style={[s.body, { marginBottom: 24 }]}>
-          {st.data?.me.preferences.intents?.join(", ") ||
-            "Any relationship intent"}
-        </Text>
-        <Button
-          title="Edit discovery preferences"
-          onPress={() => {
-            setFilters(false);
-            router.push("/edit-profile?section=3");
-          }}
-        />
+        {filters && st.data && (
+          <DiscoveryPreferences
+            key={st.sessionKey}
+            close={() => setFilters(false)}
+          />
+        )}
       </BottomSheet>
       <BottomSheet
         visible={!!error}
         onClose={() => setError("")}
-        title="Let’s try again"
+        title={quota ? "Today’s limit reached" : "Let’s try again"}
       >
         <Text style={[s.body, { marginBottom: 12 }]}>
           {humanMessage(error)}
         </Text>
         <Text style={[s.small, { marginBottom: 24 }]}>
-          Your card is still here. Close this message and tap the same action to
-          retry.
+          {quota
+            ? "Your profile is still here. You can come back later or review your membership."
+            : "Your card is still here. Close this message and tap the same action to retry."}
         </Text>
+        {quota && (
+          <Button
+            title="View membership"
+            onPress={() => {
+              setError("");
+              router.push("/subscriptions");
+            }}
+          />
+        )}
         <Button title="Back to the profile" onPress={() => setError("")} />
       </BottomSheet>
     </SafeAreaView>
@@ -274,6 +344,20 @@ function SwipeCard({
   canScrollVertically: () => boolean;
   onDecide: (action: "like" | "pass" | "super") => Promise<void>;
 }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
+  const { data } = useStore();
+  const { t } = useAppearance();
+  const shared = p.interests.filter((i) => data?.me.interests.includes(i));
+  const tags = [
+    ...shared,
+    ...p.interests.filter((i) => !shared.includes(i)),
+  ].slice(0, 3);
+  const photos = p.demo
+    ? []
+    : (p.media ?? []).filter((m) => m.kind !== "video" && m.id !== p.avatar_id);
+  const [photo, setPhoto] = useState(0);
   const [position] = useState(() => new Animated.ValueXY());
   const [animating, setAnimating] = useState(false);
   const dragged = useRef(false);
@@ -311,7 +395,7 @@ function SwipeCard({
   const responder = PanResponder.create({
     onStartShouldSetPanResponderCapture: () => {
       dragged.current = false;
-      return !busy && !animating && !canScrollVertically();
+      return false;
     },
     onPanResponderGrant: () => {
       dragged.current = false;
@@ -322,9 +406,10 @@ function SwipeCard({
     onMoveShouldSetPanResponderCapture: (_, g) =>
       !busy &&
       !animating &&
-      canScrollVertically() &&
-      Math.abs(g.dx) > 16 &&
-      Math.abs(g.dx) > Math.abs(g.dy),
+      ((Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy)) ||
+        (!canScrollVertically() &&
+          g.dy < -22 &&
+          Math.abs(g.dy) > Math.abs(g.dx))),
     onMoveShouldSetPanResponder: (_, g) =>
       !busy &&
       !animating &&
@@ -381,90 +466,263 @@ function SwipeCard({
   });
   return (
     <>
-      <Animated.View
-        {...responder.panHandlers}
-        style={{
-          transform: [
-            ...position.getTranslateTransform(),
-            { rotate: reduced ? "0deg" : rotate },
-          ],
-        }}
-      >
-        <Pressable
-          accessibilityRole="button"
-          testID="discovery-profile"
-          accessibilityHint="Opens the full profile."
-          disabled={busy}
-          onPress={() => {
-            if (Platform.OS !== "web" || !dragged.current)
-              router.push(`/profile/${p.id}`);
-          }}
-          style={styles.card}
-        >
-          <View
-            style={{
-              height: Math.max(160, height - 172),
-              backgroundColor: C.peach,
-            }}
+      <View>
+        {!reduced && data?.discover[1] && !data.me.data_saver && (
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            aria-hidden
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                borderRadius: 26,
+                overflow: "hidden",
+                transform: [{ scale: 0.965 }],
+                opacity: position.x.interpolate({
+                  inputRange: [-110, 0, 110],
+                  outputRange: [0.8, 0, 0.8],
+                  extrapolate: "clamp",
+                }),
+              },
+            ]}
           >
-            <PersonImage person={p} style={StyleSheet.absoluteFill} />
-            {p.demo && <Text style={styles.demo}>Fictional demo</Text>}
-          </View>
-          <View style={styles.details}>
-            <Text style={styles.name}>
-              {p.name}, {p.age}
-            </Text>
-            <View style={[s.row, { gap: 5, flexWrap: "wrap", marginTop: 4 }]}>
-              <Icon name="location-outline" size={14} color={C.muted} />
-              <Text style={s.small}>{p.city}</Text>
-              <Text style={styles.intent}>{p.intent}</Text>
-            </View>
-            <Text
-              numberOfLines={1}
-              style={[s.small, { color: C.ink, marginTop: 10 }]}
-            >
-              {p.bio}
-            </Text>
-            <View style={[s.wrap, { gap: 6, marginTop: 10 }]}>
-              {p.interests.slice(0, 3).map((interest) => (
-                <Text key={interest} style={styles.interest}>
-                  {interest}
-                </Text>
-              ))}
-            </View>
-          </View>
-          {(
-            [
-              ["LIKE", likeOpacity, -12],
-              ["PASS", passOpacity, 12],
-              ["SUPER LIKE", superOpacity, 0],
-            ] as const
-          ).map(([label, opacity, tilt]) => (
-            <Animated.View
-              key={label}
-              pointerEvents="none"
-              aria-hidden
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
+            <PersonImage
+              person={data.discover[1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
+        )}
+        <Animated.View
+          {...responder.panHandlers}
+          style={{
+            transform: [
+              ...position.getTranslateTransform(),
+              { rotate: reduced ? "0deg" : rotate },
+            ],
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            testID="discovery-profile"
+            accessibilityHint="Opens the full profile."
+            disabled={busy}
+            onPress={() => {
+              if (Platform.OS !== "web" || !dragged.current)
+                router.push(`/profile/${p.id}`);
+            }}
+            style={styles.card}
+          >
+            <View
               style={{
-                position: "absolute",
-                top: 90,
-                alignSelf: "center",
-                borderWidth: 3,
-                borderColor: C.white,
-                padding: 12,
-                borderRadius: 8,
-                opacity,
-                transform: [{ rotate: `${tilt}deg` }],
+                height: Math.max(
+                  220,
+                  height - (p.bio && p.prompt && height >= 450 ? 158 : 110),
+                ),
+                backgroundColor: C.peach,
               }}
             >
-              <Text style={{ color: C.white, fontSize: 28, fontWeight: "800" }}>
-                {label}
+              {photo && photos[photo - 1] ? (
+                <PrivateImage
+                  key={photos[photo - 1].id}
+                  id={photos[photo - 1].id}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : (
+                <PersonImage person={p} style={StyleSheet.absoluteFill} />
+              )}
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  "transparent",
+                  "rgba(19,11,17,0.22)",
+                  "rgba(19,11,17,0.9)",
+                ]}
+                locations={[0, 0.38, 1]}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: "55%",
+                }}
+              />
+              {p.demo && <Text style={styles.demo}>Demo · AI portrait</Text>}
+              {!!photos.length && (
+                <>
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: 12,
+                      left: 14,
+                      right: 14,
+                      flexDirection: "row",
+                      gap: 5,
+                    }}
+                  >
+                    {[0, ...photos.map((_, i) => i + 1)].map((i) => (
+                      <View
+                        key={i}
+                        style={{
+                          flex: 1,
+                          height: 3,
+                          borderRadius: 2,
+                          backgroundColor:
+                            i === photo ? "white" : "rgba(255,255,255,.44)",
+                        }}
+                      />
+                    ))}
+                  </View>
+                  {([-1, 1] as const).map((dir) => (
+                    <Pressable
+                      key={dir}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        dir === 1 ? "Next photo" : "Previous photo"
+                      }
+                      disabled={busy}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        setPhoto(
+                          (i) =>
+                            (i + dir + photos.length + 1) % (photos.length + 1),
+                        );
+                      }}
+                      style={{
+                        position: "absolute",
+                        top: "36%",
+                        [dir === 1 ? "right" : "left"]: 8,
+                        width: 44,
+                        height: 52,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <View
+                        style={{
+                          backgroundColor: "rgba(0,0,0,.32)",
+                          padding: 6,
+                          borderRadius: 18,
+                        }}
+                      >
+                        <Icon
+                          name={dir === 1 ? "chevron-forward" : "chevron-back"}
+                          color="white"
+                          size={18}
+                        />
+                      </View>
+                    </Pressable>
+                  ))}
+                </>
+              )}
+              <View
+                style={{
+                  position: "absolute",
+                  bottom: 16,
+                  left: 18,
+                  right: 16,
+                  gap: 4,
+                }}
+              >
+                <View style={[s.row, { gap: 8 }]}>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={[
+                      styles.name,
+                      { flex: 1, color: "white", fontSize: 33, lineHeight: 41 },
+                    ]}
+                  >
+                    {p.name}, {p.age}
+                  </Text>
+                  <View
+                    style={{
+                      padding: 7,
+                      borderRadius: 20,
+                      backgroundColor: "rgba(255,255,255,.2)",
+                    }}
+                  >
+                    <Icon name="arrow-up-outline" size={19} color="white" />
+                  </View>
+                </View>
+                <View style={[s.row, { gap: 5 }]}>
+                  <Icon name="location-outline" size={15} color="white" />
+                  <Text
+                    numberOfLines={1}
+                    style={[s.small, { color: "white", flex: 1 }]}
+                  >
+                    {p.city}
+                    {p.profession ? "  ·  " + p.profession : ""}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <View style={styles.details}>
+              <View style={[s.row, { gap: 5, marginBottom: 8 }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.intent, { marginLeft: 0, flexShrink: 1 }]}
+                >
+                  {p.intent}
+                </Text>
+                {tags.slice(0, 2).map((i) => (
+                  <Text
+                    key={i}
+                    numberOfLines={1}
+                    style={[styles.interest, { flexShrink: 1 }]}
+                  >
+                    {shared.includes(i) ? "♥ " : ""}
+                    {i}
+                  </Text>
+                ))}
+              </View>
+              {!!p.bio && !!p.prompt && height >= 450 && (
+                <Text numberOfLines={2} style={[s.small, { marginBottom: 6 }]}>
+                  {p.bio}
+                </Text>
+              )}
+              <Text
+                numberOfLines={2}
+                style={[s.body, { fontSize: 15, lineHeight: 21 }]}
+              >
+                {p.prompt ? `“${p.prompt}”` : p.bio}
               </Text>
-            </Animated.View>
-          ))}
-        </Pressable>
-      </Animated.View>
+            </View>
+            {(
+              [
+                ["LIKE", likeOpacity, -12],
+                ["PASS", passOpacity, 12],
+                ["SUPER LIKE", superOpacity, 0],
+              ] as const
+            ).map(([label, opacity, tilt]) => (
+              <Animated.View
+                key={label}
+                pointerEvents="none"
+                aria-hidden
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={{
+                  position: "absolute",
+                  top: 90,
+                  alignSelf: "center",
+                  borderWidth: 3,
+                  borderColor: C.white,
+                  padding: 12,
+                  borderRadius: 8,
+                  opacity,
+                  transform: [{ rotate: `${tilt}deg` }],
+                }}
+              >
+                <Text
+                  style={{ color: C.white, fontSize: 28, fontWeight: "800" }}
+                >
+                  {label}
+                </Text>
+              </Animated.View>
+            ))}
+          </Pressable>
+        </Animated.View>
+      </View>
       <View
         style={{
           minHeight: 96,
@@ -477,7 +735,7 @@ function SwipeCard({
       >
         {(
           [
-            ["pass", "Pass", "close", C.white, C.ink, 52],
+            ["pass", "Pass", "close", C.surface, C.ink, 52],
             ["like", "Like", "heart", C.primary, C.white, 64],
             ["super", "Super Like", "star", C.lavender, C.primary, 52],
           ] as const
@@ -486,7 +744,7 @@ function SwipeCard({
             key={action}
             disabled={busy || animating}
             accessibilityRole="button"
-            accessibilityLabel={label}
+            accessibilityLabel={t(label)}
             accessibilityState={{ disabled: busy || animating, busy }}
             onPress={() => choose(action)}
             style={({ pressed }) => ({
@@ -496,6 +754,7 @@ function SwipeCard({
               minHeight: 80,
               alignItems: "center",
               justifyContent: "center",
+              transform: [{ scale: pressed && !reduced ? 0.93 : 1 }],
               opacity: busy || animating ? 0.5 : pressed ? 0.7 : 1,
             })}
           >
@@ -518,7 +777,7 @@ function SwipeCard({
               />
             </View>
             <Text style={[s.meta, { marginTop: 5, color: C.ink }]}>
-              {label}
+              {t(label)}
             </Text>
           </Pressable>
         ))}
@@ -526,53 +785,59 @@ function SwipeCard({
     </>
   );
 }
-const styles = StyleSheet.create({
-  card: {
-    borderRadius: 28,
-    overflow: "hidden",
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  details: { padding: 16, backgroundColor: C.white },
-  name: {
-    fontFamily: T.font.editorial,
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: "400",
-    color: C.ink,
-    letterSpacing: -0.5,
-  },
-  demo: {
-    position: "absolute",
-    top: 12,
-    left: 12,
-    backgroundColor: C.blush,
-    color: C.brandTextOnTint,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    overflow: "hidden",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  intent: {
-    overflow: "hidden",
-    backgroundColor: C.blush,
-    color: C.brandTextOnTint,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    fontSize: 11,
-    marginLeft: 4,
-  },
-  interest: {
-    overflow: "hidden",
-    backgroundColor: C.lavender,
-    color: C.ink,
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    fontSize: 11,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    card: {
+      borderRadius: 28,
+      overflow: "hidden",
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    details: {
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      backgroundColor: C.surface,
+    },
+    name: {
+      fontFamily: T.font.editorial,
+      fontSize: 28,
+      lineHeight: 34,
+      fontWeight: "400",
+      color: C.ink,
+      letterSpacing: -0.5,
+    },
+    demo: {
+      position: "absolute",
+      top: 12,
+      left: 12,
+      backgroundColor: C.blush,
+      color: C.brandTextOnTint,
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      overflow: "hidden",
+      fontSize: 11,
+      fontWeight: "600",
+    },
+    intent: {
+      overflow: "hidden",
+      backgroundColor: C.blush,
+      color: C.brandTextOnTint,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 8,
+      fontSize: 11,
+      marginLeft: 4,
+    },
+    interest: {
+      overflow: "hidden",
+      backgroundColor: C.lavender,
+      color: C.ink,
+      borderRadius: 12,
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      fontSize: 11,
+    },
+  }),
+);

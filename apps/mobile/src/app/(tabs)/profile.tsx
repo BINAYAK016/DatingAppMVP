@@ -1,9 +1,11 @@
+import { useAppearance } from "../../components/AppearanceProvider";
+import { useTheme, themedStyles } from "../../theme";
+import { AppearanceToggle } from "../../components/AppearanceToggle";
 import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
   Pressable,
-  ScrollView,
   Switch,
   Linking,
   Share,
@@ -18,8 +20,6 @@ import {
   Avatar,
   BottomSheet,
   Button,
-  C,
-  T,
   Chip,
   Field,
   Header,
@@ -27,7 +27,6 @@ import {
   IconButton,
   Loading,
   Page,
-  s,
   humanMessage,
 } from "../../components/ui";
 type SettingsSection = "privacy" | "discovery" | "notifications" | "account";
@@ -35,12 +34,18 @@ type Setting =
   | "posts_visible"
   | "stories_visible"
   | "messages_enabled"
+  | "read_receipts"
+  | "typing_visible"
   | "interactions_enabled"
   | "data_saver"
   | "paused"
   | "notifications";
 
 export default function Profile() {
+  const { t, nepali, changeLanguage } = useAppearance();
+  const { C, T, s } = useTheme();
+  const styles = useStyles();
+
   const st = useStore();
   const [resetOpen, setResetOpen] = useState(false),
     [resetting, setResetting] = useState(false),
@@ -67,6 +72,13 @@ export default function Profile() {
     [busy, setBusy] = useState(false);
   if (!st.data) return <Loading />;
   const me = st.data.me;
+  const details = [
+    [!!me.avatar_id, "a photo", 1],
+    [!!me.bio?.trim(), "a short bio", 1],
+    [!!me.interests?.length, "interests", 2],
+    [!!me.prompt?.trim(), "a conversation starter", 4],
+  ] as const;
+  const missing = details.find((entry) => !entry[0]);
   const settings = async (key: Setting, value: boolean) => {
     if (settingsInFlight.current.has(key)) return;
     settingsInFlight.current.add(key);
@@ -99,11 +111,11 @@ export default function Profile() {
     <>
       <Page refresh>
         <Header
-          title="My profile"
+          title={t("My profile")}
           action={
             <IconButton
               name="settings-outline"
-              label="Profile settings"
+              label={t("Profile settings")}
               onPress={() => {
                 setSettingsSection("privacy");
                 setSettingsOpen(true);
@@ -134,7 +146,7 @@ export default function Profile() {
             </View>
             {me.demo && (
               <Text style={[s.meta, { color: C.brandTextOnTint }]}>
-                Fictional demo profile
+                Demo profile · AI portrait
               </Text>
             )}
           </View>
@@ -142,7 +154,7 @@ export default function Profile() {
         <View style={[s.row, { marginBottom: 16, flexWrap: "wrap" }]}>
           <View style={{ flex: 1, minWidth: 140 }}>
             <Button
-              title="Edit profile"
+              title={t("Edit profile")}
               compact
               icon="create-outline"
               onPress={() => router.push("/edit-profile")}
@@ -150,7 +162,7 @@ export default function Profile() {
           </View>
           <View style={{ flex: 1, minWidth: 140 }}>
             <Button
-              title="Preview profile"
+              title={t("Preview profile")}
               compact
               secondary
               icon="eye-outline"
@@ -174,12 +186,38 @@ export default function Profile() {
             </Text>
           </View>
         )}
+        {!me.demo && missing && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push(`/edit-profile?section=${missing[2]}`)}
+            style={[s.card, { gap: 10 }]}
+          >
+            <Text style={s.label}>Add {missing[1]} to your profile</Text>
+            <View style={[s.row, { gap: 5 }]}>
+              {details.map(([complete, label]) => (
+                <View
+                  key={label}
+                  style={{
+                    flex: 1,
+                    height: 4,
+                    borderRadius: 2,
+                    backgroundColor: complete ? C.primary : C.line,
+                  }}
+                />
+              ))}
+            </View>
+            <Text style={s.small}>
+              {details.filter((entry) => entry[0]).length} of 4 profile details
+              complete
+            </Text>
+          </Pressable>
+        )}
         <View style={s.card}>
           <Text style={[s.meta, { marginBottom: 8 }]}>
             YOUR PROFILE AT A GLANCE
           </Text>
           <View style={[s.row, { marginBottom: 10 }]}>
-            <Icon name="heart-outline" size={18} color={C.primary} />
+            <Icon name="heart-outline" size={18} color={C.brandTextOnTint} />
             <Text style={[s.label, { flex: 1 }]}>{me.intent}</Text>
           </View>
           {!!me.bio && (
@@ -201,8 +239,8 @@ export default function Profile() {
             onPress={() => router.push("/my-posts")}
             style={styles.momentLink}
           >
-            <Icon name="images-outline" color={C.primary} />
-            <Text style={s.label}>My moments</Text>
+            <Icon name="images-outline" color={C.brandTextOnTint} />
+            <Text style={[s.label, { flex: 1 }]}>My moments</Text>
             <Icon name="chevron-forward" size={18} color={C.muted} />
           </Pressable>
           <Pressable
@@ -210,8 +248,8 @@ export default function Profile() {
             onPress={() => router.push("/saved-posts")}
             style={styles.momentLink}
           >
-            <Icon name="bookmark-outline" color={C.primary} />
-            <Text style={s.label}>Saved moments</Text>
+            <Icon name="bookmark-outline" color={C.brandTextOnTint} />
+            <Text style={[s.label, { flex: 1 }]}>Saved moments</Text>
             <Icon name="chevron-forward" size={18} color={C.muted} />
           </Pressable>
         </View>
@@ -234,7 +272,7 @@ export default function Profile() {
                 setSettingsOpen(true);
               }}
             >
-              <Icon name={icon} size={20} color={C.primary} />
+              <Icon name={icon} size={20} color={C.brandTextOnTint} />
               <Text style={[s.label, { flex: 1 }]}>{label}</Text>
               <Icon name="chevron-forward" size={16} color={C.muted} />
             </Pressable>
@@ -242,21 +280,21 @@ export default function Profile() {
         </View>
         <View style={styles.plus}>
           <View style={[s.row, { marginBottom: 10 }]}>
-            <Icon name="sparkles-outline" color={C.primary} />
-            <Text style={s.h2}>A little more with Plus</Text>
+            <Icon name="sparkles-outline" color={C.brandTextOnTint} />
+            <Text style={s.h2}>Sangai membership</Text>
           </View>
           <Text style={[s.body, { marginBottom: 20, color: C.textOnTint }]}>
-            Explore the possibilities. Your beta access is free.
+            Compare Plus and Premium for more ways to discover people.
           </Text>
           <Button
-            title="Explore Sangai plans"
+            title={t("Explore Sangai plans")}
             onPress={() => router.push("/subscriptions")}
           />
         </View>
         {st.demoMode && me.demo && (
           <View style={styles.demoTools}>
             <View style={s.row}>
-              <Icon name="flask-outline" color={C.primary} size={18} />
+              <Icon name="flask-outline" color={C.brandTextOnTint} size={18} />
               <Text style={s.label}>Demo tools</Text>
             </View>
             <Text
@@ -266,7 +304,7 @@ export default function Profile() {
               details.
             </Text>
             <Button
-              title="Use my own account"
+              title={t("Use my own account")}
               compact
               secondary
               onPress={() =>
@@ -302,6 +340,7 @@ export default function Profile() {
         )}
       </Page>
       <BottomSheet
+        fullScreen
         visible={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         title={
@@ -314,14 +353,27 @@ export default function Profile() {
                 : "Account"
         }
       >
-        <Text style={[s.body, { marginBottom: 24 }]}>
-          Choose what feels right for you.
-        </Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
-        >
+        <AppearanceToggle showSystem />
+        <Text style={s.label}>Navigation language · भाषा</Text>
+        <View style={[s.wrap, { marginTop: 8, marginBottom: 14 }]}>
+          <Chip
+            label="English"
+            selected={!nepali}
+            onPress={() => changeLanguage(false)}
+          />
+          <Chip
+            label="नेपाली"
+            selected={nepali}
+            onPress={() => changeLanguage(true)}
+          />
+        </View>
+        {nepali && (
+          <Text style={[s.small, { marginBottom: 12 }]}>
+            मुख्य मेनु र केही स्क्रिनहरू नेपालीमा छन्। बाँकी सामग्री अङ्ग्रेजीमा
+            छ।
+          </Text>
+        )}
+        <View style={[s.wrap, { gap: 8, paddingBottom: 16 }]}>
           {(
             [
               ["privacy", "Privacy"],
@@ -337,7 +389,7 @@ export default function Profile() {
               onPress={() => setSettingsSection(section)}
             />
           ))}
-        </ScrollView>
+        </View>
         {settingsSection === "privacy" && (
           <Text style={[s.label, { marginBottom: 12 }]}>Your space</Text>
         )}
@@ -346,10 +398,17 @@ export default function Profile() {
             ["posts_visible", "Share posts with matches"],
             ["stories_visible", "Share stories with matches"],
             ["messages_enabled", "Receive new messages and snaps"],
+            ["read_receipts", "Read receipts · when both agree"],
+            ["typing_visible", "Typing indicator · when both agree"],
             ["interactions_enabled", "Allow comments and reactions"],
             ["data_saver", "Data saver · tap to play feed videos"],
           ] as const
         )
+          .filter(
+            ([key]) =>
+              !["read_receipts", "typing_visible"].includes(key) ||
+              st.data?.features?.conversationTools,
+          )
           .filter(([key]) =>
             settingsSection === "privacy"
               ? key !== "data_saver"
@@ -589,7 +648,7 @@ export default function Profile() {
         title="Reset demo data?"
       >
         <Text style={[s.body, { marginBottom: 16 }]}>
-          This restores all 30 fictional profiles, matches, chats, stories,
+          This restores all shared demo profiles, matches, chats, stories,
           games, dates and Sangai feed activity to the predefined beta world.
         </Text>
         <Text style={[s.body, { marginBottom: 24 }]}>
@@ -638,51 +697,53 @@ export default function Profile() {
     </>
   );
 }
-const styles = StyleSheet.create({
-  summary: {
-    backgroundColor: C.blush,
-    borderRadius: 24,
-    padding: 20,
-    flexDirection: "row",
-    gap: 16,
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  demoTools: {
-    backgroundColor: C.lavender,
-    borderRadius: 18,
-    padding: 16,
-    marginTop: 16,
-  },
-  accountStatus: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    marginTop: 16,
-  },
-  moments: {
-    backgroundColor: C.white,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: C.line,
-    paddingHorizontal: 16,
-    marginBottom: 16,
-  },
-  momentLink: {
-    minHeight: 60,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: C.line,
-  },
-  plus: { backgroundColor: C.peach, padding: 20, borderRadius: 24 },
-  setting: {
-    flexDirection: "row",
-    gap: 16,
-    alignItems: "center",
-    minHeight: 62,
-    paddingVertical: 10,
-  },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    summary: {
+      backgroundColor: C.blush,
+      borderRadius: 24,
+      padding: 20,
+      flexDirection: "row",
+      gap: 16,
+      alignItems: "center",
+      marginBottom: 12,
+    },
+    demoTools: {
+      backgroundColor: C.lavender,
+      borderRadius: 18,
+      padding: 16,
+      marginTop: 16,
+    },
+    accountStatus: {
+      flexDirection: "row",
+      gap: 8,
+      alignItems: "center",
+      marginTop: 16,
+    },
+    moments: {
+      backgroundColor: C.surface,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: C.line,
+      paddingHorizontal: 16,
+      marginBottom: 16,
+    },
+    momentLink: {
+      minHeight: 60,
+      paddingVertical: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: C.line,
+    },
+    plus: { backgroundColor: C.peach, padding: 20, borderRadius: 24 },
+    setting: {
+      flexDirection: "row",
+      gap: 16,
+      alignItems: "center",
+      minHeight: 62,
+      paddingVertical: 10,
+    },
+  }),
+);

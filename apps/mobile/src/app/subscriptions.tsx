@@ -1,37 +1,33 @@
+import { useAppearance } from "../components/AppearanceProvider";
+import { useTheme, themedStyles } from "../theme";
 import React, { useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   Button,
-  C,
   Chip,
   Field,
   Header,
   Icon,
   Loading,
   Page,
-  s,
-  T,
 } from "../components/ui";
+import { LinearGradient } from "expo-linear-gradient";
+import { BrandMark } from "../components/WelcomeBrand";
 import { useBilling } from "../lib/useBilling";
-import {
-  BillingPeriod,
-  FREE_BENEFITS,
-  money,
-  PAID_BENEFITS,
-  PaidPlan,
-  planName,
-  selectedPrice,
-} from "../lib/pricing";
+import { BillingPeriod, planName, selectedPrice } from "../lib/pricing";
 import { useStore } from "../lib/store";
 import { openCheckout } from "../lib/checkout";
 
 export default function Subscriptions() {
+  const { t } = useAppearance();
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const billing = useBilling(),
     st = useStore();
-  const [country, setCountry] = useState("NP"),
-    [period, setPeriod] = useState<BillingPeriod>("monthly");
+  const [chosenCountry, setCountry] = useState<string>(),
+    [period, setPeriod] = useState<BillingPeriod>("annual");
   const [chooseCountry, setChooseCountry] = useState(false),
     [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,7 +70,7 @@ export default function Subscriptions() {
   if (!data)
     return (
       <Page>
-        <Header back title="Sangai plans" />
+        <Header back title="Membership" />
         {billing.loading ? (
           <Loading />
         ) : (
@@ -90,21 +86,227 @@ export default function Subscriptions() {
         )}
       </Page>
     );
+  const country = chosenCountry ?? data.subscription?.country ?? "NP";
+  const previewOnly =
+    data.demo ||
+    !data.configured ||
+    (Platform.OS !== "web" && !data.nativeCheckout);
   const actualCountry = data.countries.some((c) => c.code === country)
     ? country
     : data.countries[0].code;
   const selected = data.countries.find((c) => c.code === actualCountry)!;
+
+  const market = data.markets[selected.region];
+  const savings = Math.min(
+    ...(["plus", "premium"] as const).map((plan) =>
+      Math.round(100 * (1 - market[plan][1] / (12 * market[plan][0]))),
+    ),
+  );
+  const annualLabel = savings > 0 ? `Annual · save ${savings}%` : "Annual";
   return (
-    <Page>
-      <Header back title="Sangai plans" />
-      <LinearGradient colors={[C.blush, C.peach]} style={styles.hero}>
-        <Icon name="sparkles-outline" size={34} color={C.primary} />
-        <Text accessibilityRole="header" style={styles.headline}>
-          A little more possibility.
+    <Page padding={16}>
+      <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          style={styles.back}
+          onPress={() =>
+            router.canGoBack()
+              ? router.back()
+              : router.replace("/(tabs)/profile")
+          }
+        >
+          <Icon name="chevron-back" size={20} />
+        </Pressable>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {t("Membership")}
         </Text>
-        <Text style={s.body}>Find your together, at your pace.</Text>
-      </LinearGradient>
-      <View style={[s.card, { marginTop: 20 }]}>
+      </View>
+      {data.plan !== "free" && (
+        <View
+          style={[s.row, { justifyContent: "space-between", marginBottom: 14 }]}
+        >
+          <Text style={s.label}>{planName(data.plan)}</Text>
+          {data.subscription && (
+            <Text style={s.small}>
+              {data.subscription.status.replaceAll("_", " ")}
+            </Text>
+          )}
+        </View>
+      )}
+      {data.demo ? (
+        <Text style={[s.small, { marginBottom: 12 }]}>
+          Demo profiles cannot make purchases. Use your own verified account to
+          subscribe.
+        </Text>
+      ) : !data.configured ? (
+        <Text style={[s.small, { marginBottom: 12 }]}>
+          Checkout is not available yet. No payment can be taken.
+        </Text>
+      ) : data.mode === "test" ? (
+        <Text style={[s.small, { marginBottom: 12 }]}>
+          Test checkout only. Use Stripe test payment details; no real money is
+          charged.
+        </Text>
+      ) : null}
+      {!data.demo &&
+        data.configured &&
+        Platform.OS !== "web" &&
+        !data.nativeCheckout && (
+          <Text style={[s.small, { marginBottom: 20 }]}>
+            Mobile checkout is not available in this build.
+          </Text>
+        )}
+      <View style={styles.segment}>
+        {(["monthly", "annual"] as const).map((value) => {
+          const active = period === value;
+          return (
+            <Pressable
+              key={value}
+              accessibilityRole="button"
+              aria-pressed={active}
+              accessibilityState={{ selected: active }}
+              onPress={() => setPeriod(value)}
+              style={[styles.segmentItem, active && styles.selected]}
+            >
+              <Text style={[styles.segmentText, active && { color: C.ink }]}>
+                {value === "monthly" ? "Monthly" : annualLabel}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${selected.label} · change country`}
+        accessibilityState={{ expanded: chooseCountry }}
+        aria-expanded={chooseCountry}
+        onPress={() => setChooseCountry((value) => !value)}
+        style={styles.country}
+      >
+        <Icon name="location-outline" size={14} color={C.textOnTint} />
+        <Text style={styles.fine}>
+          Prices for {selected.label} billing addresses.{" "}
+          <Text style={styles.countryLink}>Change</Text>
+        </Text>
+      </Pressable>
+      {chooseCountry && (
+        <View style={styles.picker}>
+          <Field
+            label="Find your billing country"
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Country name"
+          />
+          {data.countries
+            .filter((c) =>
+              c.label.toLowerCase().includes(search.trim().toLowerCase()),
+            )
+            .map((c) => (
+              <Chip
+                key={c.code}
+                label={c.label}
+                selected={actualCountry === c.code}
+                onPress={() => {
+                  setCountry(c.code);
+                  setSearch("");
+                  setChooseCountry(false);
+                }}
+              />
+            ))}
+        </View>
+      )}
+      {(["plus", "premium"] as const).map((plan) => {
+        const premium = plan === "premium";
+        const title = premium ? "Premium" : "Plus";
+        const price = selectedPrice(data, actualCountry, plan, period);
+        const annual = period === "annual";
+        const saved = market[plan][0] * 12 - price.amount;
+        const amount = displayAmount(
+          price.currency,
+          price.amount / (annual ? 12 : 1),
+          annual && price.currency.toUpperCase() === "NPR",
+        );
+        return (
+          <View key={plan} style={[styles.card, premium && styles.premium]}>
+            {premium && (
+              <LinearGradient
+                pointerEvents="none"
+                colors={[C.surface, C.blush]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0.8, y: 0.8 }}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            <View style={styles.cardHeader}>
+              <View style={styles.planDetails}>
+                <View style={[s.row, { gap: 6 }]}>
+                  <Text accessibilityRole="header" style={styles.planTitle}>
+                    {title}
+                  </Text>
+                  {premium && <BrandMark width={30} />}
+                </View>
+                <Text style={styles.fine}>
+                  {premium ? "No daily limits" : "More room to explore"}
+                </Text>
+              </View>
+              <View style={styles.priceDetails}>
+                <Text style={styles.priceLine}>
+                  <Text
+                    accessibilityLabel={`${planName(plan)} price`}
+                    style={styles.planTitle}
+                  >
+                    {amount}
+                  </Text>
+                  <Text style={styles.unit}> /mo</Text>
+                </Text>
+                <Text style={styles.billing}>
+                  {annual
+                    ? `${displayAmount(price.currency, price.amount)} billed yearly`
+                    : "Billed monthly"}
+                </Text>
+                {annual && saved > 0 && (
+                  <Text style={[s.meta, { color: C.brandTextOnTint }]}>
+                    Save {displayAmount(price.currency, saved)} a year
+                  </Text>
+                )}
+              </View>
+            </View>
+            <View style={styles.benefits}>
+              {features[plan].map(([icon, label]) => (
+                <View key={label} style={styles.benefit}>
+                  <Icon name={icon} size={17} color={C.brandTextOnTint} />
+                  <Text style={styles.feature}>{label}</Text>
+                </View>
+              ))}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                router.push({
+                  pathname: "/subscription-preview",
+                  params: { country: actualCountry, plan, period },
+                })
+              }
+              style={({ pressed }) => [
+                styles.choose,
+                premium && styles.choosePremium,
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Text style={[styles.chooseText, premium && { color: C.white }]}>
+                {previewOnly ? "Preview" : "Choose"} {title}
+              </Text>
+            </Pressable>
+          </View>
+        );
+      })}
+      <Text style={styles.footer}>
+        Chat, stories, snaps, games, date invitations and safety stay free for
+        everyone.
+      </Text>
+
+      <View style={s.card}>
         <Text style={s.meta}>YOUR MEMBERSHIP</Text>
         <Text
           accessibilityLabel="Current membership"
@@ -142,10 +344,14 @@ export default function Subscriptions() {
         )}
         {data.quotasEnabled && (
           <Text style={[s.small, { marginTop: 12 }]}>
-            Today: {data.usage.likes} Likes /{" "}
-            {data.allowance.likes ?? "unlimited"}; {data.usage.undos} undos /{" "}
-            {data.allowance.undos ?? "unlimited"}. Daily allowances reset at
-            midnight UTC.
+            {data.allowance.likes == null
+              ? "Unlimited Likes"
+              : `${Math.max(0, data.allowance.likes - data.usage.likes)} Likes left`}{" "}
+            ·{" "}
+            {data.allowance.undos == null
+              ? "Unlimited undos"
+              : `${Math.max(0, data.allowance.undos - data.usage.undos)} undos left`}
+            . Daily allowances reset at midnight UTC.
           </Text>
         )}
         <Button
@@ -162,164 +368,124 @@ export default function Subscriptions() {
           />
         )}
       </View>
-      <View style={styles.controls}>
-        <Text style={s.meta}>BILLING COUNTRY</Text>
-        <Button
-          title={`${selected.label} · change country`}
-          secondary
-          onPress={() => setChooseCountry((v) => !v)}
-        />
-        {chooseCountry && (
-          <View style={{ gap: 8, marginTop: 12 }}>
-            <Field
-              label="Find your billing country"
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Country name"
-            />
-            {data.countries
-              .filter((c) =>
-                c.label.toLowerCase().includes(search.toLowerCase()),
-              )
-              .map((c) => (
-                <Chip
-                  key={c.code}
-                  label={c.label}
-                  selected={actualCountry === c.code}
-                  onPress={() => {
-                    setCountry(c.code);
-                    setChooseCountry(false);
-                    setSearch("");
-                  }}
-                />
-              ))}
-          </View>
-        )}
-        <Text style={[s.small, { marginTop: 10 }]}>
-          Nepal pricing is for Nepal billing addresses. Your nationality,
-          profile city and travel location do not set your price.
-        </Text>
-        <View style={[s.wrap, { marginTop: 20 }]}>
-          <Chip
-            label="Monthly"
-            selected={period === "monthly"}
-            onPress={() => setPeriod("monthly")}
-          />
-          <Chip
-            label="Annual · about 20% less"
-            selected={period === "annual"}
-            onPress={() => setPeriod("annual")}
-          />
-        </View>
-      </View>
-      {(["plus", "premium"] as PaidPlan[]).map((plan) => {
-        const price = selectedPrice(data, actualCountry, plan, period);
-        return (
-          <View
-            key={plan}
-            style={[styles.plan, plan === "premium" && styles.premium]}
-          >
-            <Text style={s.meta}>
-              {plan === "premium" ? "MORE FREEDOM" : "A LITTLE EXTRA"}
-            </Text>
-            <Text accessibilityRole="header" style={[s.h2, { marginTop: 8 }]}>
-              {planName(plan)}
-            </Text>
-            <Text
-              accessibilityLabel={`${planName(plan)} price`}
-              style={styles.price}
-            >
-              {money(price.currency, price.amount)}
-            </Text>
-            <Text style={s.small}>
-              {period === "annual"
-                ? "Full yearly charge, paid upfront"
-                : "Billed monthly"}
-            </Text>
-            {PAID_BENEFITS[plan].map((benefit) => (
-              <View key={benefit} style={[s.row, { marginTop: 16 }]}>
-                <Icon name="checkmark" size={18} color={C.primary} />
-                <Text style={[s.body, { flex: 1, color: C.ink }]}>
-                  {benefit}
-                </Text>
-              </View>
-            ))}
-            <View style={{ marginTop: 22 }}>
-              <Button
-                title={`Review ${plan === "plus" ? "Plus" : "Premium"}`}
-                secondary={plan === "plus"}
-                onPress={() =>
-                  router.push({
-                    pathname: "/subscription-preview",
-                    params: { country: actualCountry, plan, period },
-                  })
-                }
-              />
-            </View>
-          </View>
-        );
-      })}
-      {data.demo ? (
-        <Text style={[s.body, { marginBottom: 20 }]}>
-          Demo profiles cannot make purchases. Use your own verified account to
-          subscribe.
-        </Text>
-      ) : !data.configured ? (
-        <Text style={[s.body, { marginBottom: 20 }]}>
-          Checkout is not available yet. No payment can be taken.
-        </Text>
-      ) : data.mode === "test" ? (
-        <Text style={[s.body, { marginBottom: 20 }]}>
-          Test checkout only. Use Stripe test payment details; no real money is
-          charged.
-        </Text>
-      ) : null}
-      {Platform.OS !== "web" && !data.nativeCheckout && (
-        <Text style={[s.small, { marginBottom: 20 }]}>
-          Mobile checkout is not available in this build.
-        </Text>
-      )}
-      <Text accessibilityRole="header" style={s.h2}>
-        Always included with Free
-      </Text>
-      {FREE_BENEFITS.map((x) => (
-        <Text key={x} style={[s.body, { marginTop: 12 }]}>
-          {x}
-        </Text>
-      ))}
-      <Text style={[s.small, { marginTop: 24 }]}>
-        Likes remain hidden until a mutual match. Every plan respects consent,
-        blocks and match-only privacy. Unlimited has no daily plan quota;
-        upload-size and anti-spam limits still apply. Bonus game packs and
-        themes are not part of the current purchase.
-      </Text>
     </Page>
   );
 }
-const styles = StyleSheet.create({
-  hero: { padding: 24, borderRadius: 28, gap: 16 },
-  headline: {
-    fontFamily: T.font.editorial,
-    fontSize: 32,
-    lineHeight: 40,
-    color: C.ink,
-  },
-  controls: { marginVertical: 24, gap: 12 },
-  plan: {
-    padding: 24,
-    marginBottom: 20,
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 24,
-  },
-  premium: { backgroundColor: C.blush, borderColor: C.primary },
-  price: {
-    fontSize: 32,
-    lineHeight: 42,
-    fontWeight: "600",
-    color: C.ink,
-    marginTop: 18,
-    marginBottom: 8,
-  },
-});
+
+const features = {
+  plus: [
+    ["heart-outline", "100 Likes a day"],
+    ["arrow-undo-outline", "10 Pass undos a day"],
+    ["options-outline", "Lifestyle filters"],
+    ["eye-off-outline", "Incognito discovery"],
+  ],
+  premium: [
+    ["star-outline", "Everything in Plus"],
+    ["heart-outline", "No daily Like limit"],
+    ["arrow-undo-outline", "No Pass-undo limit"],
+    ["bookmark-outline", "Unlimited saved filters"],
+  ],
+} as const;
+
+function displayAmount(currency: string, minorUnits: number, whole = false) {
+  const n = minorUnits / 100;
+  const digits = whole || Number.isInteger(n) ? 0 : 2;
+  return `${currency.toUpperCase()} ${n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+const useStyles = themedStyles(({ C, T, s }) =>
+  StyleSheet.create({
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 2,
+      marginBottom: 8,
+    },
+    back: {
+      width: 40,
+      minHeight: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    heading: { ...s.h2, fontWeight: "600", fontSize: 24 },
+    segment: {
+      flexDirection: "row",
+      padding: 4,
+      backgroundColor: C.blush,
+      borderRadius: 16,
+    },
+    segmentItem: {
+      flex: 1,
+      minHeight: 44,
+      borderRadius: 12,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 6,
+    },
+    segmentText: { ...s.label, color: C.brandTextOnTint, textAlign: "center" },
+    selected: { backgroundColor: C.surface, ...T.shadow.card },
+    country: {
+      minHeight: 40,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 2,
+    },
+    countryLink: { fontWeight: "600", color: C.brandTextOnTint },
+    picker: { gap: 8, marginBottom: 14 },
+    card: {
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+      borderRadius: 20,
+      padding: 16,
+      marginBottom: 10,
+      gap: 12,
+    },
+    premium: {
+      overflow: "hidden",
+      backgroundColor: C.blush,
+      borderColor: C.primary,
+    },
+    cardHeader: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 6,
+    },
+    planDetails: { flexGrow: 1, gap: 2 },
+    priceDetails: { flexGrow: 1, alignItems: "flex-end", gap: 2 },
+    planTitle: {
+      fontFamily: T.font.editorial,
+      color: C.ink,
+      fontSize: 24,
+      lineHeight: 29,
+      fontWeight: "600",
+    },
+    priceLine: { textAlign: "right", color: C.ink },
+    unit: { ...s.meta, color: C.ink },
+    billing: { ...s.meta, textAlign: "right" },
+    fine: { ...s.meta, flexShrink: 1 },
+    benefits: { gap: 6 },
+    benefit: { flexDirection: "row", alignItems: "center", gap: 10 },
+    feature: { ...s.small, color: C.ink, flexShrink: 1 },
+    choose: {
+      backgroundColor: C.blush,
+      borderRadius: 14,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    choosePremium: { backgroundColor: C.primary },
+    chooseText: { ...s.label, color: C.brandTextOnTint },
+    footer: {
+      ...s.meta,
+      textAlign: "center",
+      paddingHorizontal: 12,
+      marginTop: 3,
+      marginBottom: 22,
+    },
+  }),
+);

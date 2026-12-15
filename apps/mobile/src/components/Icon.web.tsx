@@ -1,8 +1,8 @@
+import { useTheme } from "../theme";
 import React from "react";
 import { View, type ColorValue } from "react-native";
 import createIconSet from "@expo/vector-icons/createIconSet";
 import glyphMap from "@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Ionicons.json";
-import { C } from "../theme";
 
 // The complete existing icon font, losslessly encoded for browsers. No glyphs
 // are removed, so dynamically selected icons keep the same names and shapes.
@@ -16,7 +16,9 @@ const WebIonicons = createIconSet(
 export type IconName = keyof typeof glyphMap;
 export type IconProps = { name: IconName; size?: number; color?: ColorValue };
 
-export function Icon({ name, size = 22, color = C.ink }: IconProps) {
+export function Icon({ name, size = 22, color }: IconProps) {
+  const { C } = useTheme();
+
   return (
     <View
       aria-hidden
@@ -28,7 +30,7 @@ export function Icon({ name, size = 22, color = C.ink }: IconProps) {
         flexShrink: 0,
       }}
     >
-      <WebIonicons name={name} size={size} color={color} />
+      <WebIonicons name={name} size={size} color={color ?? C.ink} />
     </View>
   );
 }

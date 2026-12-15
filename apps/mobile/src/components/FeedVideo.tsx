@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import { apiHeaders, apiCredentials, checkSession } from "../lib/auth";
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
@@ -5,7 +6,7 @@ import { useVideoPlayer, VideoView, VideoSource } from "expo-video";
 import { useEvent, useEventListener } from "expo";
 import { useStore } from "../lib/store";
 import { useMediaVisible } from "../lib/useMediaVisible";
-import { Button, C, IconButton, Skeleton, s } from "./ui";
+import { Button, IconButton, Skeleton } from "./ui";
 export function FeedVideo({ id }: { id: string }) {
   const { url, token } = useStore();
   const visible = useMediaVisible();
@@ -29,6 +30,8 @@ export function FeedVideo({ id }: { id: string }) {
   );
 }
 function BrowserVideo({ id, onRetry }: { id: string; onRetry: () => void }) {
+  const { s } = useTheme();
+
   const { url, token } = useStore();
   const [source, setSource] = useState<string | null>(null),
     [error, setError] = useState(false);
@@ -88,6 +91,9 @@ function Player({
   source: VideoSource;
   onRetry: () => void;
 }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const [muted, setMuted] = useState(true);
   const video = useRef<VideoView>(null);
   const { toast } = useStore();
@@ -187,22 +193,24 @@ function Player({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  frame: {
-    borderRadius: 18,
-    height: 420,
-    overflow: "hidden",
-    backgroundColor: C.lavender,
-  },
-  video: { width: "100%", height: "100%" },
-  controls: {
-    position: "absolute",
-    bottom: 12,
-    right: 12,
-    flexDirection: "row",
-    gap: 8,
-    padding: 6,
-    borderRadius: 20,
-    backgroundColor: "rgba(255,251,248,0.94)",
-  },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    frame: {
+      borderRadius: 18,
+      height: 420,
+      overflow: "hidden",
+      backgroundColor: C.lavender,
+    },
+    video: { width: "100%", height: "100%" },
+    controls: {
+      position: "absolute",
+      bottom: 12,
+      right: 12,
+      flexDirection: "row",
+      gap: 8,
+      padding: 6,
+      borderRadius: 20,
+      backgroundColor: "rgba(255,251,248,0.94)",
+    },
+  }),
+);

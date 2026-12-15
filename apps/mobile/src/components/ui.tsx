@@ -1,3 +1,4 @@
+import { useTheme } from "../theme";
 import { apiHeaders, apiCredentials, checkSession } from "../lib/auth";
 import React, { useEffect, useId, useRef, useState } from "react";
 import {
@@ -30,10 +31,10 @@ import { useVideoPlayer, VideoView, VideoSource } from "expo-video";
 import { useStore } from "../lib/store";
 import { useMediaVisible } from "../lib/useMediaVisible";
 import { Person } from "../lib/types";
+import { portraitFor } from "../lib/portraits";
 import { DemoAvatarArt } from "./DemoAvatarArt";
 import { useReducedMotion } from "../lib/useReducedMotion";
-import { C, T } from "../theme";
-export { C, T } from "../theme";
+
 export { Icon } from "./Icon";
 export function humanMessage(message: string) {
   if (
@@ -65,6 +66,8 @@ export function Button({
   icon?: IconName;
   compact?: boolean;
 }) {
+  const { C, s } = useTheme();
+
   const [hovered, setHovered] = useState(false);
   const inactive = disabled || loading;
   return (
@@ -112,19 +115,34 @@ export function Button({
   );
 }
 export function Chip({
+  icon,
   label,
   selected = false,
   onPress,
   disabled = false,
 }: {
   label: string;
+  icon?: React.ComponentProps<typeof Icon>["name"];
   selected?: boolean;
   onPress?: () => void;
   disabled?: boolean;
 }) {
+  const { C, s } = useTheme();
+
   const [hovered, setHovered] = useState(false);
   const content = (
-    <Text style={[s.chipText, selected && { color: C.white }]}>{label}</Text>
+    <Text style={[s.chipText, selected && { color: C.white }]}>
+      {icon && (
+        <>
+          <Icon
+            name={icon}
+            size={15}
+            color={selected ? C.white : C.brandTextOnTint}
+          />{" "}
+        </>
+      )}
+      {label}
+    </Text>
   );
   if (!onPress)
     return (
@@ -135,6 +153,7 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={
         Platform.OS === "web" ? { disabled } : { selected, disabled }
       }
@@ -192,49 +211,79 @@ export function Field({
   returnKeyType?: React.ComponentProps<typeof TextInput>["returnKeyType"];
   onSubmitEditing?: React.ComponentProps<typeof TextInput>["onSubmitEditing"];
 }) {
+  const { C, s } = useTheme();
+
   const [focused, setFocused] = useState(false);
   const id = useId();
+  const [revealed, setRevealed] = useState(false);
   const description = error || hint;
   return (
     <View style={{ gap: 8, marginBottom: 20, minWidth: 0 }}>
       {label && <Text style={s.label}>{label}</Text>}
-      <TextInput
-        accessibilityLabel={label || placeholder}
-        accessibilityHint={description}
-        accessibilityState={{ disabled: !editable }}
-        {...(Platform.OS === "web"
-          ? {
-              "aria-describedby": description ? `${id}-description` : undefined,
-              "aria-invalid": !!error,
-            }
-          : {})}
-        value={value}
-        editable={editable}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={C.textOnTint}
-        multiline={multiline}
-        secureTextEntry={secure}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        autoCapitalize={
-          secure || keyboardType === "email-address" ? "none" : "sentences"
-        }
-        keyboardType={keyboardType}
-        autoComplete={autoComplete}
-        returnKeyType={returnKeyType}
-        onSubmitEditing={onSubmitEditing}
-        style={[
-          s.input,
-          focused && { borderColor: C.primary, backgroundColor: C.bg },
-          !editable && {
-            backgroundColor: C.surfaceSubtle,
-            color: C.textOnTint,
-          },
-          !!error && { borderColor: C.red },
-          multiline && { minHeight: 112, textAlignVertical: "top" },
-        ]}
-      />
+      <View>
+        <TextInput
+          accessibilityLabel={label || placeholder}
+          accessibilityHint={description}
+          accessibilityState={{ disabled: !editable }}
+          {...(Platform.OS === "web"
+            ? {
+                "aria-describedby": description
+                  ? `${id}-description`
+                  : undefined,
+                "aria-invalid": !!error,
+              }
+            : {})}
+          value={value}
+          editable={editable}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={C.textOnTint}
+          multiline={multiline}
+          secureTextEntry={secure && !revealed}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          autoCapitalize={
+            secure || keyboardType === "email-address" ? "none" : "sentences"
+          }
+          keyboardType={keyboardType}
+          autoComplete={autoComplete}
+          returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          style={[
+            s.input,
+            secure && { paddingRight: 52 },
+            focused && { borderColor: C.primary, backgroundColor: C.bg },
+            !editable && {
+              backgroundColor: C.surfaceSubtle,
+              color: C.textOnTint,
+            },
+            !!error && { borderColor: C.red },
+            multiline && { minHeight: 112, textAlignVertical: "top" },
+          ]}
+        />
+        {secure && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={revealed ? "Hide password" : "Show password"}
+            onPress={() => setRevealed((v) => !v)}
+            style={{
+              position: "absolute",
+              right: 3,
+              top: 0,
+              bottom: 0,
+              width: 46,
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+          >
+            <Icon
+              name={revealed ? "eye-off-outline" : "eye-outline"}
+              color={C.muted}
+              size={20}
+            />
+          </Pressable>
+        )}
+      </View>
       {!!description && (
         <Text
           nativeID={`${id}-description`}
@@ -254,6 +303,8 @@ export function Avatar({
   person: Partial<Person>;
   size?: number;
 }) {
+  const { C } = useTheme();
+
   return (
     <View
       style={{
@@ -277,12 +328,33 @@ export function PersonImage({
   person: Partial<Person>;
   style: StyleProp<ImageStyle>;
 }) {
+  const { C } = useTheme();
+
   const frame: StyleProp<ImageStyle> = [
     { width: "100%", height: "100%" },
     style,
   ];
+  const width = StyleSheet.flatten(frame).width;
+  const portrait =
+    person.demo &&
+    portraitFor(person.id, typeof width === "number" && width <= 80);
+  if (portrait)
+    return (
+      <Image
+        source={portrait}
+        style={frame}
+        resizeMode="cover"
+        fadeDuration={0}
+      />
+    );
   if (person.avatar_id)
-    return <PrivateImage id={person.avatar_id} style={frame} />;
+    return (
+      <PrivateImage
+        id={person.avatar_id}
+        thumbnail={typeof width === "number" && width <= 96}
+        style={frame}
+      />
+    );
   if (person.demo)
     return (
       <DemoAvatarArt person={person} style={frame as StyleProp<ViewStyle>} />
@@ -292,7 +364,9 @@ export function PersonImage({
       colors={[person.color || C.peach, C.blush]}
       style={[frame, { alignItems: "center", justifyContent: "center" }]}
     >
-      <Text style={{ fontSize: 36, fontWeight: "500", color: C.primary }}>
+      <Text
+        style={{ fontSize: 36, fontWeight: "500", color: C.brandTextOnTint }}
+      >
         {person.name?.slice(0, 1) || "S"}
       </Text>
     </LinearGradient>
@@ -335,6 +409,8 @@ function BrowserPrivateVideo({
   style?: StyleProp<ViewStyle>;
   allowFullscreen: boolean;
 }) {
+  const { C, s } = useTheme();
+
   const { url, token } = useStore();
   const [uri, setUri] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -406,6 +482,8 @@ function VideoPlayerFrame({
   style?: StyleProp<ViewStyle>;
   allowFullscreen: boolean;
 }) {
+  const { s } = useTheme();
+
   const player = useVideoPlayer(source, (p) => {
     p.loop = false;
   });
@@ -430,6 +508,8 @@ export function PrivateImage({
   resizeMode?: React.ComponentProps<typeof Image>["resizeMode"];
   thumbnail?: boolean;
 }) {
+  const { C, s } = useTheme();
+
   const { url, token } = useStore();
   const [loaded, setLoaded] = useState<{ key: string; uri: string } | null>(
     null,
@@ -440,6 +520,7 @@ export function PrivateImage({
   const failed = failedKey === key;
   useEffect(() => {
     const controller = new AbortController();
+    let objectUrl: string | undefined;
     // Authenticate through the same fetch path as the API on every platform.
     // Data stays in component memory; no bearer token is put in an image URL.
     (async () => {
@@ -455,6 +536,13 @@ export function PrivateImage({
       if (!response.ok) throw new Error("Photo unavailable");
       const mime = response.headers.get("content-type") || "";
       if (!mime.startsWith("image/")) throw new Error("Invalid photo");
+      if (Platform.OS === "web" && typeof URL.createObjectURL === "function") {
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setLoaded({ key, uri: objectUrl });
+        return;
+      }
       const bytes = new Uint8Array(await response.arrayBuffer());
       let binary = "";
       for (let offset = 0; offset < bytes.length; offset += 8192)
@@ -464,7 +552,10 @@ export function PrivateImage({
     })().catch(() => {
       if (!controller.signal.aborted) setFailedKey(key);
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
   }, [url, id, token, key, attempt, thumbnail]);
   return loaded?.key === key && !failed ? (
     <Image
@@ -505,6 +596,8 @@ export function Media({
   resizeMode?: React.ComponentProps<typeof Image>["resizeMode"];
   allowFullscreen?: boolean;
 }) {
+  const { s } = useTheme();
+
   const [loadVideo, setLoadVideo] = useState(false);
   const visible = useMediaVisible();
   return kind === "video" ? (
@@ -541,6 +634,8 @@ export function Page({
   footer?: React.ReactNode;
   padding?: number;
 }) {
+  const { C, T, s } = useTheme();
+
   const st = useStore();
   const insets = useSafeAreaInsets();
   return (
@@ -611,6 +706,8 @@ export function Header({
   back?: boolean;
   action?: React.ReactNode;
 }) {
+  const { s } = useTheme();
+
   const { data } = useStore();
   return (
     <View style={s.header}>
@@ -658,6 +755,8 @@ export function Empty({
   title: string;
   body: string;
 }) {
+  const { C, s } = useTheme();
+
   return (
     <View
       style={{
@@ -677,7 +776,7 @@ export function Empty({
           marginBottom: 12,
         }}
       >
-        <Icon name={icon} size={30} color={C.primary} />
+        <Icon name={icon} size={30} color={C.brandTextOnTint} />
       </View>
       <Text
         accessibilityRole="header"
@@ -692,6 +791,8 @@ export function Empty({
   );
 }
 export function Loading() {
+  const { C } = useTheme();
+
   return (
     <View
       style={{
@@ -717,6 +818,8 @@ export function Banner({
   body: string;
   emoji?: string;
 }) {
+  const { C, s } = useTheme();
+
   return (
     <LinearGradient
       colors={[C.blush, C.lavender]}
@@ -732,11 +835,15 @@ export function Banner({
         </Text>
         <Text style={s.bannerBody}>{body}</Text>
       </View>
-      <Text style={{ fontSize: 48, color: C.primary, zIndex: 1 }}>{emoji}</Text>
+      <Text style={{ fontSize: 48, color: C.brandTextOnTint, zIndex: 1 }}>
+        {emoji}
+      </Text>
     </LinearGradient>
   );
 }
 export function Section({ title, aside }: { title: string; aside?: string }) {
+  const { s } = useTheme();
+
   return (
     <View
       style={[s.row, { justifyContent: "space-between", marginVertical: 17 }]}
@@ -767,6 +874,8 @@ export function IconButton({
   disabled?: boolean;
   size?: number;
 }) {
+  const { C, s } = useTheme();
+
   const [hovered, setHovered] = useState(false);
   return (
     <Pressable
@@ -811,6 +920,8 @@ export function Skeleton({
   width?: DimensionValue;
   radius?: number;
 }) {
+  const { C } = useTheme();
+
   const [opacity] = useState(() => new Animated.Value(0.55));
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -846,6 +957,7 @@ export function Skeleton({
   );
 }
 export function BottomSheet({
+  fullScreen = false,
   visible,
   onClose,
   title,
@@ -857,7 +969,10 @@ export function BottomSheet({
   title?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  fullScreen?: boolean;
 }) {
+  const { C, T, s } = useTheme();
+
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const titleId = useId();
@@ -917,6 +1032,16 @@ export function BottomSheet({
               borderTopLeftRadius: T.radius.sheet,
               borderTopRightRadius: T.radius.sheet,
               paddingTop: centered ? 20 : 8,
+              ...(fullScreen && !centered
+                ? {
+                    maxHeight: "100%" as const,
+                    height: "100%" as const,
+                    maxWidth: "100%" as const,
+                    paddingTop: Math.max(12, insets.top),
+                    borderTopLeftRadius: 0,
+                    borderTopRightRadius: 0,
+                  }
+                : {}),
               paddingBottom: centered ? 20 : Math.max(insets.bottom, 16),
             },
           ]}
@@ -997,6 +1122,8 @@ export function SelectionTile({
   selected?: boolean;
   onPress: () => void;
 }) {
+  const { C, s } = useTheme();
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -1012,13 +1139,13 @@ export function SelectionTile({
         marginBottom: 12,
         minHeight: 72,
         borderRadius: 16,
-        backgroundColor: selected ? C.blush : C.white,
+        backgroundColor: selected ? C.blush : C.surface,
         borderWidth: 1,
         borderColor: selected ? C.primary : C.controlBorder,
         opacity: pressed ? 0.75 : 1,
       })}
     >
-      {icon && <Icon name={icon} color={C.primary} size={24} />}
+      {icon && <Icon name={icon} color={C.brandTextOnTint} size={24} />}
       <View style={{ flex: 1 }}>
         <Text style={[s.label, { fontSize: 16 }]}>{title}</Text>
         {!!subtitle && (
@@ -1027,7 +1154,7 @@ export function SelectionTile({
       </View>
       <Icon
         name={selected ? "checkmark-circle" : "ellipse-outline"}
-        color={selected ? C.primary : C.controlBorder}
+        color={selected ? C.brandTextOnTint : C.controlBorder}
       />
     </Pressable>
   );
@@ -1039,6 +1166,8 @@ export function StepProgress({
   current: number;
   total: number;
 }) {
+  const { C } = useTheme();
+
   return (
     <View
       accessibilityRole="progressbar"
@@ -1069,6 +1198,8 @@ export function Notice({
   body?: string;
   onRetry?: () => void;
 }) {
+  const { s } = useTheme();
+
   return (
     <View accessibilityRole="alert" style={[s.note, { gap: 8 }]}>
       <Text style={s.label}>{title}</Text>
@@ -1077,160 +1208,3 @@ export function Notice({
     </View>
   );
 }
-export const s = StyleSheet.create({
-  page: {
-    padding: T.space.page,
-    paddingBottom: 32,
-    maxWidth: T.layout.content,
-    width: "100%",
-    alignSelf: "center",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 48,
-    marginBottom: 20,
-  },
-  eyebrow: { ...T.type.eyebrow, marginBottom: 8 },
-  title: T.type.title,
-  display: T.type.display,
-  h2: T.type.section,
-  body: T.type.body,
-  small: T.type.small,
-  caption: T.type.small,
-  meta: T.type.meta,
-  label: T.type.label,
-  row: { flexDirection: "row", alignItems: "center", gap: 10 },
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  card: {
-    ...T.shadow.card,
-    backgroundColor: C.white,
-    borderRadius: T.radius.card,
-    borderWidth: 1,
-    borderColor: C.line,
-    padding: 20,
-    marginBottom: 16,
-  },
-  button: {
-    backgroundColor: C.primary,
-    borderRadius: T.radius.button,
-    borderWidth: 1,
-    borderColor: C.primary,
-    minHeight: 52,
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 8,
-  },
-  buttonText: {
-    fontFamily: T.font.body,
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: "600",
-    color: C.white,
-    flexShrink: 1,
-    textAlign: "center",
-  },
-  secondary: { backgroundColor: C.white, borderColor: C.controlBorder },
-  chip: {
-    backgroundColor: C.lavender,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: T.radius.pill,
-    alignSelf: "flex-start",
-    maxWidth: "100%",
-  },
-  chipText: {
-    fontFamily: T.font.body,
-    fontSize: 13,
-    lineHeight: 19,
-    color: C.ink,
-    fontWeight: "500",
-    flexShrink: 1,
-  },
-  input: {
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.controlBorder,
-    borderRadius: T.radius.input,
-    minHeight: 56,
-    padding: 16,
-    color: C.ink,
-    fontFamily: T.font.body,
-    fontSize: 16,
-    lineHeight: 24,
-    minWidth: 0,
-  },
-  iconButton: {
-    height: 44,
-    width: 44,
-    flexShrink: 0,
-    backgroundColor: "transparent",
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dot: {
-    position: "absolute",
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: C.primary,
-    right: 8,
-    top: 7,
-    borderWidth: 1,
-    borderColor: C.bg,
-  },
-  banner: {
-    minHeight: 190,
-    borderRadius: T.radius.media,
-    padding: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    overflow: "hidden",
-    gap: 12,
-  },
-  bannerLabel: T.type.eyebrow,
-  bannerTitle: { ...T.type.title, marginTop: 12, marginBottom: 12 },
-  bannerBody: { ...T.type.small, maxWidth: 300 },
-  orbit: {
-    position: "absolute",
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    borderWidth: 1,
-    borderColor: "#E5C9D6",
-    right: -30,
-    bottom: -70,
-  },
-  media: {
-    width: "100%",
-    height: 300,
-    borderRadius: 20,
-    backgroundColor: C.blush,
-    marginVertical: 12,
-  },
-  divider: { height: 1, backgroundColor: C.line, marginVertical: 16 },
-  link: { ...T.type.label, color: C.brandTextOnTint },
-  danger: { color: C.red },
-  heroInitial: { fontWeight: "700", fontSize: 140, color: "#FFFFFF99" },
-  tag: {
-    ...T.type.eyebrow,
-    fontSize: 10,
-    letterSpacing: 0.8,
-    backgroundColor: C.blush,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    overflow: "hidden",
-  },
-  note: {
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: C.lavender,
-    marginVertical: 12,
-  },
-});

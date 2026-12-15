@@ -178,7 +178,7 @@ async function openChat(page: Page) {
     .getByLabel("Email", { exact: true })
     .fill("pagination@example.test");
   await page
-    .getByLabel("Password · at least 10 characters", { exact: true })
+    .getByLabel("Password", { exact: true })
     .fill("synthetic-pagination-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("tab", { name: "Chat", exact: false }).click();

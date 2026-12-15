@@ -109,7 +109,7 @@ async function projectMatches(db: DB, actor: string, people: any[]) {
   );
   const previews = await rows(
     db,
-    `SELECT DISTINCT ON (other_id) other_id,
+    `SELECT DISTINCT ON (other_id) other_id,created_at,
       CASE WHEN media_id IS NOT NULL THEN 'Photo or video'
            WHEN post_id IS NOT NULL THEN 'Shared moment' ELSE body END AS body
     FROM messages CROSS JOIN LATERAL (
@@ -120,11 +120,12 @@ async function projectMatches(db: DB, actor: string, people: any[]) {
     [actor, ids],
   );
   const unreadById = new Map(unread.map((m) => [m.sender, m.unread]));
-  const previewById = new Map(previews.map((m) => [m.other_id, m.body]));
+  const previewById = new Map(previews.map((m) => [m.other_id, m]));
   return people.map((p) => ({
     ...p,
     unread: unreadById.get(p.id) || 0,
-    preview: previewById.get(p.id) || "You chose each other. Say hello.",
+    last_message_at: previewById.get(p.id)?.created_at ?? null,
+    preview: previewById.get(p.id)?.body || "You chose each other. Say hello.",
   }));
 }
 async function storyRows(
@@ -279,7 +280,11 @@ export async function state(actor: string) {
         stories: [],
         notifications: [],
         games: gameCatalog,
-        features: { gamesV2: gamesV2Enabled() },
+        features: {
+          gamesV2: gamesV2Enabled(),
+          conversationTools: true,
+          galleryOrder: true,
+        },
       };
     const discover = await candidates(db, actor);
     const matchHead = await matchRows(db, actor, undefined, undefined, 31);
@@ -304,7 +309,11 @@ export async function state(actor: string) {
       storiesNextCursor: storyHead.nextCursor,
       notifications,
       games: gameCatalog,
-      features: { gamesV2: gamesV2Enabled() },
+      features: {
+        gamesV2: gamesV2Enabled(),
+        conversationTools: true,
+        galleryOrder: true,
+      },
     };
   });
 }

@@ -33,7 +33,8 @@ not evidence of willingness to pay. The server catalog is authoritative.
 | Block/report, account deletion and basic privacy         | Included                       | Included | Included      |
 
 No incoming-Likes inbox, guaranteed match, paid bypass of consent, or premium-only
-standard game was added. Bonus game packs, themes and a complimentary trial are
+standard game was added. Light and dark appearance are available on every plan.
+Bonus game packs, additional paid themes and a complimentary trial are
 future product work and are not advertised as current purchasing benefits.
 Unlimited removes daily membership quotas; existing rate, file-size, media and
 safety limits remain. Quotas count successful distinct Like/Super Like actions,
@@ -43,9 +44,11 @@ testing allowances. Membership quotas are enabled only with `BILLING_ENABLED=tru
 
 ## Implemented customer flow
 
-1. Profile -> Explore Sangai plans: current membership, regional monthly/annual
-   comparison, renewal/cancellation status and usage.
-2. Review Plus/Premium: full recurring amount, billing country, consent and an
+1. Open **Explore Sangai plans** in Profile. Membership starts on Annual and shows
+   each plan’s monthly equivalent and full annual charge. Switch to Monthly or
+   choose **Change** to select another billing country. Current membership,
+   renewal status and usage follow the comparison.
+2. Choose Plus or Premium to review the full recurring amount, billing country, consent and an
    explicit test-mode indicator. No card fields or secret keys enter Sangai.
 3. Stripe-hosted subscription Checkout collects card and billing-address details.
    The API derives its price from plan/period/country; client amounts, price IDs,

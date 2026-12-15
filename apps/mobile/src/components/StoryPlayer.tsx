@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import { apiHeaders, apiCredentials, checkSession } from "../lib/auth";
 import React, {
   useCallback,
@@ -19,7 +20,7 @@ import { useEvent, useEventListener } from "expo";
 import { useVideoPlayer, VideoSource, VideoView } from "expo-video";
 import { useStore } from "../lib/store";
 import { Story } from "../lib/types";
-import { Button, C, Icon, IconButton, Skeleton } from "./ui";
+import { Button, Icon, IconButton, Skeleton } from "./ui";
 
 type Moment = Pick<Story, "id" | "body" | "media_id" | "kind">;
 type Playback = {
@@ -52,6 +53,8 @@ export function StoryPlayer({
   onSkip?: () => void;
   children?: React.ReactNode;
 }) {
+  const styles = useStyles();
+
   const { token, url } = useStore();
   const focused = useIsFocused();
   const [foreground, setForeground] = useState(
@@ -119,6 +122,9 @@ function MomentSlot({
   onSkip?: () => void;
   children?: React.ReactNode;
 }) {
+  const { C } = useTheme();
+  const styles = useStyles();
+
   const { url, token } = useStore();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -190,6 +196,8 @@ function FetchedMoment({
   item: Moment;
   onError: () => void;
 }) {
+  const styles = useStyles();
+
   const { url, token } = useStore();
   const [uri, setUri] = useState<string | null>(null);
   const [photoReady, setPhotoReady] = useState(false);
@@ -282,6 +290,8 @@ function TimedMoment({
   duration: number;
   children?: React.ReactNode;
 }) {
+  const styles = useStyles();
+
   const elapsed = useRef(0);
   const complete = useRef(false);
   const callbacks = useRef({ onProgress, onEnd });
@@ -324,6 +334,8 @@ function MomentVideo({
   onEnd,
   onError,
 }: Playback & { source: VideoSource; onError: () => void }) {
+  const styles = useStyles();
+
   const [muted, setMuted] = useState(Platform.OS === "web");
   const complete = useRef(false);
   const player = useVideoPlayer(source, (video) => {
@@ -404,42 +416,44 @@ function MomentVideo({
 function textDuration(body: string) {
   return Math.min(15, Math.max(6, body.trim().split(/\s+/).length / 3));
 }
-const styles = StyleSheet.create({
-  frame: {
-    flex: 1,
-    width: "100%",
-    overflow: "hidden",
-    backgroundColor: C.blush,
-  },
-  slot: { ...StyleSheet.absoluteFill, overflow: "hidden" },
-  preload: {
-    position: "absolute",
-    width: 1,
-    height: 1,
-    opacity: 0,
-    overflow: "hidden",
-  },
-  media: { width: "100%", height: "100%" },
-  message: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 12,
-    padding: 24,
-  },
-  error: {
-    fontSize: 20,
-    lineHeight: 28,
-    fontWeight: "600",
-    color: C.ink,
-    textAlign: "center",
-  },
-  hint: {
-    fontSize: 14,
-    lineHeight: 21,
-    color: C.textOnTint,
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  sound: { position: "absolute", right: 12, top: 12 },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    frame: {
+      flex: 1,
+      width: "100%",
+      overflow: "hidden",
+      backgroundColor: C.blush,
+    },
+    slot: { ...StyleSheet.absoluteFill, overflow: "hidden" },
+    preload: {
+      position: "absolute",
+      width: 1,
+      height: 1,
+      opacity: 0,
+      overflow: "hidden",
+    },
+    media: { width: "100%", height: "100%" },
+    message: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      gap: 12,
+      padding: 24,
+    },
+    error: {
+      fontSize: 20,
+      lineHeight: 28,
+      fontWeight: "600",
+      color: C.ink,
+      textAlign: "center",
+    },
+    hint: {
+      fontSize: 14,
+      lineHeight: 21,
+      color: C.textOnTint,
+      textAlign: "center",
+      marginBottom: 8,
+    },
+    sound: { position: "absolute", right: 12, top: 12 },
+  }),
+);

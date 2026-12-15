@@ -1,3 +1,4 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -27,19 +28,19 @@ import {
   Avatar,
   BottomSheet,
   Button,
-  C,
   Header,
   Icon,
   IconButton,
   Page,
-  s,
-  T,
 } from "../components/ui";
 import { useStore } from "../lib/store";
 import { useMediaVisible } from "../lib/useMediaVisible";
 import { uploadMedia } from "../lib/uploadMedia";
 
 export default function Compose() {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const {
     kind = "post",
     target,
@@ -51,6 +52,30 @@ export default function Compose() {
   }>();
   const st = useStore(),
     navigation = useNavigation();
+  const daily = [
+    { question: "What made you smile today?", starter: "Today I smiled when " },
+    {
+      question: "Which song is on repeat?",
+      starter: "I can’t stop listening to ",
+    },
+    {
+      question: "Where would you escape for a weekend?",
+      starter: "If we had a free weekend, I’d take you to ",
+    },
+    {
+      question: "Which small ritual feels like home?",
+      starter: "It feels like home when ",
+    },
+    { question: "What are you learning lately?", starter: "I’m learning to " },
+    {
+      question: "What’s your hidden gem in the city?",
+      starter: "A place I’d love to show you is ",
+    },
+    {
+      question: "Who makes the best tea?",
+      starter: "The best cup of tea I’ve ever had was ",
+    },
+  ][new Date().getDay()];
   const [body, setBody] = useState("");
   const [assets, setAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const previousAssets = useRef<ImagePicker.ImagePickerAsset[]>([]);
@@ -320,7 +345,7 @@ export default function Compose() {
           {busy && (
             <>
               <View style={[s.row, { justifyContent: "center" }]}>
-                <ActivityIndicator size="small" color={C.primary} />
+                <ActivityIndicator size="small" color={C.brandTextOnTint} />
                 <Text style={s.small}>
                   {stage}
                   {progress > 0 && progress < 1
@@ -394,6 +419,28 @@ export default function Compose() {
           <Text style={[s.small, { marginBottom: 8 }]}>
             {assets.length ? "A little caption" : "Or share a thought"}
           </Text>
+          {kind === "post" && !body && !assets.length && (
+            <Pressable
+              accessibilityRole="button"
+              style={{
+                padding: 14,
+                borderRadius: 16,
+                backgroundColor: C.blush,
+                marginBottom: 12,
+              }}
+              onPress={() => {
+                setBody(daily.starter);
+                updateDraft();
+              }}
+            >
+              <Text style={[s.meta, { color: C.brandTextOnTint }]}>
+                Today’s prompt
+              </Text>
+              <Text style={[s.body, { color: C.ink, marginTop: 4 }]}>
+                {daily.question}
+              </Text>
+            </Pressable>
+          )}
           <TextInput
             accessibilityLabel={
               kind === "snap" ? "A little caption" : "What’s on your mind?"
@@ -523,7 +570,7 @@ export default function Compose() {
       ) : (
         <View style={styles.chooser}>
           <View style={s.row}>
-            <Icon name="images-outline" size={26} color={C.primary} />
+            <Icon name="images-outline" size={26} color={C.brandTextOnTint} />
             <Text style={[s.label, { flex: 1 }]}>
               {needsMedia ? "Choose a moment" : "Add to your moment"}
             </Text>
@@ -596,6 +643,8 @@ export default function Compose() {
   );
 }
 function LocalVideo({ uri }: { uri: string }) {
+  const styles = useStyles();
+
   const visible = useMediaVisible();
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
@@ -617,66 +666,68 @@ function LocalVideo({ uri }: { uri: string }) {
     />
   );
 }
-const styles = StyleSheet.create({
-  audience: {
-    marginBottom: 24,
-    padding: 16,
-    backgroundColor: C.peach,
-    borderRadius: 18,
-  },
-  chooser: {
-    padding: 20,
-    backgroundColor: C.blush,
-    borderRadius: T.radius.card,
-    gap: 12,
-  },
-  caption: {
-    minHeight: 156,
-    padding: 16,
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.controlBorder,
-    borderRadius: 18,
-    textAlignVertical: "top",
-    color: C.ink,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  preview: {
-    position: "relative",
-    backgroundColor: C.blush,
-    borderRadius: T.radius.card,
-    overflow: "hidden",
-  },
-  photo: { width: "100%", height: 310 },
-  remove: { position: "absolute", right: 10, top: 10 },
-  badge: {
-    position: "absolute",
-    left: 12,
-    bottom: 12,
-    backgroundColor: "#2C2529CC",
-    color: C.white,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 16,
-  },
-  thumb: {
-    borderWidth: 2,
-    borderColor: "transparent",
-    borderRadius: 10,
-    overflow: "hidden",
-  },
-  textAction: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  progress: {
-    height: 3,
-    backgroundColor: C.blush,
-    borderRadius: 2,
-    overflow: "hidden",
-  },
-  progressFill: { height: 3, backgroundColor: C.primary },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    audience: {
+      marginBottom: 24,
+      padding: 16,
+      backgroundColor: C.peach,
+      borderRadius: 18,
+    },
+    chooser: {
+      padding: 20,
+      backgroundColor: C.blush,
+      borderRadius: T.radius.card,
+      gap: 12,
+    },
+    caption: {
+      minHeight: 156,
+      padding: 16,
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.controlBorder,
+      borderRadius: 18,
+      textAlignVertical: "top",
+      color: C.ink,
+      fontSize: 16,
+      lineHeight: 24,
+    },
+    preview: {
+      position: "relative",
+      backgroundColor: C.blush,
+      borderRadius: T.radius.card,
+      overflow: "hidden",
+    },
+    photo: { width: "100%", height: 310 },
+    remove: { position: "absolute", right: 10, top: 10 },
+    badge: {
+      position: "absolute",
+      left: 12,
+      bottom: 12,
+      backgroundColor: "#2C2529CC",
+      color: C.white,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: 16,
+    },
+    thumb: {
+      borderWidth: 2,
+      borderColor: "transparent",
+      borderRadius: 10,
+      overflow: "hidden",
+    },
+    textAction: {
+      minHeight: 44,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    progress: {
+      height: 3,
+      backgroundColor: C.blush,
+      borderRadius: 2,
+      overflow: "hidden",
+    },
+    progressFill: { height: 3, backgroundColor: C.primary },
+  }),
+);

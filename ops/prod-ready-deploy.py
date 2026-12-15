@@ -107,13 +107,15 @@ def prepare(snapshot, config, image):
             [s.strip() for s in p.get("CORS_ORIGINS", "").split(",")], "Secure browser settings are missing.")
     require(len(p.get("OTP_HASH_SECRET", "")) >= 32 and p.get("ADMIN_KEY") not in
             (None, "", "local-beta-admin-change-me"), "Existing auth secrets are not configured.")
-    require(p.get("BILLING_ENABLED", "false") == "false" and not p.get("STRIPE_SECRET_KEY"),
-            "This first-upgrade helper does not replace an active billing installation.")
+    require(p.get("BILLING_ENABLED", "false") == "false" and not p.get("STRIPE_SECRET_KEY") and not p.get("STRIPE_WEBHOOK_SECRET"),
+            "This beta upgrade helper does not replace an active billing installation.")
     gateways = {n["Gateway"] for n in api["NetworkSettings"]["Networks"].values() if n.get("Gateway")}
     require(len(gateways) == 1, "Expected one existing Docker gateway.")
     ignored = {"PATH", "HOSTNAME", "HOME", "NODE_VERSION", "YARN_VERSION"}
     p = {k: v for k, v in p.items() if k not in ignored}
-    p.update(BILLING_ENABLED="false", BILLING_MODE="test", BILLING_WEB_ORIGIN="https://" + HOST,
+    # Existing shared installations keep their fixture. The app presents six portraits.
+    require(p.get("DEMO_CATALOG", "legacy") == "legacy", "Expected the shared legacy demo catalog.")
+    p.update(DEMO_CATALOG="legacy", BILLING_ENABLED="false", BILLING_MODE="test", BILLING_WEB_ORIGIN="https://" + HOST,
              BILLING_NATIVE_TEST_CHECKOUT="false", STRIPE_SECRET_KEY="", STRIPE_WEBHOOK_SECRET="",
              STRIPE_AUTOMATIC_TAX="false", TRUSTED_PROXY_IPS=",".join(sorted(gateways) + ["127.0.0.1", "::1"]))
     escape = lambda values: {k: v.replace("$", "$$") for k, v in values.items()}

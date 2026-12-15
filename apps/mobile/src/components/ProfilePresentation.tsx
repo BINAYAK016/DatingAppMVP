@@ -1,16 +1,20 @@
+import { useTheme, themedStyles } from "../theme";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Person } from "../lib/types";
-import { C, Chip, Icon, Media, PersonImage, s, T } from "./ui";
+import { Chip, Icon, Media, PersonImage } from "./ui";
 
 export function ProfileHero({ person }: { person: Person }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   return (
     <View style={styles.hero}>
       <View style={styles.photo}>
         <PersonImage person={person} style={StyleSheet.absoluteFill} />
       </View>
       <View style={styles.identity}>
-        {person.demo && <Text style={styles.demo}>FICTIONAL DEMO PROFILE</Text>}
+        {person.demo && <Text style={styles.demo}>DEMO · AI PORTRAIT</Text>}
         <Text accessibilityRole="header" style={styles.name}>
           {person.name}, {person.age}
         </Text>
@@ -30,6 +34,9 @@ export function ProfileSection({
   title: string;
   children: React.ReactNode;
 }) {
+  const { s } = useTheme();
+  const styles = useStyles();
+
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={[s.h2, { marginBottom: 14 }]}>
@@ -41,6 +48,9 @@ export function ProfileSection({
 }
 
 export function ProfileStory({ person }: { person: Person }) {
+  const { C, s } = useTheme();
+  const styles = useStyles();
+
   const lifestyle = Object.entries(person.lifestyle || {}).filter(
     ([, value]) => value,
   );
@@ -69,7 +79,7 @@ export function ProfileStory({ person }: { person: Person }) {
         </Text>
       </ProfileSection>
       <View style={styles.intention}>
-        <Icon name="heart-outline" color={C.primary} />
+        <Icon name="heart-outline" color={C.brandTextOnTint} />
         <View style={{ flex: 1 }}>
           <Text style={[s.meta, { color: C.textOnTint }]}>LOOKING FOR</Text>
           <Text style={[s.label, { marginTop: 4 }]}>{person.intent}</Text>
@@ -88,7 +98,7 @@ export function ProfileStory({ person }: { person: Person }) {
         <View style={styles.prompt}>
           <Icon
             name="chatbubble-ellipses-outline"
-            color={C.primary}
+            color={C.brandTextOnTint}
             size={24}
           />
           <Text style={[s.meta, { marginTop: 16, color: C.textOnTint }]}>
@@ -127,84 +137,92 @@ export function ProfileStory({ person }: { person: Person }) {
           ))}
         </ProfileSection>
       )}
-      {!!person.media?.some((m) => m.id !== person.avatar_id) && (
-        <ProfileSection title="More of my world">
-          {person.media
-            .filter((m) => m.id !== person.avatar_id)
-            .map((m) => (
-              <Media key={m.id} id={m.id} kind={m.kind} />
-            ))}
-        </ProfileSection>
-      )}
+      {!person.demo &&
+        !!person.media?.some((m) => m.id !== person.avatar_id) && (
+          <ProfileSection title="More of my world">
+            {person.media
+              .filter((m) => m.id !== person.avatar_id)
+              .map((m) => (
+                <Media key={m.id} id={m.id} kind={m.kind} />
+              ))}
+          </ProfileSection>
+        )}
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  hero: {
-    borderRadius: 28,
-    overflow: "hidden",
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.line,
-    marginBottom: 16,
-  },
-  photo: { aspectRatio: 1.05, maxHeight: 460, backgroundColor: C.peach },
-  identity: { padding: 20, gap: 8 },
-  name: {
-    color: C.ink,
-    fontFamily: T.font.editorial,
-    fontSize: 32,
-    lineHeight: 38,
-    fontWeight: "400",
-    letterSpacing: -0.5,
-  },
-  location: { color: C.muted, fontSize: 14 },
-  demo: { color: C.primary, fontSize: 10, letterSpacing: 1, fontWeight: "600" },
-  section: {
-    padding: 20,
-    marginBottom: 16,
-    backgroundColor: C.white,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  intention: {
-    flexDirection: "row",
-    gap: 16,
-    alignItems: "center",
-    backgroundColor: C.blush,
-    padding: 20,
-    borderRadius: 20,
-    marginBottom: 12,
-  },
-  prompt: {
-    backgroundColor: C.lavender,
-    padding: 20,
-    borderRadius: 20,
-    marginBottom: 12,
-  },
-  promptText: {
-    color: C.ink,
-    fontFamily: T.font.editorial,
-    fontSize: 26,
-    lineHeight: 34,
-    fontWeight: "400",
-    letterSpacing: -0.4,
-    marginTop: 12,
-  },
-  detail: {
-    flexDirection: "row",
-    gap: 14,
-    alignItems: "center",
-    paddingVertical: 10,
-  },
-  lifestyle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    paddingVertical: 12,
-    borderBottomColor: C.line,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    hero: {
+      borderRadius: 28,
+      overflow: "hidden",
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+      marginBottom: 16,
+    },
+    photo: { aspectRatio: 1.05, maxHeight: 460, backgroundColor: C.peach },
+    identity: { padding: 20, gap: 8 },
+    name: {
+      color: C.ink,
+      fontFamily: T.font.editorial,
+      fontSize: 32,
+      lineHeight: 38,
+      fontWeight: "400",
+      letterSpacing: -0.5,
+    },
+    location: { color: C.muted, fontSize: 14 },
+    demo: {
+      color: C.brandTextOnTint,
+      fontSize: 10,
+      letterSpacing: 1,
+      fontWeight: "600",
+    },
+    section: {
+      padding: 20,
+      marginBottom: 16,
+      backgroundColor: C.surface,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: C.line,
+    },
+    intention: {
+      flexDirection: "row",
+      gap: 16,
+      alignItems: "center",
+      backgroundColor: C.blush,
+      padding: 20,
+      borderRadius: 20,
+      marginBottom: 12,
+    },
+    prompt: {
+      backgroundColor: C.lavender,
+      padding: 20,
+      borderRadius: 20,
+      marginBottom: 12,
+    },
+    promptText: {
+      color: C.ink,
+      fontFamily: T.font.editorial,
+      fontSize: 26,
+      lineHeight: 34,
+      fontWeight: "400",
+      letterSpacing: -0.4,
+      marginTop: 12,
+    },
+    detail: {
+      flexDirection: "row",
+      gap: 14,
+      alignItems: "center",
+      paddingVertical: 10,
+    },
+    lifestyle: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 16,
+      paddingVertical: 12,
+      borderBottomColor: C.line,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+  }),
+);

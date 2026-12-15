@@ -19,7 +19,7 @@ import { one, pool, tx } from "./db";
 import { cities, profileInput, text } from "./validation";
 
 export const privateProfileFields =
-  "email,email_verified_at,adult_declared_at,onboarded_at,onboarding_step,birth_date,preferences,paused,notifications,posts_visible,stories_visible,messages_enabled,interactions_enabled,data_saver";
+  "email,email_verified_at,adult_declared_at,onboarded_at,onboarding_step,birth_date,preferences,paused,notifications,posts_visible,stories_visible,messages_enabled,interactions_enabled,data_saver,read_receipts,typing_visible";
 export const accountReady = (u: any) =>
   !!u.demo || !!(u.email_verified_at && u.adult_declared_at && u.onboarded_at);
 export async function requireReadyAccount(actor: string) {

@@ -1,5 +1,19 @@
 # Verification record
 
+## Full membership and appearance verification, 8 December 2026
+
+- The complete Playwright suite passed **111/111** in Chrome against the isolated local stack, including the opt-in visual audit. The audit captured 131 states each at 360, 768 and 1440 pixels without runtime errors or unexpected API requests.
+- The API integration suite passed **92/92** inside Docker. The initial Windows-host run passed 91/92 because the PostgreSQL container clock was about nine seconds ahead of the Windows clock. Running the suite on the same clock as PostgreSQL resolved the invitation-expiry assertion.
+- Session credential tests passed **10/10**. API and mobile TypeScript checks and Expo lint passed. The standalone video smoke test passed for transcoding, private byte ranges and posters, access revocation, and view-once snap closure.
+- The signature-verified Android x86_64 build ran on the Android 36 emulator. Dark mode selected at sign-up survived a force-stop and rendered the dark Membership screen. Profile settings switched the same preference back to light, which survived another force-stop. Native iOS verification is limited to the successful JavaScript bundle export.
+
+## Membership and appearance, 4 December 2026
+
+- Browser tests passed for the dark-mode switch on the registration form and in Profile settings. An entered email survived a theme change, the preference survived a reload, and Membership rendered the selected colors. Screenshots covered both palettes.
+- All eight billing UI tests passed, including Nepal and international prices, annual totals, recurring-payment consent, disabled demo checkout, retry behavior and subscription management. The Stripe interactions used the test provider fixture.
+- The regional membership flow against the local demo API passed. Fourteen accessibility checks also passed, including narrow and wide layouts, keyboard focus and enlarged text.
+- The mobile TypeScript check, Expo lint, local web export and iOS JavaScript bundle export passed.
+
 ## Crane-heart welcome, 2 December 2026
 
 The personal-account welcome and the signed-out demo landing use the supplied
@@ -339,3 +353,14 @@ Final APK SHA-256: `4c790a941b9bb48610fbbe3a1404a40c816d93cdaa5b5e5e85cb4315c480
 Build tooling: Java 21, SDK 36, NDK 27.1.12297006, CMake 3.22.1, Ninja 1.13.2 and Gradle 9.3.1. Java 25 failed Prefab native dependency configuration; SDK-bundled Ninja 1.10.2 failed Windows long paths. A task-local Java 21 and checksum-verified newer Ninja resolved those failures without editing generated native project files. Build dependencies and the AVD live on D: to limit C: usage. Windows expanded its C: pagefile during the memory-heavy initial build; allow free disk space and avoid running the emulator alongside a full native build on this 16 GB host. Emulator System UI/Messages briefly reported not responding during cold boots under resource pressure; they recovered before app checks. This was not an app crash, but emulator performance on this host is limited.
 
 Native iOS journeys, actual camera hardware, the full permission-denial/device matrix, offline/reconnect matrix and remote APNs/FCM delivery remain unverified. Emulator smoke coverage does not establish production or store readiness.
+
+## December 15, 2026 · UI_changes_dec152026 phone preview
+
+- Local PostgreSQL and Docker fixtures only. The 92-test API run and 10 session credential tests passed. The focused 15-test API rerun includes additional cover selection, invalid gallery order and private JPEG thumbnail checks. Its first standalone invocation targeted an absent default port. The repeat used the explicit disposable database URL.
+- `node tests/portrait-demo.mjs` passed against a fresh six-person fixture on loopback. The check signs in to all six accounts, verifies the three reciprocal pairs, limits the visible catalog, rejects a retired login and checks reply context, reaction ownership, read-receipt consent, change notifications, non-match denial and gallery validation.
+- TypeScript checks, mobile ESLint and the static Expo web build passed. Chrome passed 27 tests across authentication, onboarding, demo entry, account switching, discovery, appearance, membership, pagination and the matching-to-four-games journey. A subsequent 11-test run repeated the appearance, billing and onboarding checks with additional annual currency savings and Nepali navigation assertions. The runs overlap.
+- The web previews used a 390 × 844 viewport, a 360 × 740 compact view and 1366 × 850 desktop. The legacy server fixture exercises compatibility with the six-entry chooser. The separate portrait fixture verifies the reduced database seed.
+- The Android release variant targets `com.sangai.beta`, ARM64 and the HTTPS Sangai beta endpoint. The local beta key is for testing. The x86_64 Android 16 emulator accepted installation of the ARM64 build but Android's native loader selected x86_64 and could not load React Native. The ARM64 ELF library is present. A separate x86_64 build installed and cold-launched on the disposable Android 16 emulator. The welcome screen rendered after dismissing a System UI delay. A physical ARM phone remains a release check.
+- An additional browser run passed 32 of 33 cases. The throttled CPU chat scroll check timed out once and passed three consecutive repeats without changing the assertion or timeout.
+- Git Bash syntax checks passed for both EC2 scripts. The real web export validated with stub image data, and read-only queries passed against a local PostgreSQL QA fixture for catalog version, primary counts and migrations 011 and 012. The local API returned 400 for an unsigned webhook. These checks do not perform a deployment or a remote restore.
+- Remaining work includes native voice recording and waveform playback, independent identity verification, complete Nepali translation, authenticated native photo loading without Base64, incremental state synchronization, multi-worker event delivery and physical Android and iOS QA. No Stripe live transactions, public fixture reset, remote migration or EC2 rollout were attempted.

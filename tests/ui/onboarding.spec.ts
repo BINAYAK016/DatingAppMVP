@@ -225,7 +225,7 @@ test("email signup verifies through local mail and saves all five onboarding ste
       .click();
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page
-      .getByLabel("Password · at least 10 characters", { exact: true })
+      .getByLabel("Password", { exact: true })
       .fill("a-ui-fixture-password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(

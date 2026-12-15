@@ -8,7 +8,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: "./assets/sangai-icon.png",
   scheme: "sangai",
   orientation: "portrait",
-  userInterfaceStyle: "light",
+  userInterfaceStyle: "automatic",
   ios: {
     supportsTablet: true,
     bundleIdentifier: "com.sangai.beta",

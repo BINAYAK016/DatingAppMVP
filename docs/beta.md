@@ -8,6 +8,8 @@ The [full application audit](full-audit-20261001.md) preserves the initial findi
 
 ## Implemented product
 
+- Light and dark appearance are available during sign-up and in Profile settings. The app saves the choice on the device or browser. Light is the default on a new installation.
+
 - Email/password signup, verified-email access, single-use password reset, five saved onboarding steps, an adult declaration and completed profile before protected product APIs. The Google adapter verifies ID tokens server-side and uses stable provider identities; it needs real OAuth client configuration before use. Email verification does not establish age or identity.
 - Discover opens first. Left/right/up gestures and button alternatives record Pass, Like and Super Like. Reciprocal preferences apply on the server. Incoming Likes stay hidden in responses and notifications; mutual Likes create one match. Retry identifiers prevent duplicate decisions. Undo applies only to the latest decision before matching. Unmatching cannot be undone by swiping again.
 - Chat contains the match-only 24-hour story rail and the camera entry. Conversations combine text, regular photo/video messages, view-once snaps, game invitations and dates in a cursor-paged timeline. Chat lists include message previews and unread counts. The attachment menu contains secondary actions.
@@ -55,3 +57,19 @@ This is a small local beta. Chat and legacy games poll every three seconds, gene
 There is no Redis, WebSocket service, S3 deployment or demonstrated large-scale capacity. The [capacity plan](capacity-plan.md) records a bounded tiny-fixture read smoke run and proposed growth tests; it establishes no million- or ten-million-user readiness. Optional Expo push remains off by default and needs real FCM/APNs configuration and delivery testing. Provider acceptance is not delivery confirmation, and ambiguous retries can duplicate a push. No public moderation service, store submission, live payments or identity verification is claimed.
 
 Executed checks and native evidence are recorded in [verification](verification.md). The senior developer should review the auth/consent boundaries; the DevOps engineer owns provider configuration, secrets, signing, HTTPS and deployment.
+
+## December phone preview
+
+The local Compose default `DEMO_CATALOG=portraits` selects six adult test profiles. Aarav and Rohan are in Men, Anaya and Nisha in Women, and Sora and Tavi in LGBTQ+. Group labels describe the test selector. All images in `apps/mobile/assets/portraits` are AI-generated and used only for these synthetic IDs. The full-size images and avatar thumbnails ship with the client. Private photos on ordinary accounts still require server authorization. Never put personal content in shared test profiles.
+
+Use a fresh, isolated database and media volume for the six-person fixture. Older test databases with 30 profiles should keep `DEMO_CATALOG=legacy`. The portrait reset refuses to replace a legacy fixture. The mobile client limits its chooser to six even when talking to the older API. That does not retire accounts on a remote server. The legacy integration suite uses its own Compose override. To exercise a freshly seeded portrait API on loopback, set `SANGAI_TEST_API_URL` to its local origin without `/v1` and run `node tests/portrait-demo.mjs`. The check writes to synthetic chats and temporarily toggles two test accounts' settings. Do not use a forwarded live database. Disable both `DEMO_MODE` and `ENABLE_DEMO` on a public production installation.
+
+### Chat and privacy
+
+Migration `012_conversations.sql` adds optional replies, a recipient reaction per message, and two private account preferences. Read receipts and typing start off. Each requires consent from both matches. Tap a message or swipe right to reply. Hold an incoming message to react. Hold a conversation in the inbox to pin it for the current session. The conversation menu collects recent photos and accepted date plans from the loaded history. It excludes snaps. The app confirms storage with “Sent”. It makes no device-delivery claim.
+
+The API advertises `conversationTools` and `galleryOrder` in account state. Older servers keep the existing conversation refresh and gallery controls. The current client waits up to 8.5 seconds on an authenticated chat change request. A local, in-memory wakeup speeds up message and reaction updates on a single API worker. Ordinary authorized reads reconcile timeouts, process restarts and other workers. The periodic full state refresh remains a fallback. Deploy the API and migration together before relying on the new controls. Verify against a restored staging copy first.
+
+### Appearance and language
+
+Open Profile settings to choose light, dark or device appearance. The optional Nepali setting translates navigation and selected welcome, discovery, chat and profile labels. Forms, policies and billing still include English. Both preferences stay on this device. The packaged Lora and DM Sans files come from Google Fonts under the SIL Open Font License. Both licenses are in `apps/mobile/assets/fonts`.

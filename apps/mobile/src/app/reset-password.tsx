@@ -1,3 +1,4 @@
+import { useTheme } from "../theme";
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -7,15 +8,15 @@ import { countdownLabel, useCountdown } from "../lib/useCountdown";
 import { authMessage } from "../lib/authMessage";
 import {
   Button,
-  C,
   Field,
   Header,
   Icon,
   Page,
   StepProgress,
-  s,
 } from "../components/ui";
 export default function Reset() {
+  const { C, s } = useTheme();
+
   const { request, toast } = useStore();
   const [email, setEmail] = useState(""),
     [code, setCode] = useState(""),
@@ -87,7 +88,7 @@ export default function Reset() {
         <Icon
           name={sent ? "key-outline" : "mail-outline"}
           size={32}
-          color={C.primary}
+          color={C.brandTextOnTint}
         />
       </View>
       <Text style={[s.body, { marginBottom: 24 }]}>

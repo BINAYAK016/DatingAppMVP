@@ -1,8 +1,9 @@
+import { useTheme } from "../theme";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
 import { useStore } from "../lib/store";
 import { connectionSettingsEnabled } from "../lib/connection";
-import { BottomSheet, Button, Field, Header, Icon, Page, s, C } from "./ui";
+import { BottomSheet, Button, Field, Header, Icon, Page } from "./ui";
 
 export function DemoConnectionSettings({
   visible,
@@ -17,6 +18,8 @@ export function DemoConnectionSettings({
 }
 
 function ConnectionForm({ onClose }: { onClose: () => void }) {
+  const { s } = useTheme();
+
   const st = useStore();
   const [server, setServer] = useState(st.url);
   return (
@@ -41,6 +44,8 @@ function ConnectionForm({ onClose }: { onClose: () => void }) {
 }
 
 export function DemoConfigRecovery() {
+  const { s, C } = useTheme();
+
   const st = useStore();
   const [settings, setSettings] = useState(false);
   return (
@@ -48,7 +53,11 @@ export function DemoConfigRecovery() {
       <Page>
         <Header title="Sangai Beta" action={<View />} />
         <View style={{ paddingVertical: 32, gap: 16, alignItems: "center" }}>
-          <Icon name="cloud-offline-outline" color={C.primary} size={40} />
+          <Icon
+            name="cloud-offline-outline"
+            color={C.brandTextOnTint}
+            size={40}
+          />
           <Text style={[s.h2, { textAlign: "center" }]}>
             {st.demoConfigError ? "Let’s reconnect" : "Opening Sangai"}
           </Text>

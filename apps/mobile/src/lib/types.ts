@@ -14,6 +14,7 @@ export type Person = {
   demo: boolean;
   followed?: boolean;
   preview?: string;
+  last_message_at?: string | null;
   unread?: number;
   languages: string[];
   hobbies: string[];
@@ -57,7 +58,11 @@ export type GameDefinition = {
   questions: { q: string; options: string[] }[];
 };
 export type State = {
-  features?: { gamesV2: boolean };
+  features?: {
+    gamesV2: boolean;
+    conversationTools?: boolean;
+    galleryOrder?: boolean;
+  };
   me: Person & {
     email: string;
     email_verified_at: string | null;
@@ -70,6 +75,8 @@ export type State = {
     posts_visible: boolean;
     stories_visible: boolean;
     messages_enabled: boolean;
+    read_receipts?: boolean;
+    typing_visible?: boolean;
     interactions_enabled: boolean;
     data_saver: boolean;
     preferences: {

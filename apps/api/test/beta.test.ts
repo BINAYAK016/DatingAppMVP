@@ -311,6 +311,34 @@ test("email verification, resumable adult onboarding, isolation and reset replay
     200,
   );
   assert.ok((await call("/state", 5)).data.me.onboarded_at);
+  const secondPhoto = await image(5);
+  assert.equal(
+    (await call("/profile/media", 5, { mediaId: secondPhoto })).status,
+    201,
+  );
+  const order = (ids: string[]) =>
+    call("/profile/gallery", 5, { ids }, "PATCH");
+  assert.equal((await order([mediaId, mediaId])).status, 400);
+  assert.equal((await order([mediaId])).status, 400);
+  assert.equal((await order([secondPhoto, mediaId])).status, 200);
+  const reordered = (await call("/state", 5)).data.me;
+  assert.equal(reordered.avatar_id, secondPhoto);
+  assert.deepEqual(
+    reordered.media.map((m: { id: string }) => m.id),
+    [secondPhoto, mediaId],
+  );
+  const thumb = (who: number) =>
+    fetch(api + "/media/" + secondPhoto + "?thumbnail=1", {
+      headers: { Authorization: "Bearer " + tokens[who] },
+    });
+  assert.equal((await thumb(0)).status, 404);
+  const mine = await thumb(5);
+  assert.equal(mine.status, 200);
+  assert.match(mine.headers.get("cache-control") ?? "", /no-store/);
+  assert.equal(
+    (await sharp(Buffer.from(await mine.arrayBuffer())).metadata()).format,
+    "jpeg",
+  );
   assert.equal((await call("/feed", 5)).status, 200);
   assert.equal(
     (await call("/state", 5)).data.discover.length,

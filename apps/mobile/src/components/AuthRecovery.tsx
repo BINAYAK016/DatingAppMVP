@@ -1,8 +1,11 @@
+import { useTheme } from "../theme";
 import React, { useState } from "react";
 import { Text, View } from "react-native";
 import { useStore } from "../lib/store";
-import { Button, C, Header, Icon, Page, Skeleton, s } from "./ui";
+import { Button, Header, Icon, Page, Skeleton } from "./ui";
 export function AuthRecovery() {
+  const { C, s } = useTheme();
+
   const st = useStore();
   const [leaving, setLeaving] = useState(false);
   return (
@@ -17,7 +20,7 @@ export function AuthRecovery() {
             st.sessionError ? "cloud-offline-outline" : "lock-closed-outline"
           }
           size={48}
-          color={C.primary}
+          color={C.brandTextOnTint}
         />
         <Text style={[s.body, { textAlign: "center" }]}>
           {st.sessionError

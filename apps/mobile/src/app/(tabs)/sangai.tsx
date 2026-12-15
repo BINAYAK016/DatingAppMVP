@@ -1,17 +1,16 @@
+import { useAppearance } from "../../components/AppearanceProvider";
+import { useTheme } from "../../theme";
 import React, { useCallback, useRef, useState } from "react";
 import { FlatList, Text, View, ViewToken } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import {
   Button,
-  C,
   Empty,
   Header,
   Icon,
   IconButton,
   Skeleton,
-  T,
-  s,
 } from "../../components/ui";
 import { PostCard } from "../../components/PostCard";
 import { MatchStrip } from "../../components/MatchStrip";
@@ -24,6 +23,9 @@ export default function Sangai() {
   return <SangaiFeed key={token || "signed-out"} />;
 }
 function SangaiFeed() {
+  const { t } = useAppearance();
+  const { C, T, s } = useTheme();
+
   const st = useStore();
   const visible = useMediaVisible();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -108,8 +110,8 @@ function SangaiFeed() {
         ListHeaderComponent={
           <View style={{ marginBottom: 8 }}>
             <Header
-              title="Sangai"
-              eyebrow="LITTLE MOMENTS, TOGETHER"
+              title={t("Sangai")}
+
               action={
                 <IconButton
                   label="Create Post"
@@ -126,14 +128,14 @@ function SangaiFeed() {
             />
             <View style={[s.row, { gap: 6, marginBottom: 16 }]}>
               <Icon name="lock-closed-outline" size={13} color={C.muted} />
-              <Text style={s.small}>Shared with your matches.</Text>
+              <Text style={s.small}>{t("Shared with your matches.")}</Text>
             </View>
             <MatchStrip />
             <Text
               accessibilityRole="header"
-              style={[T.type.section, { marginTop: 24, marginBottom: 12 }]}
+              style={[T.type.section, { marginTop: 4, marginBottom: 12 }]}
             >
-              From your matches
+              {t("Recent moments")}
             </Text>
           </View>
         }

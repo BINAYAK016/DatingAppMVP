@@ -1,6 +1,8 @@
+import { useAppearance } from "./AppearanceProvider";
+import { useTheme } from "../theme";
 import React, { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { Button, s } from "./ui";
+import { Button } from "./ui";
 import { useStore } from "../lib/store";
 import { useGoogleConfig } from "../lib/useGoogleConfig";
 import { authMessage } from "../lib/authMessage";
@@ -39,7 +41,7 @@ function loadGoogle() {
         sdkPromise = undefined;
         reject(
           new Error(
-            "Google couldn’t load. Check your connection and try again.",
+            "Google couldnâ€™t load. Check your connection and try again.",
           ),
         );
       }, 15000);
@@ -49,7 +51,7 @@ function loadGoogle() {
         if (api) resolve(api);
         else {
           sdkPromise = undefined;
-          reject(new Error("Google couldn’t load. Please try again."));
+          reject(new Error("Google couldnâ€™t load. Please try again."));
         }
       };
       script.onerror = () => {
@@ -58,7 +60,7 @@ function loadGoogle() {
         sdkPromise = undefined;
         reject(
           new Error(
-            "Google couldn’t load. Check your connection and try again.",
+            "Google couldnâ€™t load. Check your connection and try again.",
           ),
         );
       };
@@ -68,6 +70,9 @@ function loadGoogle() {
 }
 const clientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 export function GoogleAuth() {
+  const { s } = useTheme();
+  const { mode } = useAppearance();
+
   const config = useGoogleConfig(!!clientId);
   const { signIn } = useStore();
   const signInRef = useRef(signIn);
@@ -95,7 +100,7 @@ export function GoogleAuth() {
             if (!active) return;
             if (!response.credential) {
               setError(
-                "Google couldn’t confirm your account. Please try again.",
+                "Google couldnâ€™t confirm your account. Please try again.",
               );
               return;
             }
@@ -113,7 +118,7 @@ export function GoogleAuth() {
         });
         element.current.replaceChildren();
         api.renderButton(element.current, {
-          theme: "outline",
+          theme: mode === "dark" ? "filled_black" : "outline",
           size: "large",
           text: "continue_with",
           width: Math.min(400, Math.round(width)),
@@ -127,7 +132,8 @@ export function GoogleAuth() {
     return () => {
       active = false;
     };
-  }, [config.available, attempt, width]);
+  }, [config.available, attempt, width, mode]);
+  if (!config.available && !config.error) return null;
   return (
     <View
       style={{ gap: 8 }}
@@ -150,8 +156,8 @@ export function GoogleAuth() {
               style={[s.small, { textAlign: "center" }]}
             >
               {busy
-                ? "Connecting to your Google account…"
-                : "Loading Google sign-in…"}
+                ? "Connecting to your Google accountâ€¦"
+                : "Loading Google sign-inâ€¦"}
             </Text>
           )}
         </>
@@ -181,9 +187,9 @@ export function GoogleAuth() {
           }}
         />
       )}
-      {!config.available && !config.loading && !config.error && (
-        <Text style={[s.small, { textAlign: "center" }]}>
-          Google isn’t available yet.
+      {config.available && (
+        <Text style={[s.small, { textAlign: "center", marginVertical: 12 }]}>
+          or continue with email
         </Text>
       )}
     </View>

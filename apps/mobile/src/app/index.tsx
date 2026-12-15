@@ -1,3 +1,5 @@
+import { useTheme, themedStyles } from "../theme";
+import { AppearanceToggle } from "../components/AppearanceToggle";
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Linking, StyleSheet } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
@@ -15,11 +17,12 @@ import {
   IconButton,
   Loading,
   Page,
-  s,
-  C,
 } from "../components/ui";
 
 export default function Welcome() {
+  const { s, C } = useTheme();
+  const styles = useStyles();
+
   const { account, entry } = useLocalSearchParams<{
     account?: string;
     entry?: string;
@@ -96,7 +99,8 @@ export default function Welcome() {
             <View style={styles.topbar}>
               <IconButton name="arrow-back" label="Back" onPress={back} />
               <BrandMark width={36} />
-              <Text style={s.h2}>Sangai</Text>
+              <Text style={[s.h2, { flex: 1 }]}>Sangai</Text>
+              <AppearanceToggle compact />
             </View>
             <Text
               accessibilityRole="header"
@@ -110,11 +114,6 @@ export default function Welcome() {
                 : "A good conversation could be waiting."}
             </Text>
             <GoogleAuth />
-            <Text
-              style={[s.small, { textAlign: "center", marginVertical: 16 }]}
-            >
-              or continue with email
-            </Text>
             <Field
               label="Email"
               value={email}
@@ -124,7 +123,18 @@ export default function Welcome() {
               placeholder="you@example.com"
             />
             <Field
-              label="Password · at least 10 characters"
+              label={
+                mode === "register"
+                  ? "Password · at least 10 characters"
+                  : "Password"
+              }
+              hint={
+                mode === "register" && password.length
+                  ? password.length >= 10
+                    ? "✓ Length requirement met"
+                    : `${10 - password.length} more characters needed`
+                  : undefined
+              }
               value={password}
               onChangeText={setPassword}
               autoComplete={
@@ -137,6 +147,9 @@ export default function Welcome() {
               secure
               placeholder="Your password"
             />
+            {mode === "register" && !!password && (
+              <PassphraseMeter value={password} />
+            )}
             {mode === "register" && (
               <Pressable
                 accessibilityRole="checkbox"
@@ -148,7 +161,7 @@ export default function Welcome() {
               >
                 <Icon
                   name={accepted ? "checkbox" : "square-outline"}
-                  color={accepted ? C.primary : C.muted}
+                  color={accepted ? C.brandTextOnTint : C.muted}
                   size={24}
                 />
                 <Text style={[s.small, { flex: 1 }]}>
@@ -263,33 +276,65 @@ export default function Welcome() {
     </>
   );
 }
-const styles = StyleSheet.create({
-  topbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 8,
-    marginBottom: 20,
-  },
-  textAction: {
-    minHeight: 48,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingVertical: 12,
-  },
-  formTitle: { marginTop: 12, marginBottom: 12 },
-  policyRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    padding: 16,
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 16,
-    marginBottom: 16,
-    minHeight: 48,
-  },
-  footer: { marginTop: 24 },
-  footerLink: { minHeight: 44, justifyContent: "center" },
-});
+const useStyles = themedStyles(({ C }) =>
+  StyleSheet.create({
+    topbar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 8,
+      marginBottom: 20,
+    },
+    textAction: {
+      minHeight: 48,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingVertical: 12,
+    },
+    formTitle: { marginTop: 12, marginBottom: 12 },
+    policyRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 12,
+      padding: 16,
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+      borderRadius: 16,
+      marginBottom: 16,
+      minHeight: 48,
+    },
+    footer: { marginTop: 24 },
+    footerLink: { minHeight: 44, justifyContent: "center" },
+  }),
+);
+
+function PassphraseMeter({ value }: { value: string }) {
+  const { C, s } = useTheme();
+  const varied = new Set(value).size >= 7;
+  const level = value.length < 10 || !varied ? 1 : value.length < 15 ? 2 : 3;
+  return (
+    <View style={{ gap: 5, marginBottom: 12 }}>
+      <View style={[s.row, { gap: 4 }]}>
+        {[1, 2, 3].map((i) => (
+          <View
+            key={i}
+            style={{
+              flex: 1,
+              height: 4,
+              borderRadius: 4,
+              backgroundColor: i <= level ? C.primary : C.line,
+            }}
+          />
+        ))}
+      </View>
+      <Text style={s.meta}>
+        {level === 1
+          ? "Try several unrelated words."
+          : level === 2
+            ? "Good length. Add a word for extra strength."
+            : "Long passphrase. Use it only here."}
+      </Text>
+    </View>
+  );
+}

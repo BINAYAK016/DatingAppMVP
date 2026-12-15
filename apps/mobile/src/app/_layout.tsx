@@ -1,5 +1,18 @@
+import { useTheme } from "../theme";
+import {
+  AppearanceProvider,
+  useAppearance,
+} from "../components/AppearanceProvider";
 import React, { useEffect } from "react";
-import { Stack, router, usePathname, useSegments } from "expo-router";
+import {
+  ThemeProvider,
+  DefaultTheme,
+  DarkTheme,
+  Stack,
+  router,
+  usePathname,
+  useSegments,
+} from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Text, View } from "react-native";
 import { AppFrame } from "../components/AppFrame";
@@ -10,9 +23,13 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { Provider, useStore } from "../lib/store";
-import { C, T, s, humanMessage, Button, Loading } from "../components/ui";
+import { humanMessage, Button, Loading } from "../components/ui";
 import { useReducedMotion } from "../lib/useReducedMotion";
+import { useFonts } from "expo-font";
 function Shell() {
+  const { mode } = useAppearance();
+  const { C, T, s } = useTheme();
+
   const {
     notice,
     token,
@@ -41,7 +58,7 @@ function Shell() {
   }, [ready, token, pathname, group, bootstrapError]);
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style={mode === "dark" ? "light" : "dark"} />
       <NotificationListener />
       <View
         style={{ flex: 1 }}
@@ -49,22 +66,24 @@ function Shell() {
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
         pointerEvents={covered ? "none" : "auto"}
       >
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: C.bg },
-            animation: reduced ? "none" : "slide_from_right",
-          }}
-        >
-          <Stack.Screen
-            name="games"
-            options={{
-              presentation: "transparentModal",
-              animation: "none",
-              contentStyle: { backgroundColor: "transparent" },
+        <ThemeProvider value={mode === "dark" ? DarkTheme : DefaultTheme}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: C.bg },
+              animation: reduced ? "none" : "slide_from_right",
             }}
-          />
-        </Stack>
+          >
+            <Stack.Screen
+              name="games"
+              options={{
+                presentation: "transparentModal",
+                animation: "none",
+                contentStyle: { backgroundColor: "transparent" },
+              }}
+            />
+          </Stack>
+        </ThemeProvider>
       </View>
       {covered && !bootstrapError && (
         <View
@@ -153,13 +172,24 @@ function Shell() {
   );
 }
 export default function Layout() {
+  const [fontsReady, fontError] = useFonts({
+    SangaiLora: require("../../assets/fonts/Lora.ttf"),
+    SangaiDM: require("../../assets/fonts/DMSans.ttf"),
+  });
+
   return (
-    <SafeAreaProvider>
-      <Provider>
-        <AppFrame>
-          <Shell />
-        </AppFrame>
-      </Provider>
-    </SafeAreaProvider>
+    <AppearanceProvider>
+      <SafeAreaProvider>
+        <Provider>
+          {fontsReady || fontError ? (
+            <AppFrame>
+              <Shell />
+            </AppFrame>
+          ) : (
+            <Loading />
+          )}
+        </Provider>
+      </SafeAreaProvider>
+    </AppearanceProvider>
   );
 }

@@ -1,6 +1,8 @@
+import { useTheme, themedStyles } from "../theme";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -8,28 +10,42 @@ import {
   View,
 } from "react-native";
 import { router } from "expo-router";
-import { Button, C, Icon, Media, s, T } from "./ui";
+import { BottomSheet, Button, Icon, Media, PrivateImage } from "./ui";
 import { useStore } from "../lib/store";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { randomUUID } from "expo-crypto";
 import { GameSessionV2 } from "../lib/gameV2";
 export function ConversationItem({
   item: m,
+  grouped,
+  tools,
+  receipts,
+  onReply,
+  onReact,
   target,
   reload,
   openSnap,
   updateGame,
 }: {
   item: any;
+  grouped?: boolean;
+  tools?: boolean;
+  receipts?: boolean;
+  onReply?: (item: any) => void;
+  onReact?: (item: any) => void;
   target: string;
   reload: () => Promise<void | boolean>;
   openSnap: (id: string) => void;
   updateGame?: (session: GameSessionV2) => void;
 }) {
+  const { C, s, T } = useTheme();
+  const styles = useStyles();
+
   const st = useStore(),
     mine = m.sender === st.data?.me.id;
   const reducedMotion = useReducedMotion();
   const [appearance] = useState(() => new Animated.Value(1));
+  const [viewPhoto, setViewPhoto] = useState(false);
   const [gameBusy, setGameBusy] = useState(false);
   const mounted = useRef(true),
     acting = useRef(false),
@@ -99,18 +115,94 @@ export function ConversationItem({
       appearance.setValue(1);
     };
   }, [appearance, mine, m.id, m.type, m.created_at, reducedMotion]);
-  if (m.type === "message")
+  if (m.type === "message") {
+    const reply = () => onReply?.(m);
+    const swipe = PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) =>
+        !!tools && g.dx > 18 && g.dx > 2 * Math.abs(g.dy),
+      onPanResponderRelease: (_, g) => {
+        if (g.dx > 56) reply();
+      },
+    });
     return (
       <Animated.View
         style={[
           styles.bubble,
           { opacity: appearance },
+          grouped && { marginBottom: 3, paddingVertical: 8 },
           mine ? styles.sent : styles.received,
           m.media_id && { width: "86%" },
         ]}
       >
-        {!!m.media_id && <Media id={m.media_id} kind={m.kind} />}
-        {!!m.body && <Text style={styles.message}>{m.body}</Text>}
+        {!!m.media_id &&
+          (m.kind === "image" ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Expand shared photo"
+                onPress={() => setViewPhoto(true)}
+              >
+                <Media id={m.media_id} kind={m.kind} />
+              </Pressable>
+              {viewPhoto && (
+                <BottomSheet
+                  visible
+                  title="Shared photo"
+                  onClose={() => setViewPhoto(false)}
+                >
+                  <PrivateImage
+                    id={m.media_id}
+                    resizeMode="contain"
+                    style={{ width: "100%", height: 440 }}
+                  />
+                </BottomSheet>
+              )}
+            </>
+          ) : (
+            <Media id={m.media_id} kind={m.kind} />
+          ))}
+        {!!m.reply_to && (
+          <Text
+            numberOfLines={2}
+            style={[
+              s.small,
+              {
+                borderLeftWidth: 2,
+                borderColor: C.primary,
+                paddingLeft: 9,
+                marginBottom: 6,
+              },
+            ]}
+          >
+            {m.reply_body || "Attachment"}
+          </Text>
+        )}
+        {tools ? (
+          <Pressable
+            {...swipe.panHandlers}
+            accessibilityRole="button"
+            accessibilityHint={
+              mine ? "Reply to this message" : "Reply or hold to react"
+            }
+            onPress={reply}
+            onLongPress={() => (mine ? reply() : onReact?.(m))}
+          >
+            <Text style={m.body ? styles.message : s.small}>
+              {m.body || "Reply to attachment"}
+            </Text>
+          </Pressable>
+        ) : (
+          !!m.body && <Text style={styles.message}>{m.body}</Text>
+        )}
+        {!!m.recipient_reaction && (
+          <Text style={{ fontSize: 18, marginTop: 4 }}>
+            {
+              { heart: "❤️", laugh: "😄", surprise: "😮", cheer: "🙌" }[
+                m.recipient_reaction as string
+              ]
+            }
+          </Text>
+        )}
         {!!m.post_id && (
           <Button
             secondary
@@ -124,14 +216,18 @@ export function ConversationItem({
         {!m.post_id && !m.body && !m.media_id && (
           <Text style={s.small}>This attachment is no longer available.</Text>
         )}
-        <Text style={[styles.time, { textAlign: mine ? "right" : "left" }]}>
-          {new Date(m.created_at).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-        </Text>
+        {!grouped && (
+          <Text style={[styles.time, { textAlign: mine ? "right" : "left" }]}>
+            {new Date(m.created_at).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+            {mine ? (receipts && m.read_at ? "  ·  Read" : "  ·  Sent") : ""}
+          </Text>
+        )}
       </Animated.View>
     );
+  }
   if (m.type === "snap")
     return (
       <Pressable
@@ -146,7 +242,7 @@ export function ConversationItem({
         <View style={styles.snapIcon}>
           <Icon
             name={m.opened_at ? "camera" : "camera-outline"}
-            color={C.primary}
+            color={C.brandTextOnTint}
             size={24}
           />
         </View>
@@ -167,7 +263,7 @@ export function ConversationItem({
           </Text>
         </View>
         {!m.opened_at && !mine && (
-          <Icon name="chevron-forward" size={16} color={C.primary} />
+          <Icon name="chevron-forward" size={16} color={C.brandTextOnTint} />
         )}
       </Pressable>
     );
@@ -191,7 +287,7 @@ export function ConversationItem({
         }
       >
         <View style={[s.row, { marginBottom: 12 }]}>
-          <Icon name="dice-outline" size={22} color={C.primary} />
+          <Icon name="dice-outline" size={22} color={C.brandTextOnTint} />
           <Text style={s.small}>
             {m.state === "invited"
               ? "A game invitation"
@@ -251,7 +347,7 @@ export function ConversationItem({
                 ? "See your reveal"
                 : "Open game"}
           </Text>
-          <Icon name="arrow-forward" size={18} color={C.primary} />
+          <Icon name="arrow-forward" size={18} color={C.brandTextOnTint} />
         </View>
       </Pressable>
     );
@@ -264,7 +360,7 @@ export function ConversationItem({
   return (
     <View style={[styles.connection, { backgroundColor: C.peach }]}>
       <View style={[s.row, { marginBottom: 14 }]}>
-        <Icon name="calendar-outline" size={21} color={C.primary} />
+        <Icon name="calendar-outline" size={21} color={C.brandTextOnTint} />
         <Text style={s.small}>A date idea · {m.state}</Text>
       </View>
       <Text style={s.h2}>{m.title}</Text>
@@ -272,8 +368,15 @@ export function ConversationItem({
         {m.venue || "Find a place together"}
       </Text>
       <Text style={[s.small, { marginVertical: 14 }]}>
-        {new Date(m.scheduled_at).toLocaleString()} ·{" "}
-        {Intl.DateTimeFormat().resolvedOptions().timeZone}
+        {new Date(m.scheduled_at).toLocaleString([], {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })}{" "}
+        · {Intl.DateTimeFormat().resolvedOptions().timeZone}
       </Text>
       {m.state === "proposed" && m.guest === st.data?.me.id && (
         <View style={{ gap: 10 }}>
@@ -298,53 +401,60 @@ export function ConversationItem({
     </View>
   );
 }
-const styles = StyleSheet.create({
-  bubble: {
-    maxWidth: "86%",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 20,
-    marginBottom: 10,
-  },
-  sent: {
-    alignSelf: "flex-end",
-    backgroundColor: C.blush,
-    borderBottomRightRadius: 6,
-  },
-  received: {
-    alignSelf: "flex-start",
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderBottomLeftRadius: 6,
-  },
-  message: { fontSize: 16, lineHeight: 24, color: C.ink },
-  time: { fontSize: 11, lineHeight: 16, color: C.textOnTint, marginTop: 6 },
-  snap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    width: "86%",
-    backgroundColor: C.lavender,
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 12,
-  },
-  snapIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: C.white,
-  },
-  snapTitle: { fontSize: 16, lineHeight: 23, fontWeight: "600", color: C.ink },
-  connection: {
-    borderRadius: T.radius.card,
-    padding: 20,
-    width: "94%",
-    maxWidth: 420,
-    alignSelf: "center",
-    marginVertical: 8,
-  },
-});
+const useStyles = themedStyles(({ C, T }) =>
+  StyleSheet.create({
+    bubble: {
+      maxWidth: "86%",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderRadius: 20,
+      marginBottom: 10,
+    },
+    sent: {
+      alignSelf: "flex-end",
+      backgroundColor: C.blush,
+      borderBottomRightRadius: 6,
+    },
+    received: {
+      alignSelf: "flex-start",
+      backgroundColor: C.surface,
+      borderWidth: 1,
+      borderColor: C.line,
+      borderBottomLeftRadius: 6,
+    },
+    message: { fontSize: 16, lineHeight: 24, color: C.ink },
+    time: { fontSize: 11, lineHeight: 16, color: C.textOnTint, marginTop: 6 },
+    snap: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      width: "86%",
+      backgroundColor: C.lavender,
+      borderRadius: 18,
+      padding: 16,
+      marginBottom: 12,
+    },
+    snapIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: C.surface,
+    },
+    snapTitle: {
+      fontSize: 16,
+      lineHeight: 23,
+      fontWeight: "600",
+      color: C.ink,
+    },
+    connection: {
+      borderRadius: T.radius.card,
+      padding: 20,
+      width: "94%",
+      maxWidth: 420,
+      alignSelf: "center",
+      marginVertical: 8,
+    },
+  }),
+);

@@ -1,8 +1,9 @@
+import { useTheme } from "../theme";
 import React, { useCallback, useEffect, useState } from "react";
 import { Switch, Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
-import { Button, C, Field, Header, Loading, Page, s } from "../components/ui";
+import { Button, Field, Header, Loading, Page } from "../components/ui";
 import { useStore } from "../lib/store";
 import { Plan } from "../lib/pricing";
 
@@ -13,6 +14,8 @@ type Preferences = {
   saved: { id: string; name: string }[];
 };
 export default function MembershipPreferences() {
+  const { C, s } = useTheme();
+
   const st = useStore();
   const { request } = st;
   const [data, setData] = useState<Preferences | null>(null),

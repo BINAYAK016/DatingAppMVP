@@ -1,16 +1,9 @@
+import { useTheme } from "../theme";
 import React, { useCallback, useRef, useState } from "react";
 import { FlatList, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
-import {
-  Button,
-  C,
-  Empty,
-  Header,
-  IconButton,
-  Skeleton,
-  s,
-} from "../components/ui";
+import { Button, Empty, Header, IconButton, Skeleton } from "../components/ui";
 import { PostCard } from "../components/PostCard";
 import { useStore } from "../lib/store";
 import { Post } from "../lib/types";
@@ -20,6 +13,8 @@ export default function MyPosts() {
   return <MyMoments key={token || "signed-out"} />;
 }
 function MyMoments() {
+  const { C, s } = useTheme();
+
   const { request } = useStore();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);

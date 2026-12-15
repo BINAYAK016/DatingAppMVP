@@ -55,7 +55,10 @@ export async function candidatesPage(
   }
   const found = await rows(
     db,
-    `SELECT ${publicFields},to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM users WHERE id IN (
+    `SELECT ${publicFields},
+    COALESCE((SELECT json_agg(json_build_object('id',pm.media_id,'kind',m.kind,'position',pm.position) ORDER BY pm.position, pm.media_id)
+      FROM profile_media pm JOIN media m ON m.id=pm.media_id WHERE pm.user_id=users.id AND NOT users.demo),'[]'::json) AS media,
+    to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM users WHERE id IN (
     SELECT u.id FROM users u CROSS JOIN users me WHERE me.id=$1 AND u.id<>me.id AND ${eligibility}
     AND NOT EXISTS(SELECT 1 FROM discovery_actions d WHERE d.actor=me.id AND d.target=u.id AND d.undone_at IS NULL)
   ) AND ($2::timestamptz IS NULL OR (created_at,id)>($2::timestamptz,$3::uuid)) ORDER BY created_at,id LIMIT $4`,
