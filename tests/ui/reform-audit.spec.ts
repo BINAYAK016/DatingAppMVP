@@ -663,6 +663,7 @@ for (const viewport of [
         async () => {
           await click(page, "Coffee");
           await click(page, "Continue");
+          await click(page, "Type date");
           await fill(page, "Date · YYYY-MM-DD", "2027-02-30");
           await click(page, "Continue");
         },
@@ -670,6 +671,7 @@ for (const viewport of [
       await capture("plan-review", plan, "What sounds good?", {}, async () => {
         await click(page, "Coffee");
         await click(page, "Continue");
+        await click(page, "Type date");
         await fill(page, "Date · YYYY-MM-DD", "2099-01-02");
         await click(page, "Continue");
       });

@@ -1,5 +1,12 @@
 # Verification record
 
+## Date picker and Snap preview, 16 December 2026
+
+- Plan a Date now offers a local calendar, Today and Tomorrow shortcuts and manual entry. Chrome checks covered invalid input, disabled past dates, moving between months, reopening a selection and the exact timestamp in the invitation request. The invitation request was intercepted for this check.
+- The right-hand preview toolbar opens photo text, stickers, drawing, filters, viewing options, photo timing and video editing as applicable. The sender sees the current viewing rule and a screenshot warning for disappearing media. A local four-second video showed the correct trim endpoint.
+- Both TypeScript checks, mobile lint and all 18 Chrome tests across `chat-camera.spec.ts`, `web-media.spec.ts` and `profile-games.spec.ts` passed on the final run with the isolated local preview. Browser capture used simulated inputs. Visual checks covered 320 and 390 pixel wide previews and the date picker in light and dark appearance.
+- Expo exported web, Android and iOS bundles. Physical device behavior and native keyboard interactions remain unverified. No API or database changes were required.
+
 ## Chat and camera, 16 December 2026
 
 - Local preview uses the isolated `sangai-chat` project with `tests/compose.ui.yaml`, the portrait catalog, local Mailpit and disabled push. The web preview on port 8083 proxies the API on port 4510. Docker marked all three services healthy and both proxied health endpoints responded successfully.

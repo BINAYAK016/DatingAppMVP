@@ -5,11 +5,11 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { ImagePickerAsset } from "expo-image-picker";
@@ -21,7 +21,9 @@ import { uploadMedia } from "../lib/uploadMedia";
 import { ChatCamera } from "./ChatCamera";
 import { PhotoEditor } from "./PhotoEditor";
 import { Icon } from "./ui";
-const options = ["View once", "One replay", "Keep in chat"] as const;
+import { LinearGradient } from "expo-linear-gradient";
+import { SnapTools, modes, type Panel } from "./SnapTools";
+import type { PhotoTool } from "../lib/editorDocument";
 const defaults = {
   turn: 0,
   mute: false,
@@ -43,20 +45,28 @@ function seek(
 function Clip({
   uri,
   edit,
-  change,
+  onDuration,
 }: {
   uri: string;
   edit: Edits;
-  change: (next: Edits) => void;
+  onDuration: (duration: number) => void;
 }) {
   const player = useVideoPlayer(uri, (p) => {
     p.timeUpdateEventInterval = 0.1;
     p.loop = true;
   });
-  const [duration, setDuration] = useState(30);
   useEventListener(player, "sourceLoad", (e) => {
     if (Number.isFinite(e.duration) && e.duration > 0)
-      setDuration(Math.min(30, e.duration));
+      onDuration(Math.min(30, e.duration));
+  });
+  // The web player reports metadata at readyToPlay without a sourceLoad event.
+  useEventListener(player, "statusChange", ({ status }) => {
+    if (
+      status === "readyToPlay" &&
+      Number.isFinite(player.duration) &&
+      player.duration > 0
+    )
+      onDuration(Math.min(30, player.duration));
   });
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
     if (currentTime >= edit.end || currentTime < edit.start - 0.1)
@@ -65,49 +75,58 @@ function Clip({
   useEffect(() => {
     seek(player, edit.start, edit.mute);
   }, [edit.mute, edit.start, player]);
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={[
+          {
+            overflow: "hidden",
+            height: "100%",
+            width: "100%",
+            maxHeight: "100%",
+            maxWidth: "100%",
+          },
+          edit.square && { aspectRatio: 1, width: undefined },
+        ]}
+      >
+        <VideoView
+          player={player}
+          style={{ flex: 1, transform: [{ rotate: edit.turn * 90 + "deg" }] }}
+          contentFit={edit.square ? "cover" : "contain"}
+          nativeControls
+        />
+        {!!edit.text && (
+          <Text
+            style={{
+              position: "absolute",
+              alignSelf: "center",
+              top: "70%",
+              color: "white",
+              backgroundColor: "#0009",
+              padding: 6,
+            }}
+          >
+            {edit.text}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function VideoTools({
+  edit,
+  change,
+  duration,
+}: {
+  edit: Edits;
+  change: (next: Edits) => void;
+  duration: number;
+}) {
   const end = Math.min(edit.end, duration);
   return (
-    <>
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <View
-          style={[
-            {
-              overflow: "hidden",
-              height: "100%",
-              width: "100%",
-              maxHeight: "100%",
-              maxWidth: "100%",
-            },
-            edit.square && { aspectRatio: 1, width: undefined },
-          ]}
-        >
-          <VideoView
-            player={player}
-            style={{ flex: 1, transform: [{ rotate: edit.turn * 90 + "deg" }] }}
-            contentFit={edit.square ? "cover" : "contain"}
-            nativeControls
-          />
-          {!!edit.text && (
-            <Text
-              style={{
-                position: "absolute",
-                alignSelf: "center",
-                top: "70%",
-                color: "white",
-                backgroundColor: "#0009",
-                padding: 6,
-              }}
-            >
-              {edit.text}
-            </Text>
-          )}
-        </View>
-      </View>
-      <ScrollView
-        horizontal
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={css.row}
-      >
+    <View style={{ gap: 8 }}>
+      <View style={[css.row, { flexWrap: "wrap" }]}>
         {[
           "Rotate",
           edit.square ? "Original" : "Square",
@@ -133,11 +152,12 @@ function Clip({
             <Text style={css.text}>{v}</Text>
           </Pressable>
         ))}
-      </ScrollView>
-      <View style={css.row}>
+      </View>
+      <View style={{ gap: 6 }}>
         {(["start", "end"] as const).map((k) => (
           <View key={k} style={css.row}>
             <Pressable
+              accessibilityRole="button"
               accessibilityLabel={"Decrease " + k}
               onPress={() =>
                 change(
@@ -152,7 +172,7 @@ function Clip({
                       },
                 )
               }
-              style={css.pill}
+              style={[css.pill, { minWidth: 44, minHeight: 44 }]}
             >
               <Text style={css.text}>−</Text>
             </Pressable>
@@ -161,6 +181,7 @@ function Clip({
               {(k === "start" ? edit.start : end).toFixed(1)}s
             </Text>
             <Pressable
+              accessibilityRole="button"
               accessibilityLabel={"Increase " + k}
               onPress={() =>
                 change(
@@ -175,7 +196,7 @@ function Clip({
                     : { ...edit, end: Math.min(duration, end + 0.5) },
                 )
               }
-              style={css.pill}
+              style={[css.pill, { minWidth: 44, minHeight: 44 }]}
             >
               <Text style={css.text}>+</Text>
             </Pressable>
@@ -190,7 +211,7 @@ function Clip({
         maxLength={48}
         onChangeText={(text) => change({ ...edit, text })}
       />
-    </>
+    </View>
   );
 }
 export function ChatMedia({
@@ -207,12 +228,15 @@ export function ChatMedia({
   onSent: (id: string) => void;
 }) {
   const st = useStore();
+  const compact = useWindowDimensions().width < 365;
   const [asset, setAsset] = useState<ImagePickerAsset | null>(
     initial === "camera" ? null : initial,
   );
   const [mode, setMode] = useState(initial === "camera" ? 0 : 2);
   const [seconds, setSeconds] = useState(5),
-    [editing, setEditing] = useState(false),
+    [editing, setEditing] = useState<PhotoTool | null>(null),
+    [panel, setPanel] = useState<Panel>(null),
+    [duration, setDuration] = useState(30),
     [edit, change] = useState(defaults);
   const [caption, setCaption] = useState(""),
     [error, setError] = useState(""),
@@ -297,17 +321,27 @@ export function ChatMedia({
     }
   };
   const back = () => {
+    if (panel) {
+      setPanel(null);
+      return;
+    }
     if (editing) {
-      setEditing(false);
+      setEditing(null);
       return;
     }
     if (asset && initial === "camera" && !progress) {
       setAsset(null);
+      setDuration(30);
       change(defaults);
       setError("");
       return;
     }
     onCancel();
+  };
+  const viewing = modes[mode];
+  const openEditor = (tool: PhotoTool) => {
+    setPanel(null);
+    setEditing(tool);
   };
   return (
     <Modal visible animationType="slide" onRequestClose={back}>
@@ -319,145 +353,207 @@ export function ChatMedia({
           {editing && asset ? (
             <PhotoEditor
               asset={asset}
-              cancel={() => setEditing(false)}
+              initialTool={editing}
+              cancel={() => setEditing(null)}
               done={(photo) => {
                 setAsset(photo);
-                setEditing(false);
+                setEditing(null);
               }}
             />
           ) : (
             <>
-              <View style={[css.row, { justifyContent: "space-between" }]}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close camera"
-                  style={css.pill}
-                  onPress={back}
-                >
-                  <Icon
-                    name={
-                      asset && initial === "camera" ? "arrow-back" : "close"
-                    }
-                    color="white"
-                    size={22}
-                  />
-                </Pressable>
-                <Text
-                  style={[
-                    css.text,
-                    { fontSize: 17, fontWeight: "600", flex: 1 },
-                  ]}
-                  numberOfLines={1}
-                >
-                  To {name}
-                </Text>
-                {asset && !video && !progress && (
-                  <Pressable
-                    accessibilityRole="button"
-                    style={css.pill}
-                    onPress={() => setEditing(true)}
-                  >
-                    <Text style={css.text}>Edit photo</Text>
-                  </Pressable>
-                )}
-              </View>
-              {!!error && (
-                <Text style={[css.text, { color: "#ffb2be" }]}>{error}</Text>
-              )}
-              {!asset ? (
-                <ChatCamera gallery={() => void gallery()} onAsset={setAsset} />
-              ) : (
-                <>
-                  {video ? (
-                    <Clip uri={asset.uri} edit={edit} change={change} />
-                  ) : (
+              <View
+                style={[
+                  css.stage,
+                  !asset && { paddingHorizontal: 10, paddingBottom: 12 },
+                ]}
+              >
+                {asset && !video && (
+                  <>
+                    <Image
+                      accessible={false}
+                      blurRadius={32}
+                      source={{ uri: asset.uri }}
+                      style={[StyleSheet.absoluteFill, { opacity: 0.62 }]}
+                    />
                     <Image
                       source={{ uri: asset.uri }}
                       resizeMode="contain"
                       accessibilityLabel="Photo preview"
-                      style={{ flex: 1, borderRadius: 20 }}
+                      style={StyleSheet.absoluteFill}
                     />
-                  )}
-                  <TextInput
-                    style={css.input}
-                    editable={!progress}
-                    accessibilityLabel="A little caption"
-                    placeholderTextColor="#c5bac0"
-                    placeholder="Add a caption…"
-                    value={caption}
-                    maxLength={140}
-                    onChangeText={setCaption}
-                  />
-                  <View style={css.row}>
-                    {options.map((title, index) => (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: mode === index }}
-                        key={title}
-                        disabled={!!progress}
-                        onPress={() => setMode(index)}
-                        style={[
-                          css.pill,
-                          { flex: 1, paddingHorizontal: 3 },
-                          mode === index && { backgroundColor: "#fce1e6" },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            css.text,
-                            mode === index && {
-                              color: "#60243a",
-                              fontWeight: "600",
-                            },
-                          ]}
-                        >
-                          {title}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  {mode !== 2 && !video && (
-                    <View style={css.row}>
-                      <Text style={css.text}>Photo timer</Text>
-                      {[3, 5, 10, 30].map((n) => (
-                        <Pressable
-                          key={n}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: n === seconds }}
-                          onPress={() => setSeconds(n)}
-                          style={[
-                            css.pill,
-                            n === seconds && { backgroundColor: "#a0405f" },
-                          ]}
-                        >
-                          <Text style={css.text}>{n}s</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
-                  <Text style={[css.text, { fontSize: 12, color: "#e2d2da" }]}>
-                    {mode === 2
-                      ? "Stays in your conversation."
-                      : mode === 1
-                        ? "One immediate replay · Screenshots are possible."
-                        : "View once · Expires unopened after 24h · Screenshots are possible."}
-                  </Text>
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={[
+                        "#120c16ab",
+                        "#120c1600",
+                        "#120c1600",
+                        "#120c16c9",
+                      ]}
+                      locations={[0, 0.18, 0.73, 1]}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  </>
+                )}
+                <View style={css.header}>
                   <Pressable
                     accessibilityRole="button"
-                    disabled={!!progress}
-                    onPress={() => void send()}
-                    style={[
-                      css.pill,
-                      { backgroundColor: "#a63858", minHeight: 52 },
-                    ]}
+                    accessibilityLabel="Close camera"
+                    disabled={progress === "Sending…"}
+                    style={css.close}
+                    onPress={back}
                   >
-                    <Text
-                      style={[css.text, { fontSize: 16, fontWeight: "700" }]}
-                    >
-                      {progress || (mode === 2 ? "Send to chat" : "Send snap")}
-                    </Text>
+                    <Icon
+                      name={
+                        asset && initial === "camera" ? "arrow-back" : "close"
+                      }
+                      color="white"
+                      size={24}
+                    />
                   </Pressable>
-                </>
+                  <View style={css.to}>
+                    <Icon
+                      name="lock-closed-outline"
+                      size={14}
+                      color="#ffe4ec"
+                    />
+                    <Text numberOfLines={1} style={css.name}>
+                      To {name}
+                    </Text>
+                  </View>
+                  <View style={{ width: 44 }} />
+                </View>
+                {!asset ? (
+                  <>
+                    {!!error && (
+                      <Text accessibilityRole="alert" style={css.error}>
+                        {error}
+                      </Text>
+                    )}
+                    <ChatCamera
+                      gallery={() => void gallery()}
+                      onAsset={setAsset}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <View style={{ flex: 1, minHeight: 0 }}>
+                      {video && (
+                        <Clip
+                          uri={asset.uri}
+                          edit={edit}
+                          onDuration={setDuration}
+                        />
+                      )}
+                      {!progress && (
+                        <SnapTools
+                          {...{
+                            video,
+                            mode,
+                            setMode,
+                            seconds,
+                            setSeconds,
+                            panel,
+                            setPanel,
+                          }}
+                          edit={openEditor}
+                        >
+                          <VideoTools
+                            edit={edit}
+                            change={change}
+                            duration={duration}
+                          />
+                        </SnapTools>
+                      )}
+                    </View>
+                    <View style={css.caption}>
+                      <Icon
+                        name="chatbubble-ellipses-outline"
+                        size={19}
+                        color="#ffe4ec"
+                      />
+                      <TextInput
+                        style={css.captionInput}
+                        editable={!progress}
+                        accessibilityLabel="A little caption"
+                        placeholderTextColor="#f5eaf0"
+                        placeholder="Add a caption…"
+                        value={caption}
+                        maxLength={140}
+                        onFocus={() => setPanel(null)}
+                        onChangeText={setCaption}
+                      />
+                      {!!caption && !progress && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Clear caption"
+                          onPress={() => setCaption("")}
+                          style={css.clear}
+                        >
+                          <Icon name="close-circle" size={20} color="#ddd1da" />
+                        </Pressable>
+                      )}
+                    </View>
+                  </>
+                )}
+              </View>
+              {asset && (
+                <View style={css.footer}>
+                  {!!error && (
+                    <Text accessibilityRole="alert" style={css.error}>
+                      {error}
+                    </Text>
+                  )}
+                  <View style={[css.row, { justifyContent: "space-between" }]}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        panel === "mode"
+                          ? "Close viewing options"
+                          : viewing.title
+                      }
+                      accessibilityState={{ expanded: panel === "mode" }}
+                      disabled={!!progress}
+                      style={[css.row, { minHeight: 48, flexShrink: 1 }]}
+                      onPress={() => setPanel(panel === "mode" ? null : "mode")}
+                    >
+                      <Icon name={viewing.icon} color="#ffbbcf" size={21} />
+                      <Text style={[css.mode, compact && { fontSize: 14 }]}>
+                        {viewing.title}
+                        {mode !== 2 && !video ? ` · ${seconds}s` : ""}
+                      </Text>
+                      {!compact && (
+                        <Icon name="chevron-down" size={14} color="#e0ced7" />
+                      )}
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={!!progress}
+                      onPress={() => {
+                        setPanel(null);
+                        void send();
+                      }}
+                      style={({ pressed }) => [
+                        css.send,
+                        compact && { paddingHorizontal: 14 },
+                        pressed && { opacity: 0.78 },
+                      ]}
+                    >
+                      <Text style={css.sendLabel}>
+                        {progress ||
+                          (mode === 2 ? "Send to chat" : "Send snap")}
+                      </Text>
+                      {!compact && !progress && (
+                        <Icon name="arrow-forward" color="#3c1322" size={20} />
+                      )}
+                    </Pressable>
+                  </View>
+                  <Text style={css.notice}>
+                    {mode === 2
+                      ? "Stays in your conversation."
+                      : "Expires unopened after 24h · Screenshots are possible."}
+                  </Text>
+                </View>
               )}
             </>
           )}
@@ -469,12 +565,113 @@ export function ChatMedia({
 const css = StyleSheet.create({
   page: {
     flex: 1,
-    padding: 12,
-    gap: 10,
+    paddingVertical: 4,
     width: "100%",
     maxWidth: 600,
     alignSelf: "center",
   },
+  stage: {
+    flex: 1,
+    borderRadius: 26,
+    overflow: "hidden",
+    backgroundColor: "#211b23",
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 4,
+    gap: 8,
+  },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#19121caa",
+    borderWidth: 1,
+    borderColor: "#ffffff35",
+  },
+  to: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: "#19121ca8",
+    flexShrink: 1,
+  },
+  name: {
+    flexShrink: 1,
+    fontFamily: "SangaiDM",
+    color: "white",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  caption: {
+    margin: 14,
+    marginTop: 4,
+    paddingLeft: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: "#ffffff40",
+    backgroundColor: "#17101ab5",
+  },
+  captionInput: {
+    fontFamily: "SangaiDM",
+    fontSize: 16,
+    color: "white",
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 12,
+    paddingRight: 10,
+    minHeight: 48,
+  },
+  clear: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  footer: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8, gap: 10 },
+  mode: {
+    fontFamily: "SangaiDM",
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#fff2f7",
+    flexShrink: 1,
+  },
+  send: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 26,
+    paddingHorizontal: 20,
+    backgroundColor: "#ffb4ca",
+  },
+  sendLabel: {
+    fontFamily: "SangaiDM",
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#3c1322",
+  },
+  notice: {
+    fontFamily: "SangaiDM",
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#d0c2cc",
+    textAlign: "center",
+  },
+  error: { color: "#ffb4ca", textAlign: "center", paddingVertical: 6 },
   row: {
     alignItems: "center",
     justifyContent: "center",

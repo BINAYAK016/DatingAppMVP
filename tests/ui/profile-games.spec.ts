@@ -214,6 +214,7 @@ test("invalid date details stay before Review and valid details preserve the inv
   await conversationAction(page, "Plan a Date");
   await page.getByRole("button", { name: "Coffee", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Type date" }).click();
   await page
     .getByRole("textbox", { name: "Date · YYYY-MM-DD", exact: true })
     .fill("2027-02-30");
@@ -224,9 +225,27 @@ test("invalid date details stay before Review and valid details preserve the inv
   await expect(
     page.getByRole("button", { name: "Send date invitation", exact: true }),
   ).toHaveCount(0);
+  await page.getByRole("button", { name: "Open calendar" }).click();
+  await expect(
+    page.getByRole("button", { name: "Previous month" }),
+  ).toBeDisabled();
+  const next = await page.evaluate(() => {
+    const now = new Date();
+    const day = new Date(now.getFullYear(), now.getMonth() + 1, 12, 17);
+    return {
+      label: day.toLocaleDateString([], { dateStyle: "full" }),
+      scheduled: day.toISOString(),
+    };
+  });
+  await page.getByRole("button", { name: "Next month" }).click();
+  await page.getByRole("button", { name: next.label, exact: true }).click();
   await page
-    .getByRole("textbox", { name: "Date · YYYY-MM-DD", exact: true })
-    .fill("2099-01-02");
+    .getByRole("button", { name: "Open calendar, " + next.label })
+    .click();
+  await expect(
+    page.getByRole("button", { name: next.label, exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Close sheet" }).click();
   await page
     .getByRole("textbox", {
       name: "Time · HH:MM · your local time",
@@ -239,7 +258,7 @@ test("invalid date details stay before Review and valid details preserve the inv
     expect(Object.keys(body).sort()).toEqual(["scheduledAt", "title", "venue"]);
     expect(body.title).toBe("Coffee");
     expect(body.venue).toBe("");
-    expect(Number.isFinite(new Date(body.scheduledAt).getTime())).toBe(true);
+    expect(body.scheduledAt).toBe(next.scheduled);
     await route.fulfill({ json: { id: "synthetic-plan" } });
   });
   await page

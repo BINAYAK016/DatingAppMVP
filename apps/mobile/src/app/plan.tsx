@@ -1,3 +1,4 @@
+import { DateCalendar } from "../components/DateCalendar";
 import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import { Text, View, StyleSheet } from "react-native";
@@ -201,47 +202,14 @@ export default function Plan() {
             onChangeText={setVenue}
             placeholder="A favorite café or a public park"
           />
-          <View style={[s.wrap, { marginBottom: 12 }]}>
-            {[0, 1, 2, 3, 4].map((offset) => {
-              const day = new Date();
-              day.setDate(day.getDate() + offset);
-              const local = [
-                day.getFullYear(),
-                String(day.getMonth() + 1).padStart(2, "0"),
-                String(day.getDate()).padStart(2, "0"),
-              ].join("-");
-              return (
-                <Chip
-                  key={local}
-                  label={
-                    offset === 0
-                      ? "Today"
-                      : offset === 1
-                        ? "Tomorrow"
-                        : day.toLocaleDateString([], {
-                            weekday: "short",
-                            day: "numeric",
-                          })
-                  }
-                  selected={date === local}
-                  onPress={() => {
-                    setDate(local);
-                    setValidation("");
-                  }}
-                />
-              );
-            })}
-          </View>
-          <Field
-            label="Date · YYYY-MM-DD"
-            editable={!busy}
+          <DateCalendar
             value={date}
-            onChangeText={(value) => {
+            onChange={(value) => {
               setDate(value);
               setValidation("");
             }}
-            placeholder="YYYY-MM-DD"
           />
+          <Text style={[s.label, { marginBottom: 10 }]}>Time</Text>
           <View style={[s.wrap, { marginBottom: 12 }]}>
             {["10:00", "13:00", "17:00", "19:00"].map((slot) => (
               <Chip

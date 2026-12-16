@@ -4,14 +4,16 @@ import type { ImagePickerAsset } from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { removeTemporaryMedia } from "../lib/media";
 import { PixelCanvas } from "./PixelCanvas";
-import { editorDocument } from "../lib/editorDocument";
+import { editorDocument, type PhotoTool } from "../lib/editorDocument";
 
 export function PhotoEditor({
   asset,
+  initialTool,
   done,
   cancel,
 }: {
   asset: ImagePickerAsset;
+  initialTool: PhotoTool;
   done: (a: ImagePickerAsset) => void;
   cancel: () => void;
 }) {
@@ -31,12 +33,12 @@ export function PhotoEditor({
       if (result.uri !== asset.uri) void removeTemporaryMedia(result.uri);
       if (!result.base64 || !/^[A-Za-z0-9+/=]+$/.test(result.base64))
         throw new Error();
-      if (alive) setHtml(editorDocument(result.base64));
+      if (alive) setHtml(editorDocument(result.base64, initialTool));
     })().catch(() => setError(true));
     return () => {
       alive = false;
     };
-  }, [asset]);
+  }, [asset, initialTool]);
   return (
     <View style={{ flex: 1 }}>
       <Pressable

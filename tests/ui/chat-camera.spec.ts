@@ -27,6 +27,16 @@ test("gallery and photo editor stay in chat and preserve the draft", async ({
   const choose = page.waitForEvent("filechooser");
   await page.getByLabel("Choose photo or video", { exact: true }).click();
   await (await choose).setFiles("apps/mobile/assets/portraits/aarav-small.jpg");
+  await expect(page.getByRole("button", { name: /Photo timer/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Add text to photo" }).click();
+  await expect(
+    page
+      .frameLocator('iframe[title="Photo editor"]')
+      .getByPlaceholder("Add text"),
+  ).toBeVisible();
+  await page.getByText("Cancel edits", { exact: false }).click();
   await page.getByRole("button", { name: "Edit photo" }).click();
   const editor = page.frameLocator('iframe[title="Photo editor"]');
   await editor.getByRole("button", { name: "Noir" }).click();
@@ -177,6 +187,23 @@ test.describe("browser camera and microphone", () => {
       .toBe(true);
     await page.getByLabel("Take photo", { exact: true }).click();
     await expect(page.getByRole("button", { name: "Send snap" })).toBeVisible();
+    const control = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await expect(control("One replay")).toHaveCount(0);
+    await control("Viewing options").click();
+    await control("One replay").click();
+    await control("Photo timer, 5 seconds").click();
+    await control("10 seconds").click();
+    await expect(page.getByText("One replay · 10s")).toBeVisible();
+    await control("Viewing options").click();
+    await control("Keep in chat").click();
+    await expect(control("Send to chat")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Photo timer/ })).toHaveCount(
+      0,
+    );
+    await control("Viewing options").click();
+    await control("View once").click();
+    await expect(control("Photo timer, 10 seconds")).toBeVisible();
     await page.getByLabel("Close camera").click();
     await page.getByLabel("Close camera").click();
     await page.getByLabel("Chat camera", { exact: true }).click();
@@ -195,9 +222,11 @@ test.describe("browser camera and microphone", () => {
     await expect(page.getByText("Release to finish")).toBeVisible();
     await expect(page.getByText(/● +0:01/)).toBeVisible();
     await page.mouse.up();
+    await page.getByRole("button", { name: "Edit video" }).click();
     await expect(page.getByPlaceholder("Text on video")).toBeVisible();
     await page.getByPlaceholder("Text on video").fill("Hello");
     await page.getByRole("button", { name: "Mute", exact: true }).click();
+    await page.getByRole("button", { name: "Close tools" }).click();
     const snap = page.waitForResponse(
       (r) =>
         r.request().method() === "POST" &&
@@ -263,6 +292,11 @@ test("retry, edit, search and unsend a chat message", async ({ page }) => {
   await expect(page.getByText("1/1", { exact: true })).toBeVisible();
   await expect(page.getByText("Search result ↓")).toBeInViewport();
   await page.getByLabel("Close search").click();
+  await expect(page.getByLabel("Search messages")).toHaveCount(0);
+  await expect(page.getByText("Search result ↓")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: body + "!", exact: true }),
+  ).toBeInViewport({ ratio: 0.9 });
   await hold(body + "!");
   await page.getByRole("button", { name: "Unsend", exact: true }).click();
   await page.getByRole("button", { name: "Unsend for both" }).click();

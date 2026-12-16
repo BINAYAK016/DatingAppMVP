@@ -1,5 +1,16 @@
 // Offline pixel surface. Only a re-encoded JPEG enters, never a URL, token or user HTML.
-export function editorDocument(base64: string) {
+const tools = [
+  "Filters",
+  "Adjust",
+  "Crop",
+  "Text",
+  "Stickers",
+  "Draw",
+  "Blur",
+] as const;
+export type PhotoTool = (typeof tools)[number];
+
+export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
   return `<!doctype html>
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -115,7 +126,7 @@ export function editorDocument(base64: string) {
       ctx = off.getContext("2d", { willReadFrequently: true });
     let state,
       history = [],
-      tool = "Filters",
+      tool = ${JSON.stringify(tools.includes(initial) ? initial : "Filters")},
       gesture = null,
       tick = 0,
       colour = "#ffffff",
@@ -257,7 +268,7 @@ export function editorDocument(base64: string) {
       box.replaceChildren();
       const menu = el("menu");
       menu.replaceChildren();
-      for (const name of ["Filters", "Adjust", "Crop", "Text", "Stickers", "Draw", "Blur"])
+      for (const name of ${JSON.stringify(tools)})
         button(
           menu,
           name,
