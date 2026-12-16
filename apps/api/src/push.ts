@@ -50,6 +50,12 @@ export async function dispatchPush() {
       );
       const allowed =
         n.kind !== "request" &&
+        (!["message", "snap"].includes(n.kind) ||
+          !(await one(
+            pool,
+            "SELECT 1 FROM chat_preferences WHERE owner=$1 AND peer=$2 AND muted",
+            [n.recipient, n.actor],
+          ))) &&
         recipient?.push_token &&
         !recipient.demo &&
         recipient.notifications &&

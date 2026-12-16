@@ -76,6 +76,59 @@ export async function typing(actor: string, target: string) {
   }
   return { ok: true };
 }
+export async function chatPreference(
+  actor: string,
+  target: string,
+  body: unknown,
+) {
+  const p = z
+    .object({ pinned: z.boolean().optional(), muted: z.boolean().optional() })
+    .strict()
+    .parse(body);
+  return tx(async (db) => {
+    await requireMatch(db, actor, target);
+    return one(
+      db,
+      `INSERT INTO chat_preferences(owner,peer,pinned,muted)
+    VALUES($1,$2,coalesce($3::boolean,false),coalesce($4::boolean,false))
+    ON CONFLICT(owner,peer) DO UPDATE SET pinned=coalesce($3,chat_preferences.pinned),muted=coalesce($4,chat_preferences.muted) RETURNING muted,pinned`,
+      [actor, target, p.pinned ?? null, p.muted ?? null],
+    );
+  });
+}
+export async function changeMessage(
+  actor: string,
+  target: string,
+  body: unknown,
+) {
+  const input = z
+    .discriminatedUnion("action", [
+      z.object({
+        id: uuid,
+        action: z.literal("edit"),
+        body: z.string().trim().min(1).max(2000),
+      }),
+      z.object({ id: uuid, action: z.literal("unsend") }),
+    ])
+    .parse(body);
+  await tx(async (db) => {
+    await requireMatch(db, actor, target);
+    const result =
+      input.action === "edit"
+        ? await db.query(
+            `UPDATE messages SET body=$4,edited_at=now() WHERE id=$1 AND sender=$2 AND recipient=$3 AND unsent_at IS NULL AND post_id IS NULL AND created_at>now()-interval '15 minutes' AND EXISTS(SELECT 1 FROM users WHERE id=$3 AND messages_enabled)`,
+            [input.id, actor, target, input.body],
+          )
+        : await db.query(
+            `UPDATE messages SET body='',media_id=NULL,post_id=NULL,reply_to=NULL,recipient_reaction=NULL,edited_at=NULL,unsent_at=now() WHERE id=$1 AND sender=$2 AND recipient=$3 AND unsent_at IS NULL`,
+            [input.id, actor, target],
+          );
+    if (!result.rowCount)
+      throw new BadRequestException("This message can no longer be changed.");
+  });
+  wake(channel(actor, target));
+  return { ok: true };
+}
 export async function react(actor: string, target: string, body: unknown) {
   const input = z
     .object({
@@ -88,7 +141,7 @@ export async function react(actor: string, target: string, body: unknown) {
     if (
       !(await one(
         db,
-        "UPDATE messages SET recipient_reaction=$4 WHERE id=$1 AND sender=$2 AND recipient=$3 AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM users WHERE id=$2 AND messages_enabled AND interactions_enabled)) RETURNING id",
+        "UPDATE messages SET recipient_reaction=$4 WHERE unsent_at IS NULL AND id=$1 AND sender=$2 AND recipient=$3 AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM users WHERE id=$2 AND messages_enabled AND interactions_enabled)) RETURNING id",
         [input.id, target, actor, input.reaction],
       ))
     )
@@ -116,7 +169,7 @@ export async function conversation(
       db,
       `SELECT t.*,to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at FROM (
       SELECT id,created_at,'message' AS type FROM messages WHERE (sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)
-      UNION ALL SELECT id,created_at,'snap' FROM snaps WHERE ((sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)) AND expires_at>now()
+      UNION ALL SELECT id,created_at,'snap' FROM snaps WHERE ((sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)) AND expires_at>now()-interval '7 days'
       UNION ALL SELECT id,created_at,'game' FROM games WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)
       UNION ALL SELECT id,created_at,'plan' FROM plans WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)
     ) t WHERE ($3::timestamptz IS NULL OR (created_at,id)<($3::timestamptz,COALESCE($4::uuid,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))) ORDER BY created_at DESC,id DESC LIMIT 50`,
@@ -125,7 +178,7 @@ export async function conversation(
     const timeline = [];
     const messages = await rows(
       db,
-      `SELECT m.*,media.kind, left(original.body,120) AS reply_body
+      `SELECT m.*,media.kind,media.waveform, CASE WHEN original.unsent_at IS NOT NULL THEN 'Message removed' ELSE left(original.body,120) END AS reply_body
        FROM messages m LEFT JOIN media ON media.id=m.media_id
        LEFT JOIN messages original ON original.id=m.reply_to AND
        ((original.sender=m.sender AND original.recipient=m.recipient) OR
@@ -139,6 +192,8 @@ export async function conversation(
       if (item.type === "message") {
         value = byId.get(item.id);
         if (!value) continue;
+        if (value.recipient === actor)
+          value.unread = !value.read_at && !value.unsent_at;
         if (!consent.receipts) delete value.read_at;
         if (value.post_id) {
           try {
@@ -151,7 +206,7 @@ export async function conversation(
       } else if (item.type === "snap")
         value = await one(
           db,
-          "SELECT id,sender,recipient,caption,opened_at,expires_at,created_at FROM snaps WHERE id=$1",
+          "SELECT id,sender,recipient,opened_at,expires_at,created_at,replay_allowed,replayed_at,expires_at<=now() AS expired FROM snaps WHERE id=$1",
           [item.id],
         );
       else if (item.type === "game")
@@ -193,6 +248,13 @@ export async function conversation(
       [actor, target],
     );
     return {
+      muted: !!(
+        await one(
+          db,
+          "SELECT muted FROM chat_preferences WHERE owner=$1 AND peer=$2",
+          [actor, target],
+        )
+      )?.muted,
       connectedAt: milestone.connected_at,
       superMatch: milestone.super_match,
       cursor,
@@ -232,7 +294,7 @@ export async function sendMessage(
       p.replyTo &&
       !(await one(
         db,
-        "SELECT 1 FROM messages WHERE id=$1 AND ((sender=$2 AND recipient=$3) OR (recipient=$2 AND sender=$3))",
+        "SELECT 1 FROM messages WHERE id=$1 AND unsent_at IS NULL AND ((sender=$2 AND recipient=$3) OR (recipient=$2 AND sender=$3))",
         [p.replyTo, actor, target],
       ))
     )
@@ -271,9 +333,17 @@ export async function sendMessage(
 }
 export async function sendSnap(actor: string, target: string, body: unknown) {
   const p = z
-    .object({ mediaId: uuid, caption: z.string().max(140) })
+    .object({
+      mediaId: uuid,
+      caption: z.string().max(140),
+      clientId: text(100).optional(),
+      seconds: z
+        .union([z.literal(3), z.literal(5), z.literal(10), z.literal(30)])
+        .default(30),
+      replay: z.boolean().default(false),
+    })
     .parse(body);
-  return tx(async (db) => {
+  const result = await tx(async (db) => {
     await requireMatch(db, actor, target);
     if (
       !(await one(db, "SELECT 1 FROM users WHERE id=$1 AND messages_enabled", [
@@ -282,49 +352,111 @@ export async function sendSnap(actor: string, target: string, body: unknown) {
     )
       throw new ForbiddenException("This match has paused new messages.");
     await ownMedia(db, actor, p.mediaId, "snap:" + target);
-    const id = randomUUID();
-    await db.query(
-      "INSERT INTO snaps(id,sender,recipient,media_id,caption) VALUES($1,$2,$3,$4,$5)",
-      [id, actor, target, p.mediaId, p.caption],
+    const sent = await one(
+      db,
+      `INSERT INTO snaps(id,sender,recipient,media_id,caption,client_id,seconds,replay_allowed) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(sender,recipient,client_id) DO NOTHING RETURNING id`,
+      [
+        randomUUID(),
+        actor,
+        target,
+        p.mediaId,
+        p.caption,
+        p.clientId ?? null,
+        p.seconds,
+        p.replay,
+      ],
     );
+    if (!sent)
+      return one(
+        db,
+        "SELECT id FROM snaps WHERE sender=$1 AND recipient=$2 AND client_id=$3",
+        [actor, target, p.clientId],
+      );
     await notify(db, target, actor, "snap", "A match sent you a snap.");
-    return { id };
+    return sent;
   });
+  wake(channel(actor, target));
+  return result;
 }
-export async function openSnap(actor: string, id: string) {
-  return tx(async (db) => {
+export async function openSnap(actor: string, id: string, body: unknown = {}) {
+  const p = z
+    .object({
+      replayToken: uuid.optional(),
+      waitForDisplay: z.boolean().optional(),
+    })
+    .parse(body ?? {});
+  const result = await tx(async (db) => {
     const snap = await one(
       db,
-      "SELECT * FROM snaps WHERE id=$1 AND recipient=$2 AND expires_at>now() FOR UPDATE",
+      `SELECT *,replay_until>now() AS immediate FROM snaps WHERE id=$1 AND recipient=$2 AND media_id IS NOT NULL AND expires_at>now() FOR UPDATE`,
       [id, actor],
     );
-    if (!snap || snap.opened_at)
+    if (
+      !snap ||
+      (snap.opened_at
+        ? !(
+            snap.immediate &&
+            snap.replay_allowed &&
+            !snap.replayed_at &&
+            p.replayToken &&
+            p.replayToken === snap.replay_token
+          )
+        : p.replayToken)
+    )
       throw new NotFoundException("This snap is no longer available.");
     await requireMatch(db, actor, snap.sender);
-    const updated = await one(
-      db,
-      `UPDATE snaps SET opened_at=now(),view_until=now()+interval '30 seconds' WHERE id=$1 RETURNING view_until`,
-      [id],
-    );
     const m = await one(db, "SELECT kind FROM media WHERE id=$1", [
       snap.media_id,
     ]);
+    const seconds = m.kind === "video" ? 30 : snap.seconds;
+    const replayToken =
+      snap.replay_allowed && !snap.opened_at ? randomUUID() : null;
+    const view = await one(
+      db,
+      `UPDATE snaps SET opened_at=coalesce(opened_at,now()),replayed_at=CASE WHEN opened_at IS NOT NULL THEN now() END,
+    viewing_id=$2,replay_token=$3,replay_until=NULL,started_at=CASE WHEN $4 THEN NULL ELSE now() END,
+    view_until=least(expires_at,now()+make_interval(secs=>$5)) WHERE id=$1 RETURNING viewing_id,view_until`,
+      [
+        id,
+        randomUUID(),
+        replayToken,
+        !!p.waitForDisplay,
+        p.waitForDisplay ? seconds + 12 : seconds,
+      ],
+    );
     return {
+      sender: snap.sender,
       mediaId: snap.media_id,
       kind: m.kind,
-      viewUntil: updated.view_until,
+      viewingId: view.viewing_id,
+      viewUntil: view.view_until,
+      seconds,
       caption: snap.caption,
+      replayToken,
     };
   });
+  wake(channel(actor, result.sender));
+  return result;
 }
-export async function closeSnap(actor: string, id: string) {
-  await tx(async (db) => {
-    await db.query(
-      "UPDATE snaps SET view_until=now() WHERE id=$1 AND recipient=$2",
-      [id, actor],
-    );
-  });
-  return { ok: true };
+export async function startSnap(actor: string, id: string, body: unknown) {
+  const { viewingId } = z.object({ viewingId: uuid }).parse(body);
+  const snap = await one(
+    pool,
+    `UPDATE snaps SET started_at=now(), view_until=least(view_until,now()+make_interval(secs=>seconds)) WHERE id=$1 AND recipient=$2 AND viewing_id=$3 AND started_at IS NULL AND view_until>now() RETURNING view_until`,
+    [id, actor, viewingId],
+  );
+  if (!snap) throw new NotFoundException("This snap is no longer available.");
+  return { viewUntil: snap.view_until };
+}
+export async function closeSnap(actor: string, id: string, body: unknown = {}) {
+  const p = z.object({ viewingId: uuid.optional() }).parse(body ?? {});
+  const result = await one(
+    pool,
+    `UPDATE snaps SET view_until=least(view_until,now()),replay_until=CASE WHEN replay_token IS NOT NULL AND viewing_id=$3 THEN least(expires_at,view_until+interval '20 seconds',now()+interval '20 seconds') END,viewing_id=NULL
+ WHERE id=$1 AND recipient=$2 AND viewing_id IS NOT NULL AND ($3::uuid IS NULL OR viewing_id=$3) RETURNING replay_until`,
+    [id, actor, p.viewingId ?? null],
+  );
+  return { ok: true, replayUntil: result?.replay_until };
 }
 export async function proposeDate(
   actor: string,

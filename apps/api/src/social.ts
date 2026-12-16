@@ -31,7 +31,7 @@ export async function notify(
   body: string,
 ) {
   await db.query(
-    "INSERT INTO notifications(id,recipient,actor,kind,body) VALUES($1,$2,$3,$4,$5)",
+    "INSERT INTO notifications(id,recipient,actor,kind,body) SELECT $1,$2,$3,$4,$5 WHERE $4 NOT IN ('snap','message') OR NOT EXISTS(SELECT 1 FROM chat_preferences WHERE owner=$2 AND peer=$3 AND muted)",
     [randomUUID(), recipient, actor, kind, body],
   );
 }
@@ -51,7 +51,7 @@ export async function ownMedia(
   )
     throw new ForbiddenException("Choose your own uploaded media.");
   const claimed = await db.query(
-    "UPDATE media SET purpose=$3 WHERE id=$1 AND owner=$2 AND (purpose='' OR purpose=$3) RETURNING id",
+    "UPDATE media SET purpose=$3 WHERE id=$1 AND owner=$2 AND (kind<>'audio' OR $3 LIKE 'chat:%') AND (purpose='' OR purpose=$3) RETURNING id",
     [id, actor, purpose],
   );
   if (!claimed.rowCount)
@@ -102,15 +102,21 @@ async function matchRows(
 async function projectMatches(db: DB, actor: string, people: any[]) {
   if (!people.length) return [];
   const ids = people.map((p) => p.id);
+  const prefs = await rows(
+    db,
+    "SELECT peer,pinned,muted FROM chat_preferences WHERE owner=$1 AND peer=ANY($2::uuid[])",
+    [actor, ids],
+  );
+  const settings = new Map(prefs.map((p) => [p.peer, p]));
   const unread = await rows(
     db,
-    "SELECT sender,count(*)::int AS unread FROM messages WHERE recipient=$1 AND sender=ANY($2::uuid[]) AND read_at IS NULL GROUP BY sender",
+    "SELECT sender,count(*)::int AS unread FROM messages WHERE recipient=$1 AND sender=ANY($2::uuid[]) AND read_at IS NULL AND unsent_at IS NULL GROUP BY sender",
     [actor, ids],
   );
   const previews = await rows(
     db,
     `SELECT DISTINCT ON (other_id) other_id,created_at,
-      CASE WHEN media_id IS NOT NULL THEN 'Photo or video'
+      CASE WHEN unsent_at IS NOT NULL THEN 'Message removed' WHEN EXISTS(SELECT 1 FROM media WHERE id=messages.media_id AND kind='audio') THEN 'Voice note' WHEN media_id IS NOT NULL THEN 'Photo or video'
            WHEN post_id IS NOT NULL THEN 'Shared moment' ELSE body END AS body
     FROM messages CROSS JOIN LATERAL (
       SELECT CASE WHEN sender=$1 THEN recipient ELSE sender END AS other_id
@@ -123,6 +129,8 @@ async function projectMatches(db: DB, actor: string, people: any[]) {
   const previewById = new Map(previews.map((m) => [m.other_id, m]));
   return people.map((p) => ({
     ...p,
+    pinned: !!settings.get(p.id)?.pinned,
+    muted: !!settings.get(p.id)?.muted,
     unread: unreadById.get(p.id) || 0,
     last_message_at: previewById.get(p.id)?.created_at ?? null,
     preview: previewById.get(p.id)?.body || "You chose each other. Say hello.",

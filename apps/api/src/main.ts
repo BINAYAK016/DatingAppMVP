@@ -671,6 +671,27 @@ class ApiController {
   ) {
     return interactions.react(r.actor, uuid.parse(t), b);
   }
+  @Patch("v1/chat/:target/preferences") preference(
+    @Req() r: AuthRequest,
+    @Param("target") t: string,
+    @Body() b: unknown,
+  ) {
+    return interactions.chatPreference(r.actor, uuid.parse(t), b);
+  }
+  @Patch("v1/chat/:target/message") changeMessage(
+    @Req() r: AuthRequest,
+    @Param("target") t: string,
+    @Body() b: unknown,
+  ) {
+    return interactions.changeMessage(r.actor, uuid.parse(t), b);
+  }
+  @Post("v1/snaps/:id/start") startSnap(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+    @Body() b: unknown,
+  ) {
+    return interactions.startSnap(r.actor, uuid.parse(id), b);
+  }
   @Get("v1/chat/:target") chat(
     @Req() r: AuthRequest,
     @Param("target") t: string,
@@ -698,14 +719,16 @@ class ApiController {
   @Post("v1/snaps/:id/open") openSnap(
     @Req() r: AuthRequest,
     @Param("id") id: string,
+    @Body() b: unknown,
   ) {
-    return interactions.openSnap(r.actor, uuid.parse(id));
+    return interactions.openSnap(r.actor, uuid.parse(id), b);
   }
   @Post("v1/snaps/:id/close") closeSnap(
     @Req() r: AuthRequest,
     @Param("id") id: string,
+    @Body() b: unknown,
   ) {
-    return interactions.closeSnap(r.actor, uuid.parse(id));
+    return interactions.closeSnap(r.actor, uuid.parse(id), b);
   }
   @Post("v1/game-ready/:target") ready(
     @Req() r: AuthRequest,
@@ -874,7 +897,7 @@ class ApiController {
     }),
   )
   media(@Req() r: AuthRequest, @UploadedFile() f: Express.Multer.File) {
-    return upload(r.actor, f);
+    return upload(r.actor, f, r.body?.edits);
   }
   @Get("v1/media/:id") async getMedia(
     @Req() r: AuthRequest,

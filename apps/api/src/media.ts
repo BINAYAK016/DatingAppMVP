@@ -12,6 +12,19 @@ import { promisify } from "node:util";
 import { pipeline } from "node:stream/promises";
 import type { Response } from "express";
 import sharp from "sharp";
+import { z } from "zod";
+const videoEdit = z
+  .object({
+    start: z.number().min(0).max(29.9).default(0),
+    end: z.number().min(0.1).max(30).default(30),
+    turn: z.number().int().min(0).max(3).default(0),
+    square: z.boolean().default(false),
+    mute: z.boolean().default(false),
+    text: z.string().trim().max(48).default(""),
+  })
+  .strict()
+  .refine((e) => e.end > e.start);
+
 import { DB, matched, one, pool, tx } from "./db";
 import { eligibility } from "./discovery";
 import { demoProfilePreviewSql } from "./demo-mode";
@@ -96,24 +109,42 @@ async function discardUploadFiles(paths: string[]) {
   // The maintenance worker retries these durable jobs after its lease expires.
   await drainMediaDeletions().catch(() => {});
 }
-export async function upload(actor: string, file: Express.Multer.File) {
+export async function upload(
+  actor: string,
+  file: Express.Multer.File,
+  edits?: string,
+) {
   if (!file || file.size > 20 * 1024 * 1024)
     throw new BadRequestException("Choose a photo or a video up to 20 MB.");
   const release = reserveProcessing(actor);
   try {
-    return await processUpload(actor, file);
+    return await processUpload(actor, file, edits);
   } finally {
     release();
   }
 }
-async function processUpload(actor: string, file: Express.Multer.File) {
+async function processUpload(
+  actor: string,
+  file: Express.Multer.File,
+  edits?: string,
+) {
   await mkdir(uploadDir, { recursive: true });
   const id = randomUUID();
   const isVideo = file.mimetype.startsWith("video/");
+  const audio = file.mimetype.startsWith("audio/");
+  const kind = audio ? "audio" : isVideo ? "video" : "image";
+  let edit;
+  try {
+    edit = videoEdit.parse(isVideo && edits ? JSON.parse(edits) : {});
+  } catch {
+    throw new BadRequestException("Invalid video edits.");
+  }
+  let waveform: number[] | null = null;
+  let overlay = "";
   let path = "";
   let raw = "";
   try {
-    if (isVideo) {
+    if (isVideo || audio) {
       // Force a self-contained container; never let a disguised playlist resolve URLs.
       const container =
         file.buffer.subarray(4, 8).toString() === "ftyp"
@@ -135,7 +166,7 @@ async function processUpload(actor: string, file: Express.Multer.File) {
           : []),
       ];
       raw = join(uploadDir, `${id}.input`);
-      path = join(uploadDir, `${id}.mp4`);
+      path = join(uploadDir, id + (audio ? ".m4a" : ".mp4"));
       try {
         await writeFile(raw, file.buffer);
         const { stdout } = await exec(
@@ -153,8 +184,29 @@ async function processUpload(actor: string, file: Express.Multer.File) {
           { timeout: 15000 },
         );
         const duration = Number(JSON.parse(stdout).format.duration);
-        if (!Number.isFinite(duration) || duration > 30 || duration <= 0)
+        // Browser MediaRecorder WebM streams may lack the container duration.
+        // Keep their decoded output bounded with the same -t and process timeout.
+        if (
+          !audio &&
+          !(container === "matroska" && !Number.isFinite(duration)) &&
+          (!Number.isFinite(duration) ||
+            duration > 30 ||
+            duration <= 0 ||
+            edit.start >= duration)
+        )
           throw new Error("duration");
+        const filters = [
+          "scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2",
+        ];
+        for (let i = 0; i < edit.turn; i++) filters.push("transpose=clock");
+        if (edit.square) filters.push("crop='min(iw,ih)':'min(iw,ih)'");
+        if (edit.text) {
+          overlay = join(uploadDir, id + ".txt");
+          await writeFile(overlay, edit.text);
+          filters.push(
+            `drawtext=textfile=${id}.txt:expansion=none:fontcolor=white:fontsize=w/${Math.max(16, edit.text.length * 0.8)}:x=(w-text_w)/2:y=h*0.75:box=1:boxcolor=black@0.55:boxborderw=6`,
+          );
+        }
         await exec(
           "ffmpeg",
           [
@@ -163,16 +215,23 @@ async function processUpload(actor: string, file: Express.Multer.File) {
             ...inputOptions,
             "-i",
             raw,
-            "-t",
-            "30",
-            "-vf",
-            "scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "27",
+            ...(audio
+              ? ["-vn", "-map", "0:a:0", "-t", "60"]
+              : [
+                  "-ss",
+                  String(edit.start),
+                  "-t",
+                  String(edit.end - edit.start),
+                  ...(edit.mute ? ["-an"] : []),
+                  "-vf",
+                  filters.join(","),
+                  "-c:v",
+                  "libx264",
+                  "-preset",
+                  "veryfast",
+                  "-crf",
+                  "27",
+                ]),
             "-c:a",
             "aac",
             "-b:a",
@@ -183,29 +242,60 @@ async function processUpload(actor: string, file: Express.Multer.File) {
             "+faststart",
             path,
           ],
-          { timeout: 90000, maxBuffer: 1024 * 1024 },
+          { cwd: uploadDir, timeout: 90000, maxBuffer: 1024 * 1024 },
         );
-        await exec(
-          "ffmpeg",
-          [
-            "-nostdin",
-            "-y",
-            "-i",
-            path,
-            "-frames:v",
-            "1",
-            "-vf",
-            "scale=480:480:force_original_aspect_ratio=decrease",
-            path + ".jpg",
-          ],
-          { timeout: 15000, maxBuffer: 1024 * 1024 },
-        );
+        if (audio) {
+          const pcm = await exec(
+            "ffmpeg",
+            [
+              "-v",
+              "error",
+              "-i",
+              path,
+              "-ac",
+              "1",
+              "-ar",
+              "8000",
+              "-f",
+              "s16le",
+              "pipe:1",
+            ],
+            { encoding: "buffer", timeout: 15000, maxBuffer: 1100000 },
+          );
+          const samples = pcm.stdout;
+          waveform = Array(28).fill(0);
+          for (let i = 0; i + 1 < samples.length; i += 2) {
+            const slot = Math.floor((i * 28) / samples.length);
+            waveform[slot] = Math.max(
+              waveform[slot],
+              Math.sqrt(Math.abs(samples.readInt16LE(i)) / 32768),
+            );
+          }
+        }
+        if (!audio)
+          await exec(
+            "ffmpeg",
+            [
+              "-nostdin",
+              "-y",
+              "-i",
+              path,
+              "-frames:v",
+              "1",
+              "-vf",
+              "scale=480:480:force_original_aspect_ratio=decrease",
+              path + ".jpg",
+            ],
+            { timeout: 15000, maxBuffer: 1024 * 1024 },
+          );
       } catch {
         throw new BadRequestException(
-          "Video must be valid, at most 30 seconds, and supported by the beta encoder.",
+          audio
+            ? "Could not process this voice note."
+            : "Video must be valid, at most 30 seconds, and supported by the beta encoder.",
         );
       }
-      await discardUploadFiles([raw]);
+      await discardUploadFiles([raw, overlay].filter(Boolean));
     } else {
       path = join(uploadDir, `${id}.jpg`);
       try {
@@ -224,19 +314,20 @@ async function processUpload(actor: string, file: Express.Multer.File) {
     // lock. Metadata must not appear between that selection and its cascade.
     await tx((db) =>
       db.query(
-        "INSERT INTO media(id,owner,kind,path,mime) VALUES($1,$2,$3,$4,$5)",
+        "INSERT INTO media(id,owner,kind,path,mime,waveform) VALUES($1,$2,$3,$4,$5,$6)",
         [
           id,
           actor,
-          isVideo ? "video" : "image",
+          kind,
           path,
-          isVideo ? "video/mp4" : "image/jpeg",
+          audio ? "audio/mp4" : isVideo ? "video/mp4" : "image/jpeg",
+          waveform,
         ],
       ),
     );
-    return { id, kind: isVideo ? "video" : "image" };
+    return { id, kind: kind };
   } catch (error) {
-    await discardUploadFiles([path, raw].filter(Boolean));
+    await discardUploadFiles([path, raw, overlay].filter(Boolean));
     throw error;
   }
 }
@@ -280,7 +371,10 @@ export async function cleanup() {
   await pool.query("DELETE FROM sessions WHERE expires_at<now()");
   await pool.query("DELETE FROM stories WHERE expires_at<now()");
   await pool.query(
-    "DELETE FROM snaps WHERE expires_at<now() OR view_until<now()",
+    `UPDATE snaps SET media_id=NULL,caption='',replay_token=NULL,viewing_id=NULL WHERE media_id IS NOT NULL AND (expires_at<=now() OR coalesce(replay_until,view_until+CASE WHEN replay_token IS NOT NULL THEN interval '20 seconds' ELSE interval '0' END)<=now())`,
+  );
+  await pool.query(
+    "DELETE FROM snaps WHERE expires_at<now()-interval '7 days'",
   );
   await tx(async (db) => {
     // Attachment claims share this lock. Orphan selection must begin after their
