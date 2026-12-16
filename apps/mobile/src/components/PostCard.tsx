@@ -54,6 +54,7 @@ export function PostCard({
     [busy, setBusy] = useState(false),
     [deleted, setDeleted] = useState(false),
     [play, setPlay] = useState(false);
+  const [messageOpen, setMessageOpen] = useState(false);
   const [options, setOptions] = useState(false),
     [photo, setPhoto] = useState(false);
   const [photoId, setPhotoId] = useState<string | undefined>(post.media_id);
@@ -117,7 +118,7 @@ export function PostCard({
       value: {
         ...post,
         liked: !post.liked,
-        likes: Math.max(0, post.likes + (post.liked ? -1 : 1)),
+        likes: Math.max(0, (post.likes || 0) + (post.liked ? -1 : 1)),
       },
     });
     if (!reducedMotion)
@@ -215,6 +216,34 @@ export function PostCard({
           />
         )
       ) : null}
+      {(post.real_photo || post.nearby_area) && (
+        <View
+          style={[
+            s.row,
+            { paddingHorizontal: 16, gap: 10, marginTop: 14, flexWrap: "wrap" },
+          ]}
+        >
+          {post.real_photo && (
+            <Chip icon="shield-checkmark-outline" label="Real photo" />
+          )}
+          {post.nearby_area && (
+            <Chip
+              icon="location-outline"
+              label={"Nearby · " + post.nearby_area}
+            />
+          )}
+        </View>
+      )}
+      {!!post.prompt_answer && (
+        <Text
+          style={[
+            s.body,
+            { paddingHorizontal: 16, marginTop: 14, color: C.brandTextOnTint },
+          ]}
+        >
+          {post.prompt_answer}
+        </Text>
+      )}
       {!!post.body && (
         <Text
           style={
@@ -265,10 +294,17 @@ export function PostCard({
           onPress={() => setOpen(true)}
         >
           <Icon name="chatbubble-outline" size={22} />
-          {!!post.comments.length && (
+          {post.author.id === st.data?.me.id && !!post.comments.length && (
             <Text style={styles.count}>{post.comments.length}</Text>
           )}
         </Pressable>
+        {post.author.id !== st.data?.me.id && (
+          <IconButton
+            name="return-up-forward-outline"
+            label="Reply in chat"
+            onPress={() => setMessageOpen(true)}
+          />
+        )}
         <IconButton
           name="paper-plane-outline"
           label="Share privately"
@@ -286,6 +322,31 @@ export function PostCard({
           }
         />
       </View>
+      <BottomSheet
+        visible={messageOpen}
+        onClose={() => setMessageOpen(false)}
+        title={"Message " + post.author.name}
+      >
+        <Text style={[s.small, { marginBottom: 16 }]}>
+          Reply privately to this Moment in your conversation.
+        </Text>
+        <Field label="Your message" value={reply} onChangeText={setReply} />
+        <Button
+          title="Send in chat"
+          disabled={busy || !reply.trim()}
+          onPress={() =>
+            void act(async () => {
+              await st.request("/posts/" + post.id + "/reply", {
+                body: reply,
+                clientId: randomUUID(),
+              });
+              setReply("");
+              setMessageOpen(false);
+              router.push("/chat/" + post.author.id);
+            })
+          }
+        />
+      </BottomSheet>
       <BottomSheet
         visible={sharing}
         onClose={() => setSharing(false)}
@@ -370,6 +431,10 @@ export function PostCard({
           </>
         }
       >
+        <Text style={[s.small, { marginBottom: 16 }]}>
+          Comments are private between the poster and commenter unless the
+          poster shares them with current matches.
+        </Text>
         {post.comments.length ? (
           post.comments.map((comment) => (
             <View
@@ -382,6 +447,30 @@ export function PostCard({
               <Avatar person={comment.author} size={32} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.commentName}>{comment.author.name}</Text>
+                <Text style={s.small}>
+                  {comment.public_to_matches
+                    ? "Shared with matches"
+                    : "Private comment"}
+                </Text>
+                {post.author.id === st.data?.me.id && (
+                  <Button
+                    title={
+                      comment.public_to_matches
+                        ? "Make comment private"
+                        : "Share comment with matches"
+                    }
+                    secondary
+                    compact
+                    disabled={busy}
+                    onPress={() =>
+                      void act(() =>
+                        st.request("/comments/" + comment.id + "/visibility", {
+                          public: !comment.public_to_matches,
+                        }),
+                      )
+                    }
+                  />
+                )}
                 <Text style={[s.body, { color: C.ink, marginTop: 3 }]}>
                   {comment.body}
                 </Text>
@@ -408,16 +497,48 @@ export function PostCard({
         title="This moment"
       >
         {post.author.id === st.data?.me.id ? (
-          <Button
-            title="Delete my post"
-            secondary
-            icon="trash-outline"
-            disabled={busy}
-            onPress={() => {
-              setOptions(false);
-              setConfirmDelete(true);
-            }}
-          />
+          <View style={{ gap: 12 }}>
+            {attachments.length > 0 &&
+              attachments.every((m) => m.kind === "image") && (
+                <Button
+                  title={
+                    post.real_photo
+                      ? "Review photo verification"
+                      : "Verify these photos"
+                  }
+                  icon="shield-checkmark-outline"
+                  secondary
+                  onPress={() => {
+                    setOptions(false);
+                    router.push("/selfie?postId=" + post.id);
+                  }}
+                />
+              )}
+            {!!post.nearby_area && (
+              <Button
+                title="Turn off Nearby for this Moment"
+                secondary
+                disabled={busy}
+                onPress={() =>
+                  void act(() =>
+                    st.request("/posts/" + post.id + "/nearby", {
+                      enabled: false,
+                    }),
+                  )
+                }
+              />
+            )}
+            <Button
+              title="Delete my post"
+              secondary
+              icon="trash-outline"
+              disabled={busy}
+              onPress={() => {
+                setOptions(false);
+                setConfirmDelete(true);
+              }}
+            />
+          </View>
         ) : (
           <View style={{ gap: 12 }}>
             <Button
@@ -514,6 +635,43 @@ export function PostCard({
               resizeMode="contain"
               style={{ flex: 1, width: "100%", borderRadius: 18 }}
             />
+          )}
+          {(post.real_photo || post.nearby_area) && (
+            <View
+              style={[
+                s.row,
+                {
+                  paddingHorizontal: 16,
+                  gap: 10,
+                  marginTop: 14,
+                  flexWrap: "wrap",
+                },
+              ]}
+            >
+              {post.real_photo && (
+                <Chip icon="shield-checkmark-outline" label="Real photo" />
+              )}
+              {post.nearby_area && (
+                <Chip
+                  icon="location-outline"
+                  label={"Nearby · " + post.nearby_area}
+                />
+              )}
+            </View>
+          )}
+          {!!post.prompt_answer && (
+            <Text
+              style={[
+                s.body,
+                {
+                  paddingHorizontal: 16,
+                  marginTop: 14,
+                  color: C.brandTextOnTint,
+                },
+              ]}
+            >
+              {post.prompt_answer}
+            </Text>
           )}
           {!!post.body && (
             <Pressable

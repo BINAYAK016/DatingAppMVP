@@ -1,5 +1,18 @@
 # Verification record
 
+## Admin, selfie verification and private Moments, 16 December 2026
+
+- The isolated `sangai-chat` Docker project runs the updated API on loopback port 4510 with PostgreSQL, local Mailpit, disabled push and persistent fixture volumes. The web preview runs on port 8083. The operator dashboard is available directly at the local API's `/admin` route.
+- All 97 API tests passed on the final privacy implementation. The new checks cover consent, private evidence access, withdrawal, manual decisions, failed photo comparisons, private likes, two-way private comment threads, public comment controls, nearby consent and expiry, recap sharing/deletion and retry-safe replies into chat. Existing authorization, migration, matching, billing, media and blocking tests also passed.
+- All 29 Chrome journeys across `safety-moments.spec.ts`, `chat-camera.spec.ts`, `web-media.spec.ts`, `profile-games.spec.ts`, `posts.spec.ts` and `appearance.spec.ts` passed. Camera and microphone inputs were simulated. Review images were checked for successful decoding before the admin approval journey.
+- Desktop and phone-size visual checks covered the dashboard, private comparison images, consent sheet and Moment composer. The dashboard uses an admin-specific content policy that allows authenticated blob previews. It clears evidence previews on lock or when hidden.
+- Both TypeScript checks and mobile lint passed. Expo exported the final web, Android and iOS bundles. The local preview serves the web bundle. Native exports establish bundling only, with no physical-device runtime claim.
+- Twelve focused API/privacy and security checks passed after adding selfie requests to shared upload admission and Moment replies to the existing message quota.
+- State projection used 20 client queries for both the small and larger fixtures. This checks query-count stability and is not a production capacity measurement.
+- AWS response tests use synthetic provider results, including single-face rejection and failed comparisons. No live AWS credentials were configured or actual biometric comparison performed. The local deployment uses pending/manual reviews. Photo comparison does not establish identity, age or liveness.
+- The implementation uses a single private operator key, two-hour approximate-area presence and seven-day review evidence access. The [setup guide](admin-moments.md) documents these choices, AWS configuration, withdrawal/deletion behavior and access through an SSH tunnel.
+- No EC2 deployment or GitHub push was performed for this change. A new native binary and physical Android/iOS permission, camera and background checks remain required before a device release.
+
 ## Date picker and Snap preview, 16 December 2026
 
 - Plan a Date now offers a local calendar, Today and Tomorrow shortcuts and manual entry. Chrome checks covered invalid input, disabled past dates, moving between months, reopening a selection and the exact timestamp in the invitation request. The invitation request was intercepted for this check.

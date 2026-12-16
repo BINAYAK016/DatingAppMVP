@@ -48,6 +48,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           ] as [string, Record<string, string>],
         ]
       : []),
+    [
+      "expo-location",
+      {
+        locationWhenInUsePermission:
+          "Optionally confirm an approximate area for Nearby matches. Sangai never stores your precise location.",
+      },
+    ],
     "expo-router",
     "expo-secure-store",
     "expo-video",
@@ -55,7 +62,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-camera",
       {
-        cameraPermission: "Take photos and videos in chat.",
+        cameraPermission:
+          "Take photos in chat or a private safety verification selfie.",
         microphonePermission: "Record audio with video Snaps.",
       },
     ],

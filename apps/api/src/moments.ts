@@ -15,14 +15,25 @@ import { allowedPost, notify } from "./social";
 export async function projectPosts(db: DB, actor: string, posts: any[]) {
   if (!posts.length) return [];
   const ids = posts.map((p) => p.id);
+  // Use the same clock that creates the expiry, including when API and DB hosts drift.
+  const areas = await rows(
+    db,
+    "SELECT id,nearby_until>now() AS active FROM posts WHERE id=ANY($1::uuid[])",
+    [ids],
+  );
+  const nearbyIds = new Set(areas.filter((p) => p.active).map((p) => p.id));
   // Filter visibility before each post's limit; unrelated authors must not crowd
   // authorized comments out of the preview. No per-comment authorization query.
   const comments = await rows(
     db,
     `SELECT visible_comment.* FROM unnest($2::uuid[]) AS wanted(post_id)
     CROSS JOIN LATERAL (
-      SELECT c.* FROM comments c WHERE c.post_id=wanted.post_id
-        AND ${matchVisibilitySql("$1::uuid", "c.author")}
+      SELECT c.* FROM comments c JOIN posts comment_post ON comment_post.id=c.post_id WHERE c.post_id=wanted.post_id
+        AND ${matchVisibilitySql("c.author", "comment_post.author")}
+        AND (c.author=$1::uuid OR c.private_with=$1::uuid OR c.public_to_matches OR EXISTS(SELECT 1 FROM posts owned WHERE owned.id=c.post_id AND owned.author=$1::uuid))
+        AND (${matchVisibilitySql("$1::uuid", "c.author")} OR
+          (c.public_to_matches AND EXISTS(SELECT 1 FROM users commenter WHERE commenter.id=c.author AND NOT commenter.suspended)
+          AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.actor=$1 AND b.target=c.author) OR (b.target=$1 AND b.actor=c.author))))
       ORDER BY c.created_at DESC,c.id DESC LIMIT 50
     ) visible_comment
     ORDER BY visible_comment.post_id,visible_comment.created_at DESC,visible_comment.id DESC`,
@@ -38,9 +49,10 @@ export async function projectPosts(db: DB, actor: string, posts: any[]) {
   );
   const media = await rows(
     db,
-    "SELECT pm.post_id,pm.media_id AS id,m.kind,pm.position FROM post_media pm JOIN media m ON m.id=pm.media_id WHERE pm.post_id=ANY($1::uuid[]) ORDER BY pm.post_id,pm.position",
+    "SELECT pm.post_id,pm.media_id AS id,m.kind,pm.position,EXISTS(SELECT 1 FROM selfie_reviews v WHERE v.post_id=pm.post_id AND v.state='approved' AND cardinality(v.media_ids)>0 AND v.media_ids @> ARRAY(SELECT x.media_id FROM post_media x WHERE x.post_id=pm.post_id) AND v.media_ids <@ ARRAY(SELECT x.media_id FROM post_media x WHERE x.post_id=pm.post_id)) AS verified FROM post_media pm JOIN media m ON m.id=pm.media_id WHERE pm.post_id=ANY($1::uuid[]) ORDER BY pm.post_id,pm.position",
     [ids],
   );
+  const verifiedIds = new Set<string>();
   const saved = await rows(
     db,
     "SELECT post_id FROM saved_posts WHERE actor=$1 AND post_id=ANY($2::uuid[])",
@@ -68,7 +80,8 @@ export async function projectPosts(db: DB, actor: string, posts: any[]) {
     list.push(c);
     commentsByPost.set(c.post_id, list);
   }
-  for (const { post_id, ...attachment } of media) {
+  for (const { post_id, verified, ...attachment } of media) {
+    if (verified) verifiedIds.add(post_id);
     const list = mediaByPost.get(post_id) || [];
     list.push(attachment);
     mediaByPost.set(post_id, list);
@@ -85,19 +98,32 @@ export async function projectPosts(db: DB, actor: string, posts: any[]) {
       const c = byId.get(id);
       if (!c || path.has(id)) return false;
       path.add(id);
-      const visible = !c.parent_id || hasVisibleParent(c.parent_id, path);
+      const visible =
+        c.public_to_matches ||
+        !c.parent_id ||
+        hasVisibleParent(c.parent_id, path);
       visibility.set(id, visible);
       return visible;
     };
+    const { nearby_area, nearby_until, ...safePost } = p;
+    const nearby = nearbyIds.has(p.id);
     return {
-      ...p,
+      ...safePost,
+      nearby_area: nearby ? nearby_area : null,
+      nearby_until: nearby ? nearby_until : null,
+      real_photo: verifiedIds.has(p.id),
       media: mediaByPost.get(p.id) || [],
       author: peopleById.get(p.author),
       comments: preview
         .filter((c) => hasVisibleParent(c.id))
         .reverse()
-        .map((c) => ({ ...c, author: peopleById.get(c.author) })),
-      likes: reactionsByPost.get(p.id)?.likes || 0,
+        .map(({ private_with, ...c }) => ({
+          ...c,
+          parent_id:
+            c.parent_id && hasVisibleParent(c.parent_id) ? c.parent_id : null,
+          author: peopleById.get(c.author),
+        })),
+      likes: p.author === actor ? reactionsByPost.get(p.id)?.likes || 0 : null,
       liked: reactionsByPost.get(p.id)?.liked || false,
       saved: savedIds.has(p.id),
     };

@@ -755,6 +755,16 @@ test("chat media, reply visibility, private saves and shared posts recheck their
         parentId: parent,
       })
     ).status,
+    404,
+  );
+  await call("/comments/" + parent + "/visibility", 1, { public: true });
+  assert.equal(
+    (
+      await call(`/posts/${post.id}/comments`, 2, {
+        body: "A public-thread reply",
+        parentId: parent,
+      })
+    ).status,
     201,
   );
   assert.equal(

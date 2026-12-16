@@ -271,17 +271,15 @@ test("retry, edit, search and unsend a chat message", async ({ page }) => {
   });
   await page.getByLabel("Send message", { exact: true }).click();
   await page.getByText("Not sent · Tap to retry", { exact: true }).click();
-  const hold = async (text: string) => {
+  const openActions = async (text: string) => {
     const bubble = page.getByRole("button", { name: text, exact: true });
     await bubble.scrollIntoViewIfNeeded();
-    await bubble.hover();
-    await page.mouse.down();
+    await bubble.click({ button: "right" });
     await expect(
       page.getByRole("button", { name: "Unsend", exact: true }),
     ).toBeVisible();
-    await page.mouse.up();
   };
-  await hold(body);
+  await openActions(body);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("textbox", { name: "Edit message" }).fill(body + "!");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -297,7 +295,7 @@ test("retry, edit, search and unsend a chat message", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: body + "!", exact: true }),
   ).toBeInViewport({ ratio: 0.9 });
-  await hold(body + "!");
+  await openActions(body + "!");
   await page.getByRole("button", { name: "Unsend", exact: true }).click();
   await page.getByRole("button", { name: "Unsend for both" }).click();
   await expect(page.getByText(body + "!", { exact: true })).toHaveCount(0);

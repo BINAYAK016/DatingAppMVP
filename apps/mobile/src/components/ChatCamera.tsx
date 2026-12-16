@@ -18,13 +18,15 @@ import { Icon } from "./ui";
 export function ChatCamera({
   onAsset,
   gallery,
+  selfieOnly = false,
 }: {
   onAsset: (asset: ImagePickerAsset) => void;
   gallery: () => void;
+  selfieOnly?: boolean;
 }) {
   const [permission, ask] = useCameraPermissions();
   const [mic, askMic] = useMicrophonePermissions();
-  const [front, setFront] = useState(false),
+  const [front, setFront] = useState(selfieOnly),
     [flash, setFlash] = useState(false),
     [zoom, setZoom] = useState(0);
   const [error, setError] = useState(""),
@@ -32,6 +34,7 @@ export function ChatCamera({
     [active, setActive] = useState(true),
     [video, setVideo] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [cameraAttempt, retryCamera] = useState(0);
   const webVideo = useRef<HTMLVideoElement>(null);
   const ref = useRef<CameraView>(null),
     recording = useRef(false),
@@ -67,21 +70,45 @@ export function ChatCamera({
       permission.canAskAgain
     ) {
       asked.current = true;
-      void ask().catch(() => setError("Camera unavailable. Try the gallery."));
+      void ask().catch(() =>
+        setError(
+          selfieOnly
+            ? "Camera unavailable. Check camera permissions."
+            : "Camera unavailable. Try the gallery.",
+        ),
+      );
     }
-  }, [permission, ask]);
+  }, [permission, ask, selfieOnly]);
   useEffect(() => {
     if (Platform.OS !== "web" || !active || !permission?.granted) return;
     let cancelled = false,
       stream: MediaStream | undefined;
     const open = async () => {
-      const media = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: front ? "user" : "environment" },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-      });
+      let media: MediaStream | undefined;
+      // Some devices need a short interval to release a camera before reopening.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (cancelled) return;
+        try {
+          media = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: front ? "user" : "environment" },
+              width: { min: 320, ideal: 1280 },
+              height: { min: 240, ideal: 720 },
+            },
+          });
+          break;
+        } catch (e: any) {
+          if (
+            attempt === 2 ||
+            !["NotReadableError", "AbortError"].includes(e.name)
+          )
+            throw e;
+          await new Promise((resolve) =>
+            setTimeout(resolve, 250 * (attempt + 1)),
+          );
+        }
+      }
+      if (!media) return;
       if (cancelled || !webVideo.current) {
         media.getTracks().forEach((track) => track.stop());
         return;
@@ -95,13 +122,18 @@ export function ChatCamera({
       }
     };
     void open().catch(() => {
-      if (!cancelled) setError("Camera unavailable. Choose from your gallery.");
+      if (!cancelled)
+        setError(
+          selfieOnly
+            ? "Camera unavailable. Check access and try again."
+            : "Camera unavailable. Try again or choose from your gallery.",
+        );
     });
     return () => {
       cancelled = true;
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, [front, active, permission?.granted]);
+  }, [front, active, permission?.granted, cameraAttempt, selfieOnly]);
   useEffect(() => {
     const stream = webVideo.current?.srcObject;
     if (Platform.OS !== "web" || !(stream instanceof MediaStream)) return;
@@ -287,6 +319,7 @@ export function ChatCamera({
             />
           ) : (
             <CameraView
+              key={cameraAttempt}
               ref={ref}
               style={StyleSheet.absoluteFill}
               mode={video ? "video" : "picture"}
@@ -378,8 +411,26 @@ export function ChatCamera({
       </View>
       <Text style={css.note}>
         {error ||
-          (video ? "Release to finish" : "Tap for photo  ·  Hold for video")}
+          (selfieOnly
+            ? "Look straight at the camera in good light."
+            : video
+              ? "Release to finish"
+              : "Tap for photo  ·  Hold for video")}
       </Text>
+      {!!error && permission?.granted && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry camera"
+          onPress={() => {
+            setError("");
+            setReady(false);
+            retryCamera((v) => v + 1);
+          }}
+          style={{ alignSelf: "center", padding: 12 }}
+        >
+          <Text style={css.note}>Retry camera</Text>
+        </Pressable>
+      )}
       <View
         style={{
           flexDirection: "row",
@@ -391,18 +442,21 @@ export function ChatCamera({
         <Pressable
           accessibilityLabel="Open gallery"
           accessibilityRole="button"
-          disabled={video}
+          disabled={video || selfieOnly}
           onPress={gallery}
-          style={css.tool}
+          style={[css.tool, selfieOnly && { opacity: 0 }]}
         >
           <Icon name="images-outline" color="white" size={26} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Take photo"
-          accessibilityHint="Hold to record video"
+          disabled={!ready}
+          accessibilityHint={
+            selfieOnly ? "Capture your selfie" : "Hold to record video"
+          }
           onPress={() => void take()}
-          onLongPress={() => void record()}
+          onLongPress={selfieOnly ? undefined : () => void record()}
           onPressOut={release}
           delayLongPress={300}
           style={{

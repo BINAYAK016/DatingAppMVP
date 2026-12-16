@@ -3,6 +3,21 @@ import { privateProfileFields } from "./identity";
 import { gameExportV2 } from "./game-v2";
 export async function exportAccount(actor: string) {
   return readTx(async (db) => ({
+    selfieReviews: await rows(
+      db,
+      "SELECT id,post_id,state,reason,method,consent_at,retention_until,created_at FROM selfie_reviews WHERE owner=$1",
+      [actor],
+    ),
+    nearby: await rows(
+      db,
+      "SELECT area,expires_at FROM area_presence WHERE user_id=$1 AND expires_at>now()",
+      [actor],
+    ),
+    recaps: await rows(
+      db,
+      "SELECT id,week_start,shared,deleted_at FROM weekly_recaps WHERE owner=$1",
+      [actor],
+    ),
     subscription: await one(
       db,
       "SELECT plan,period,country,currency,amount,status,paid_until,cancel_at_period_end FROM billing_subscriptions WHERE user_id=$1",

@@ -1,3 +1,4 @@
+import { NearbyControl } from "../../components/NearbyControl";
 import * as Clipboard from "expo-clipboard";
 import { ChatMedia } from "../../components/ChatMedia";
 import { VoiceNote } from "../../components/VoiceNote";
@@ -699,6 +700,7 @@ function ChatScreen({ id }: { id: string }) {
             onPress={() => setOptions(true)}
           />
         </View>
+        {chat && <NearbyControl peer={id} />}
         {search !== null && (
           <View style={[s.row, { padding: 8 }]}>
             <TextInput

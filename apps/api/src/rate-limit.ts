@@ -101,12 +101,12 @@ export function actionForRoute(
   )
     return "billing";
   if (method === "POST") {
-    if (route === "/v1/media") return "upload";
+    if (["/v1/media", "/v1/selfie"].includes(route)) return "upload";
     if (route === "/v1/reports") return "report";
     if (/^\/v1\/discovery(?:-undo)?\/[^/]+$/.test(route)) return "discovery";
     if (/^\/v1\/games\/[^/]+(?:\/invite)?$/.test(route)) return "game-invite";
     if (/^\/v1\/(?:chat|snaps)\/[^/]+$/.test(route)) return "message";
-    if (/^\/v1\/posts\/[^/]+\/share$/.test(route)) return "message";
+    if (/^\/v1\/posts\/[^/]+\/(?:share|reply)$/.test(route)) return "message";
     if (route === "/v1/posts" || route === "/v1/stories") return "post";
     if (/^\/v1\/posts\/[^/]+\/comments$/.test(route)) return "comment";
     if (/^\/v1\/posts\/[^/]+\/react$/.test(route)) return "reaction";

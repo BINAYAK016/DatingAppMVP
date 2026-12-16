@@ -1,3 +1,4 @@
+import { RecapCard } from "../../components/RecapCard";
 import React, { useCallback, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { MatchMoment } from "../../components/MatchMoment";
@@ -178,6 +179,7 @@ export default function Profile() {
             )}
             <View style={{ height: 16 }} />
             <ProfileStory person={p} />
+            <RecapCard owner={id} />
           </>
         )}
       </Page>

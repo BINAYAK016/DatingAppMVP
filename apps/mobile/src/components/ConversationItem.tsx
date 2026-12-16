@@ -210,6 +210,14 @@ export function ConversationItem({
               mine ? "Reply to this message" : "Reply or hold to react"
             }
             onPress={reply}
+            {...(Platform.OS === "web"
+              ? {
+                  onContextMenu: (e: any) => {
+                    e.preventDefault();
+                    onReact?.(m);
+                  },
+                }
+              : {})}
             onLongPress={() => onReact?.(m)}
           >
             <Text style={m.body ? styles.message : s.small}>

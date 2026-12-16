@@ -270,6 +270,10 @@ test("post batches aggregate only visible reactions and hide replies beneath inv
   const id = await post();
   const root = await comment(id, friend);
   const reply = await comment(id, actor, root);
+  await fixtures.query(
+    "UPDATE comments SET public_to_matches=true WHERE id=ANY($1::uuid[])",
+    [[root, reply]],
+  );
   const hidden = await comment(id, stranger);
   const orphan = await comment(id, friend, hidden);
   const grandchild = await comment(id, actor, orphan);
@@ -303,7 +307,7 @@ test("post batches aggregate only visible reactions and hide replies beneath inv
       [hidden, orphan, grandchild].includes(c.id),
     ),
   );
-  assert.equal(result.likes, 2);
+  assert.equal(result.likes, null);
   assert.equal(result.liked, true);
   assert.equal(result.saved, true);
   assert.deepEqual(
@@ -324,6 +328,10 @@ test("post batches aggregate only visible reactions and hide replies beneath inv
 test("unrelated comments are filtered before the per-post preview limit", async () => {
   const id = await post();
   const visible = await comment(id, friend);
+  await fixtures.query(
+    "UPDATE comments SET public_to_matches=true WHERE id=$1",
+    [visible],
+  );
   await fixtures.query(
     "UPDATE comments SET created_at='2020-01-01' WHERE id=$1",
     [visible],
@@ -378,7 +386,7 @@ test("state query count stays constant as matches, posts, visible commenters and
     41,
   );
   assert.equal(large.result.feed.length, 30);
-  assert.equal(large.result.feed.find((p: any) => p.id === first).likes, 41);
+  assert.equal(large.result.feed.find((p: any) => p.id === first).likes, null);
   assert.equal(large.queries, small.queries);
   assert.ok(
     large.queries <= 20,

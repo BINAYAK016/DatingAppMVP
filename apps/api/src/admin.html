@@ -2,61 +2,448 @@
 <html lang="en">
   <meta charset="utf-8" /><meta
     name="viewport"
-    content="width=device-width"
-  /><title>Sangai • Beta moderation</title
-  ><style>
-    body {
-      font: 16px system-ui;
-      background: #f6f4ed;
-      color: #183c32;
-      max-width: 850px;
-      margin: 50px auto;
-      padding: 20px;
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Sangai · Operations</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #30262d;
+      --muted: #7c7078;
+      --rose: #a64d68;
+      --soft: #f5e6eb;
+      --line: #eadddf;
+      --paper: #fffdfb;
     }
-    input,
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f7f3f1;
+      color: var(--ink);
+      font:
+        15px system-ui,
+        -apple-system,
+        sans-serif;
+    }
     button,
+    input,
     textarea {
       font: inherit;
-      padding: 12px;
-      border: 1px solid #cad3c9;
-      border-radius: 10px;
     }
     button {
-      background: #183c32;
-      color: white;
       cursor: pointer;
-    }
-    article {
+      border: 1px solid var(--line);
       background: white;
-      border: 1px solid #deded2;
-      border-radius: 18px;
-      padding: 24px;
-      margin: 20px 0;
+      color: var(--ink);
+      padding: 11px 16px;
+      border-radius: 12px;
+      min-height: 44px;
     }
-    p {
-      line-height: 1.5;
+    button:hover {
+      background: var(--soft);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    button.primary {
+      background: var(--rose);
+      color: white;
+      border-color: var(--rose);
+    }
+    button.danger {
+      color: #a42d49;
+    }
+    input,
+    textarea {
+      padding: 12px;
+      border: 1px solid #bba9b0;
+      background: var(--paper);
+      border-radius: 12px;
+      color: var(--ink);
+    }
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
     }
     textarea {
-      width: 90%;
+      width: 100%;
+      min-height: 76px;
+      resize: vertical;
     }
+    h1,
+    h2,
+    h3 {
+      font-family: Georgia, serif;
+      font-weight: 500;
+      letter-spacing: -0.5px;
+    }
+    h1 {
+      font-size: 36px;
+      margin: 8px 0;
+    }
+    h2 {
+      font-size: 24px;
+      margin: 0 0 14px;
+    }
+    h3 {
+      font-size: 20px;
+    }
+    p {
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    small {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    aside {
+      background: #fffaf7;
+      border-right: 1px solid var(--line);
+      width: 236px;
+      position: fixed;
+      inset: 0 auto 0 0;
+      padding: 28px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .brand {
+      color: var(--rose);
+      font:
+        36px Georgia,
+        serif;
+      padding: 0 10px;
+      margin-bottom: 30px;
+    }
+    .brand small {
+      display: block;
+      letter-spacing: 2px;
+      font: 10px system-ui;
+      margin-top: 10px;
+    }
+    nav {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    nav button {
+      text-align: left;
+      border: 0;
+      background: transparent;
+      padding: 14px;
+    }
+    nav button[aria-current="page"] {
+      color: var(--rose);
+      background: var(--soft);
+      font-weight: 600;
+    }
+    .asidefoot {
+      margin-top: auto;
+      padding: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    main {
+      margin-left: 236px;
+      max-width: 1440px;
+      padding: 38px 44px;
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 28px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--rose);
+      font-weight: 700;
+    }
+    .toolbar,
     .row {
       display: flex;
-      gap: 8px;
-      margin-top: 15px;
+      gap: 10px;
+      align-items: center;
       flex-wrap: wrap;
     }
+    .toolbar {
+      margin-bottom: 18px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .metric,
+    .panel,
+    article {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 22px;
+    }
+    .metric span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .metric strong {
+      display: block;
+      font-size: 32px;
+      font-weight: 600;
+      margin: 10px 0 4px;
+    }
+    .metric small {
+      display: block;
+    }
+    .panel {
+      margin-bottom: 20px;
+    }
+    article {
+      margin-bottom: 16px;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 20px;
+    }
+    .pill {
+      padding: 5px 10px;
+      border-radius: 20px;
+      background: var(--soft);
+      color: #79334a;
+      font-size: 12px;
+    }
+    .pill.good {
+      color: #34664b;
+      background: #e7f0e9;
+    }
+    .pill.warn {
+      color: #91601f;
+      background: #fff0d7;
+    }
+    .pill.bad {
+      color: #a22b45;
+      background: #ffe1e8;
+    }
+    .chart {
+      height: 180px;
+      display: flex;
+      align-items: stretch;
+      gap: 12px;
+      padding-top: 15px;
+    }
+    .barcol {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+    }
+    .bar {
+      width: 70%;
+      min-height: 3px;
+      background: var(--rose);
+      border-radius: 6px 6px 0 0;
+    }
+    .chart small {
+      font-size: 10px;
+    }
+    .scroll {
+      overflow-x: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      text-align: left;
+    }
+    th,
+    td {
+      padding: 15px 12px;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 500;
+    }
+    td small {
+      display: block;
+      margin-top: 4px;
+    }
+    .evidence {
+      display: flex;
+      overflow-x: auto;
+      gap: 12px;
+      margin: 16px 0;
+    }
+    .evidence figure {
+      margin: 0;
+      min-width: 160px;
+      max-width: 260px;
+    }
+    .evidence img {
+      width: 100%;
+      height: 230px;
+      object-fit: contain;
+      background: #251e24;
+      border-radius: 14px;
+    }
+    .evidence figcaption {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .login {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      display: grid;
+      place-items: center;
+      background: #f7f3f1;
+    }
+    .login > form {
+      max-width: 440px;
+      width: calc(100% - 32px);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      padding: 36px;
+      background: var(--paper);
+    }
+    .login input {
+      width: 100%;
+      margin: 10px 0 18px;
+    }
+    .login button {
+      width: 100%;
+    }
+    #status {
+      position: sticky;
+      top: 12px;
+      z-index: 2;
+      border-radius: 12px;
+      background: #fff0d7;
+      color: #684715;
+      padding: 12px;
+      margin-bottom: 18px;
+      display: none;
+    }
+    #status:not(:empty) {
+      display: block;
+    }
+    .empty {
+      text-align: center;
+      padding: 44px;
+      color: var(--muted);
+    }
+    [hidden] {
+      display: none !important;
+    }
+    code {
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 3px solid #bc7f95;
+      outline-offset: 3px;
+    }
+    @media (max-width: 850px) {
+      aside {
+        position: static;
+        width: 100%;
+        padding: 18px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        font-size: 28px;
+        margin: 0;
+      }
+      .brand small,
+      .asidefoot {
+        display: none;
+      }
+      nav {
+        flex-direction: row;
+        overflow-x: auto;
+      }
+      nav button {
+        white-space: nowrap;
+      }
+      main {
+        margin: 0;
+        padding: 24px 16px;
+      }
+      .split {
+        grid-template-columns: 1fr;
+      }
+      .top {
+        align-items: flex-start;
+      }
+      h1 {
+        font-size: 29px;
+      }
+      .evidence img {
+        height: 180px;
+      }
+    }
   </style>
-  <h1>Sangai / moderation</h1>
-  <p>
-    Local beta case queue. Keep the admin key private. All actions are audited.
-  </p>
-  <input
-    type="password"
-    id="key"
-    placeholder="Admin key from .env"
-    autocomplete="off"
-  /><button id="load">Load reports</button>
-  <p id="status"></p>
-  <div id="cases"></div>
+  <div class="login" id="login">
+    <form id="sign-in">
+      <div class="eyebrow">SANGAI OPERATIONS</div>
+      <h1>A safer space,<br />together.</h1>
+      <p>
+        Sign in to review reports, verify photos and understand the community.
+      </p>
+      <label for="key">Operator access key</label
+      ><input
+        id="key"
+        type="password"
+        autocomplete="off"
+        required
+        minlength="16"
+      /><button class="primary">Open dashboard</button>
+      <p id="login-error" role="alert"></p>
+      <small
+        >Access keys stay in this tab’s memory. Every moderation decision is
+        recorded.</small
+      >
+    </form>
+  </div>
+  <aside>
+    <div class="brand">sangai<small>COMMUNITY OPERATIONS</small></div>
+    <nav aria-label="Admin navigation">
+      <button data-tab="overview" aria-current="page">Overview</button
+      ><button data-tab="users">People</button
+      ><button data-tab="verifications">Photo verification</button
+      ><button data-tab="reports">Safety reports</button
+      ><button data-tab="audit">Activity log</button
+      ><button data-tab="system">System health</button>
+    </nav>
+    <div class="asidefoot">Private operator workspace<br /><br /></div>
+  </aside>
+  <main>
+    <header class="top">
+      <div>
+        <div class="eyebrow">SANGAI · ADMIN</div>
+        <h1 id="title">Community overview</h1>
+        <small id="updated"></small>
+      </div>
+      <div class="row">
+        <button id="refresh">Refresh</button
+        ><button id="logout">Lock dashboard</button>
+      </div>
+    </header>
+    <div id="status" role="status" aria-live="polite"></div>
+    <section id="content" aria-live="polite"></section>
+  </main>
   <script src="/admin.js"></script>
 </html>

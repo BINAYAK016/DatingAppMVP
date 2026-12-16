@@ -1,3 +1,4 @@
+import { NearbyChooser } from "../components/NearbyControl";
 import { useTheme, themedStyles } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -28,6 +29,7 @@ import {
   Avatar,
   BottomSheet,
   Button,
+  Field,
   Header,
   Icon,
   IconButton,
@@ -76,6 +78,8 @@ export default function Compose() {
       starter: "The best cup of tea I’ve ever had was ",
     },
   ][new Date().getDay()];
+  const [nearbyArea, setNearbyArea] = useState<string | null>(null),
+    [promptAnswer, setPromptAnswer] = useState("");
   const [body, setBody] = useState("");
   const [assets, setAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const previousAssets = useRef<ImagePicker.ImagePickerAsset[]>([]);
@@ -303,7 +307,15 @@ export default function Compose() {
         await st.request(`/snaps/${target}`, { mediaId, caption: body });
       else if (kind === "story")
         await st.request("/stories", { body, mediaId });
-      else await st.request("/posts", { body, mediaIds, clientId });
+      else
+        await st.request("/posts", {
+          body,
+          mediaIds,
+          clientId,
+          promptAnswer,
+          nearbyArea,
+          locationConfirmed: !!nearbyArea,
+        });
       setSent(true);
       await st.refresh();
       st.toast(
@@ -461,6 +473,25 @@ export default function Compose() {
               {body.length}/{captionLimit}
             </Text>
           )}
+        </View>
+      )}
+      {kind === "post" && (
+        <View>
+          <Field
+            label="Prompt answer · optional"
+            placeholder="My day in one photo…"
+            value={promptAnswer}
+            onChangeText={(v) => setPromptAnswer(v.slice(0, 300))}
+            editable={mutable}
+          />
+          <NearbyChooser
+            disabled={!mutable}
+            area={nearbyArea}
+            change={(area) => {
+              setNearbyArea(area);
+              updateDraft();
+            }}
+          />
         </View>
       )}
       {asset ? (

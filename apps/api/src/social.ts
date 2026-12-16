@@ -16,7 +16,7 @@ import {
   rows,
   tx,
 } from "./db";
-import { gameCatalog, profileInput, text, uuid } from "./validation";
+import { cities, gameCatalog, profileInput, text, uuid } from "./validation";
 import { z } from "zod";
 import { projectPosts } from "./moments";
 import { candidates, lastUndo } from "./discovery";
@@ -270,7 +270,7 @@ export async function state(actor: string) {
   return readTx(async (db) => {
     const me = await one(
       db,
-      `SELECT ${publicFields},${privateProfileFields} FROM users WHERE id=$1`,
+      `SELECT ${publicFields},${privateProfileFields},EXISTS(SELECT 1 FROM selfie_reviews v WHERE v.owner=$1 AND v.post_id IS NULL AND v.profile_media_id=users.avatar_id AND v.state=\'approved\') AS selfie_verified FROM users WHERE id=$1`,
       [actor],
     );
     me.media = await rows(
@@ -390,10 +390,17 @@ export async function createPost(actor: string, body: unknown) {
       mediaId: uuid.nullish(),
       mediaIds: z.array(uuid).max(6).optional(),
       clientId: uuid.optional(),
+      promptAnswer: z.string().trim().max(300).default(""),
+      nearbyArea: z.enum(cities).nullable().optional(),
+      locationConfirmed: z.boolean().default(false),
     })
     .refine((v) => v.body || v.mediaId || v.mediaIds?.length)
     .refine((v) => !v.mediaId || !v.mediaIds, "Choose one media format.")
     .parse(body);
+  if (p.nearbyArea && !p.locationConfirmed)
+    throw new BadRequestException(
+      "Confirm sharing your approximate area first.",
+    );
   const ids = p.mediaIds || (p.mediaId ? [p.mediaId] : []);
   if (new Set(ids).size !== ids.length)
     throw new BadRequestException("Choose each photo only once.");
@@ -401,7 +408,7 @@ export async function createPost(actor: string, body: unknown) {
     if (p.clientId) {
       const prior = await one(
         db,
-        "SELECT id,body FROM posts WHERE author=$1 AND client_id=$2",
+        "SELECT id,body,prompt_answer,nearby_area FROM posts WHERE author=$1 AND client_id=$2",
         [actor, p.clientId],
       );
       if (prior) {
@@ -412,6 +419,8 @@ export async function createPost(actor: string, body: unknown) {
         );
         if (
           prior.body !== p.body ||
+          prior.prompt_answer !== p.promptAnswer ||
+          prior.nearby_area !== (p.nearbyArea || null) ||
           JSON.stringify(attached.map((m) => m.media_id)) !==
             JSON.stringify(ids)
         )
@@ -427,10 +436,23 @@ export async function createPost(actor: string, body: unknown) {
       if (ids.length > 1 && media.kind !== "image")
         throw new BadRequestException("Choose up to six photos, or one video.");
     }
+    if (p.nearbyArea)
+      await db.query(
+        "INSERT INTO area_presence(user_id,area,expires_at) VALUES($1,$2,now()+interval '2 hours') ON CONFLICT(user_id) DO UPDATE SET area=$2,expires_at=now()+interval '2 hours',updated_at=now()",
+        [actor, p.nearbyArea],
+      );
     const id = randomUUID();
     await db.query(
-      "INSERT INTO posts(id,author,body,media_id,client_id) VALUES($1,$2,$3,$4,$5)",
-      [id, actor, p.body, ids[0] || null, p.clientId || null],
+      "INSERT INTO posts(id,author,body,media_id,client_id,prompt_answer,nearby_area,nearby_until) VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $7::text IS NOT NULL THEN now()+interval '2 hours' END)",
+      [
+        id,
+        actor,
+        p.body,
+        ids[0] || null,
+        p.clientId || null,
+        p.promptAnswer,
+        p.nearbyArea || null,
+      ],
     );
     for (const [position, mediaId] of ids.entries())
       await db.query(
@@ -478,19 +500,31 @@ export async function comment(
       ))
     )
       throw new ForbiddenException("Interactions are paused on this profile.");
+    let participant = actor;
     if (parentId) {
       const parent = await one(
         db,
-        "SELECT author FROM comments WHERE id=$1 AND post_id=$2",
+        "SELECT author,public_to_matches,private_with FROM comments WHERE id=$1 AND post_id=$2",
         [parentId, id],
       );
-      if (!parent || !(await matched(db, actor, parent.author)))
+      if (
+        !parent ||
+        !(await matched(db, actor, parent.author)) ||
+        (!parent.public_to_matches &&
+          actor !== p.author &&
+          actor !== parent.author &&
+          actor !== parent.private_with)
+      )
         throw new NotFoundException("Reply unavailable.");
+      participant =
+        !parent.public_to_matches || actor === p.author
+          ? parent.private_with || parent.author
+          : actor;
     }
 
     await db.query(
-      "INSERT INTO comments(id,post_id,author,body,parent_id) VALUES($1,$2,$3,$4,$5)",
-      [randomUUID(), id, actor, body, parentId || null],
+      "INSERT INTO comments(id,post_id,author,body,parent_id,private_with) VALUES($1,$2,$3,$4,$5,$6)",
+      [randomUUID(), id, actor, body, parentId || null, participant],
     );
     if (p.author !== actor)
       await notify(

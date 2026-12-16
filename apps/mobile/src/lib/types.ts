@@ -12,6 +12,7 @@ export type Person = {
   media?: { id: string; kind: string; position: number }[];
   color: string;
   demo: boolean;
+  selfie_verified?: boolean;
   followed?: boolean;
   preview?: string;
   pinned?: boolean;
@@ -26,6 +27,7 @@ export type Person = {
 };
 export type Comment = {
   parent_id?: string;
+  public_to_matches?: boolean;
   id: string;
   author: Person;
   body: string;
@@ -40,7 +42,11 @@ export type Post = {
   media?: { id: string; kind: string; position: number }[];
   created_at: string;
   comments: Comment[];
-  likes: number;
+  likes: number | null;
+  prompt_answer?: string;
+  nearby_area?: string | null;
+  nearby_until?: string | null;
+  real_photo?: boolean;
   liked: boolean;
   saved: boolean;
 };

@@ -1,8 +1,8 @@
 # Sangai Beta
 
-This `prod-ready` branch adds [Stripe-hosted subscriptions](docs/subscription-proposal.md) to the [Sangai UI reform](docs/ui-reform-verification.md). Free, Plus and Premium have regional prices and server-owned access. Checkout is disabled by default; configure test keys and verify your own Stripe sandbox before deployment. This branch name is not a claim that all production launch requirements are complete.
+The application includes [Stripe-hosted subscriptions](docs/subscription-proposal.md) and the [Sangai UI reform](docs/ui-reform-verification.md). Free, Plus and Premium have regional prices and server-owned access. Checkout is disabled by default; configure test keys and verify your own Stripe sandbox before deployment. This branch name is not a claim that all production launch requirements are complete.
 
-A real React Native / Expo Android and iOS app for Nepali adults in Kathmandu, Bhaktapur, Lalitpur, Pokhara, Sydney, Melbourne, Perth and Brisbane. Shared TypeScript screens use native navigation, camera/media access, video playback and secure token storage. No AI services are used.
+A real React Native / Expo Android and iOS app for Nepali adults in Kathmandu, Bhaktapur, Lalitpur, Pokhara, Sydney, Melbourne, Perth and Brisbane. Shared TypeScript screens use native navigation, camera/media access, video playback and secure token storage. Optional AWS photo comparison requires explicit user consent and backend configuration.
 
 This is a **local, private testing beta**, with a working NestJS API and PostgreSQL. It is not approved for a public dating-service launch. The [beta guide](docs/beta.md) records implementation choices and remaining release work. Earlier discovery documents are historical proposals.
 
@@ -15,6 +15,8 @@ The [1 October frontend audit and redesign](docs/ui-redesign.md) records the ear
 The earlier [product polish](docs/product-polish-audit.md) added six-digit email verification/reset, clearer auth recovery, ordered multi-photo posts, upload feedback, story playback/navigation and focused profile/game/date recovery. Those changes include a minimal additive [post-media contract](docs/post-media.md) and authentication fixes; matching, match-only audiences and game consent remain intact. Follow the [authentication setup](docs/authentication.md) before starting Docker. Real Google sign-in and external email delivery still require your provider configuration and end-to-end verification.
 
 The [1 October application audit](docs/full-audit-20261001.md) records the baseline defects and staged fixes. The current implementation adds [seven Games 2.0](docs/games-v2.md), [private-media and security foundations](docs/security-foundation.md), and [batched reads with cursor pages](docs/scalability-audit.md). The [capacity plan](docs/capacity-plan.md) separates the tiny local smoke measurements from future load scenarios. Final combined and native evidence belongs in [verification](docs/verification.md); source implementation alone does not establish device parity or production capacity. The preserved [Meet Me audit](docs/meet-me-audit.md) and [plan](docs/meet-me-plan.md) remain proposals, including external live verification.
+
+The [admin and Moments guide](docs/admin-moments.md) covers the operator dashboard, consent-based selfie review, exact-photo badges, private comments and counts, optional approximate-area sharing and private weekly recaps.
 
 ## Included
 

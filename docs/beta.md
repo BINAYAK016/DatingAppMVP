@@ -1,5 +1,9 @@
 # Sangai redesigned private beta — 1 October 2026
 
+## December admin and Moments update
+
+The [admin and Moments guide](admin-moments.md) describes the implementation added on 16 December 2026. It adds an operator dashboard, explicit-consent selfie comparison through AWS Rekognition, human review, private comments and like counts, optional broad-area Nearby suggestions and private weekly recaps. This later authorization supersedes earlier no-AI scope statements specifically for opted-in photo verification. AWS comparison remains disabled until server credentials and region are configured.
+
 Sangai means together. The product is a dating app for Nepali adults in Kathmandu, Bhaktapur, Lalitpur, Pokhara, Sydney, Melbourne, Perth and Brisbane. Serious relationships, marriage and casual dating have equal emphasis. The core journey is **Discover → Match → Chat → Sangai → Date**, with four tabs: Discover, Chat, Sangai and Profile. No AI is used. The [September 29 beta](beta-20260929.md) is historical.
 
 The earlier October frontend release introduced a shared warm-white/rose design system, portrait-led discovery and profiles, a full-screen match celebration, story rings and clean conversations, large-media feed, section-based editing, one-question game play/review and staged date invitations. The [screen audit](ui-redesign.md) records that historical transformation, which preserved its backend contracts. Later product-polish and audit fixes add the post-media, Games 2.0, security and query changes described below; the earlier no-backend-change statement applies only to the visual release.

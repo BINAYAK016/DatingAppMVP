@@ -1,3 +1,5 @@
+import { NearbyControl } from "../../components/NearbyControl";
+import { RecapCard } from "../../components/RecapCard";
 import { useAppearance } from "../../components/AppearanceProvider";
 import { useTheme, themedStyles } from "../../theme";
 import { AppearanceToggle } from "../../components/AppearanceToggle";
@@ -181,11 +183,25 @@ export default function Profile() {
               {me.demo
                 ? "Fictional demo account"
                 : me.email_verified_at
-                  ? "Email verified · identity verification coming later"
+                  ? me.selfie_verified
+                    ? "Email verified · selfie compared"
+                    : "Email verified · selfie not yet verified"
                   : "Email verification required"}
             </Text>
           </View>
         )}
+        <Button
+          title={
+            me.selfie_verified
+              ? "Manage selfie verification"
+              : "Verify my profile photo"
+          }
+          icon="shield-checkmark-outline"
+          secondary
+          onPress={() => router.push("/selfie")}
+        />
+        <RecapCard />
+        <NearbyControl />
         {!me.demo && missing && (
           <Pressable
             accessibilityRole="button"

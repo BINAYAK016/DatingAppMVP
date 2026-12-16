@@ -1,7 +1,8 @@
 FROM node:24.16.0-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+ARG NPM_REGISTRY=https://registry.npmjs.org
+RUN npm ci --registry=$NPM_REGISTRY
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
@@ -16,7 +17,7 @@ COPY --from=build /app/src/migrations ./src/migrations
 COPY --from=build /app/src/demo-assets ./src/demo-assets
 COPY --from=build /app/src/admin.html ./src/admin.html
 COPY --from=build /app/src/admin.js ./src/admin.js
-RUN mkdir -p /data/media && chown -R node:node /data /app
+RUN mkdir -p /data/media && chown -R node:node /data
 USER node
 EXPOSE 4100
 CMD ["node", "dist/main.js"]

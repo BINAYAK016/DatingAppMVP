@@ -41,6 +41,9 @@ import * as games from "./games";
 import * as gamesV2 from "./game-v2";
 import * as identity from "./identity";
 import * as moments from "./moments";
+import * as momentExtras from "./moment-extras";
+import * as photoVerification from "./photo-verification";
+import * as adminDashboard from "./admin-dashboard";
 import { exportAccount } from "./account-export";
 import * as interactions from "./interactions";
 import {
@@ -168,11 +171,15 @@ class ApiController {
     res
       .type("html")
       .send(
-        '<!doctype html><title>Sangai beta policies</title><main style="max-width:700px;margin:60px auto;font:18px system-ui"><h1>Sangai private beta</h1><p>Adults 18+ only. Use test accounts and non-sensitive content in this local beta. Do not upload explicit, illegal, harassing, impersonating or exploitative material. Report abuse from any profile or chat.</p><h2>Privacy</h2><p>Discovery shows your selected profile fields. Posts and stories are only for current mutual matches. Data is stored on the configured backend. This beta has no AI, advertising, biometric verification or analytics trackers. It uses server-readable messages, not end-to-end encryption. Snaps expire but screenshots cannot be prevented.</p><h2>Your controls</h2><p>Pause discovery, block people, export your data or delete your account from Profile. Deletion removes live account data and media. Backups, if made by the local operator, need separate deletion. Reports and minimal moderation records may remain for review.</p><h2>Contact and operation</h2><p>This is an emulator/private testing build, not a publicly moderated service. Contact the person running your beta server. A staffed safety contact, legal review, hardened authentication and published production policies are required before public release.</p></main>',
+        '<!doctype html><title>Sangai beta policies</title><main style="max-width:700px;margin:60px auto;font:18px system-ui"><h1>Sangai private beta</h1><p>Adults 18+ only. Use test accounts and non-sensitive content in this local beta. Do not upload explicit, illegal, harassing, impersonating or exploitative material. Report abuse from any profile or chat.</p><h2>Privacy</h2><p>Discovery shows your selected profile fields. Posts and stories are only for current mutual matches. Data is stored on the configured backend. This beta has no advertising or analytics trackers. Optional selfie verification uses consent-based AWS photo comparison and authorized staff review. Verification copies are deleted from active storage within 7 days and can be withdrawn sooner. Photo comparison does not prove legal identity, age or liveness. It uses server-readable messages, not end-to-end encryption. Snaps expire but screenshots cannot be prevented.</p><h2>Your controls</h2><p>Pause discovery, block people, export your data or delete your account from Profile. Deletion removes live account data and media. Backups, if made by the local operator, need separate deletion. Reports and minimal moderation records may remain for review.</p><h2>Contact and operation</h2><p>This is an emulator/private testing build, not a publicly moderated service. Contact the person running your beta server. A staffed safety contact, legal review, hardened authentication and published production policies are required before public release.</p></main>',
       );
   }
   @Get("admin") adminPage(@Res() res: Response) {
     res
+      .setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+      )
       .type("html")
       .send(readFileSync(join(__dirname, "../src/admin.html"), "utf8"));
   }
@@ -582,11 +589,24 @@ class ApiController {
     @Req() r: AuthRequest,
     @Param("id") id: string,
   ) {
-    await pool.query("DELETE FROM posts WHERE id=$1 AND author=$2", [
-      uuid.parse(id),
-      r.actor,
-    ]);
-    return { ok: true };
+    return tx(async (db) => {
+      const evidence = await rows(
+        db,
+        "SELECT v.* FROM selfie_reviews v JOIN posts p ON p.id=v.post_id WHERE p.id=$1 AND p.author=$2",
+        [uuid.parse(id), r.actor],
+      );
+      await queueMediaDeletion(
+        db,
+        evidence
+          .flatMap((v) => [v.selfie_path, ...v.reference_paths])
+          .filter(Boolean),
+      );
+      await db.query("DELETE FROM posts WHERE id=$1 AND author=$2", [
+        id,
+        r.actor,
+      ]);
+      return { ok: true };
+    });
   }
   @Get("v1/posts/:id") postDetail(
     @Req() r: AuthRequest,
@@ -875,6 +895,17 @@ class ApiController {
       throw new BadRequestException("Confirmation required.");
     await billing.cancelBeforeAccountDeletion(r.actor);
     const result = await tx(async (db) => {
+      const evidence = await rows(
+        db,
+        "SELECT selfie_path,reference_paths FROM selfie_reviews WHERE owner=$1",
+        [r.actor],
+      );
+      await queueMediaDeletion(
+        db,
+        evidence
+          .flatMap((v) => [v.selfie_path, ...v.reference_paths])
+          .filter(Boolean),
+      );
       const files = await rows(db, "SELECT path FROM media WHERE owner=$1", [
         r.actor,
       ]);
@@ -906,6 +937,110 @@ class ApiController {
     @Res() res: Response,
   ) {
     return sendAuthorizedMedia(r.actor, uuid.parse(id), thumbnail === "1", res);
+  }
+  @Get("v1/admin/overview") overview() {
+    return adminDashboard.overview();
+  }
+  @Get("v1/admin/users") users(@Query("q") q: string) {
+    return adminDashboard.users(q || "");
+  }
+  @Post("v1/admin/users/:id") manageUser(
+    @Param("id") id: string,
+    @Body() b: unknown,
+  ) {
+    return adminDashboard.setSuspension(uuid.parse(id), b);
+  }
+  @Get("v1/admin/verifications") verificationQueue() {
+    return adminDashboard.reviewQueue();
+  }
+  @Get("v1/admin/audit") auditLog() {
+    return rows(pool, "SELECT * FROM audit ORDER BY created_at DESC LIMIT 100");
+  }
+  @Post("v1/admin/verifications/:id") reviewSelfie(
+    @Param("id") id: string,
+    @Body() b: unknown,
+  ) {
+    return adminDashboard.review(uuid.parse(id), b);
+  }
+  @Get("v1/admin/verifications/:id/evidence/:index") async reviewEvidence(
+    @Param("id") id: string,
+    @Param("index") index: string,
+    @Res() res: Response,
+  ) {
+    const image = await adminDashboard.evidence(uuid.parse(id), index);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.type("image/jpeg").send(image);
+  }
+  @Post("v1/selfie")
+  @UseInterceptors(
+    FileInterceptor("file", {
+      limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+    }),
+  )
+  submitSelfie(
+    @Req() r: AuthRequest,
+    @UploadedFile() f: Express.Multer.File,
+    @Body() b: any,
+  ) {
+    return photoVerification.submitSelfie(r.actor, f, b);
+  }
+  @Get("v1/selfie") mySelfies(@Req() r: AuthRequest) {
+    return photoVerification.selfieStatus(r.actor);
+  }
+  @Post("v1/selfie/:id/review") requestHumanReview(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+  ) {
+    return photoVerification.requestHumanReview(r.actor, uuid.parse(id));
+  }
+  @Delete("v1/selfie/:id") withdrawSelfie(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+  ) {
+    return photoVerification.withdrawSelfie(r.actor, uuid.parse(id));
+  }
+  @Post("v1/nearby") presence(@Req() r: AuthRequest, @Body() b: unknown) {
+    return momentExtras.presence(r.actor, b);
+  }
+  @Get("v1/nearby") nearby(
+    @Req() r: AuthRequest,
+    @Query("peer") peer?: string,
+  ) {
+    return momentExtras.nearby(r.actor, peer ? uuid.parse(peer) : undefined);
+  }
+  @Post("v1/posts/:id/nearby") nearbyMoment(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+    @Body() b: unknown,
+  ) {
+    return momentExtras.postNearby(r.actor, uuid.parse(id), b);
+  }
+  @Post("v1/posts/:id/reply") replyToMoment(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+    @Body() b: unknown,
+  ) {
+    return momentExtras.replyToMoment(r.actor, uuid.parse(id), b);
+  }
+  @Post("v1/comments/:id/visibility") shareComment(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+    @Body() b: unknown,
+  ) {
+    return momentExtras.commentVisibility(r.actor, uuid.parse(id), b);
+  }
+  @Get("v1/recaps") myRecaps(
+    @Req() r: AuthRequest,
+    @Query("owner") owner?: string,
+  ) {
+    return momentExtras.recaps(r.actor, owner ? uuid.parse(owner) : undefined);
+  }
+  @Post("v1/recaps/:id") changeRecap(
+    @Req() r: AuthRequest,
+    @Param("id") id: string,
+    @Body() b: unknown,
+  ) {
+    return momentExtras.updateRecap(r.actor, uuid.parse(id), b);
   }
   @Get("v1/admin/reports") adminReports() {
     return rows(
@@ -1097,7 +1232,10 @@ export async function bootstrap() {
       }
       const action = actionForRoute(req.method, routePath);
       if (action) await enforceActorLimit(req.actor, action);
-      if (req.method === "POST" && routePath === "/v1/media") {
+      if (
+        req.method === "POST" &&
+        ["/v1/media", "/v1/selfie"].includes(routePath)
+      ) {
         const release = reserveUpload(req.actor);
         res.once("finish", release);
         res.once("close", release);
@@ -1132,10 +1270,14 @@ export async function bootstrap() {
     },
   });
   await app.listen(Number(process.env.PORT || 4100), "0.0.0.0");
+  await momentExtras.buildRecaps();
+  await photoVerification.expireSelfies();
   const timer = setInterval(
     () =>
       Promise.all([
         cleanup(),
+        photoVerification.expireSelfies(),
+        momentExtras.buildRecaps(),
         purgeRateLimits(),
         gamesV2.reconcileExpiredGamesV2(),
       ]).catch(() => console.error("Maintenance failed")),

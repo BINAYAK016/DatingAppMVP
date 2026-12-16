@@ -1,3 +1,5 @@
+import { RecapCard } from "../../components/RecapCard";
+import { NearbyMoments } from "../../components/NearbyMoments";
 import { useAppearance } from "../../components/AppearanceProvider";
 import { useTheme } from "../../theme";
 import React, { useCallback, useRef, useState } from "react";
@@ -131,6 +133,8 @@ function SangaiFeed() {
               <Text style={s.small}>{t("Shared with your matches.")}</Text>
             </View>
             <MatchStrip />
+            <RecapCard />
+            <NearbyMoments />
             <Text
               accessibilityRole="header"
               style={[T.type.section, { marginTop: 4, marginBottom: 12 }]}
