@@ -4,6 +4,9 @@ import React, { useEffect, useState } from "react";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import {
   Animated,
+  AppState,
+  Easing,
+  Platform,
   Image,
   Pressable,
   StyleSheet,
@@ -27,6 +30,180 @@ export function BrandMark({ width }: { width: number }) {
   );
 }
 
+// One native clock drives the two paper birds. The wing pivots at its
+// lower fold; the arches only appear as the two beaks draw together.
+const body = require("../../assets/crane-body.png");
+const wing = require("../../assets/crane-wing.png");
+const arch = require("../../assets/crane-arch.png");
+
+function FlyingCrane({
+  progress,
+  width,
+  side,
+}: {
+  progress: Animated.Value;
+  width: number;
+  side: -1 | 1;
+}) {
+  const half = width / 2;
+  const height = (width * 390) / 640;
+  const frame = { width: half, height };
+  const flight = [0, 0.2, 0.4, 0.61, 0.8, 0.91, 1];
+  const beat = progress.interpolate({
+    inputRange: [0, 0.14, 0.29, 0.44, 0.59, 0.72, 0.85, 1],
+    outputRange: [1, 0.36, 1, 0.44, 1, 0.78, 1, 1],
+  });
+  const hinge = height * (250 / 390 - 0.5);
+  return (
+    <Animated.View
+      testID={side === -1 ? "crane-left" : "crane-right"}
+      style={[
+        frame,
+        {
+          opacity: progress.interpolate({
+            inputRange: [0, 0.12, 1],
+            outputRange: [0, 1, 1],
+          }),
+          transform: [
+            {
+              translateX: progress.interpolate({
+                inputRange: flight,
+                outputRange: [0.56, 0.39, 0.24, 0.1, 0.012, 0, 0].map(
+                  (n) => n * side * width,
+                ),
+              }),
+            },
+            {
+              translateY: progress.interpolate({
+                inputRange: flight,
+                outputRange: [0.16, -0.05, -0.16, -0.08, 0.012, 0, 0].map(
+                  (n) => n * width,
+                ),
+              }),
+            },
+            {
+              scale: progress.interpolate({
+                inputRange: flight,
+                outputRange: [0.43, 0.55, 0.69, 0.87, 0.992, 1, 1],
+              }),
+            },
+            { scaleX: -side },
+            {
+              rotate: progress.interpolate({
+                inputRange: flight,
+                outputRange: [
+                  "-26deg",
+                  "-18deg",
+                  "-6deg",
+                  "5deg",
+                  "1deg",
+                  "0deg",
+                  "0deg",
+                ],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      <Animated.Image
+        source={arch}
+        accessible={false}
+        fadeDuration={0}
+        style={[
+          StyleSheet.absoluteFill,
+          frame,
+          {
+            opacity: progress.interpolate({
+              inputRange: [0, 0.56, 0.84, 1],
+              outputRange: [0, 0, 1, 1],
+            }),
+          },
+        ]}
+      />
+      <Image
+        source={body}
+        accessible={false}
+        fadeDuration={0}
+        style={[StyleSheet.absoluteFill, frame]}
+      />
+      <Animated.Image
+        source={wing}
+        accessible={false}
+        fadeDuration={0}
+        style={[
+          StyleSheet.absoluteFill,
+          frame,
+          {
+            transform: [
+              { translateY: hinge },
+              { scaleY: beat },
+              { translateY: -hinge },
+            ],
+          },
+        ]}
+      />
+    </Animated.View>
+  );
+}
+
+function WelcomeFlight({ width }: { width: number }) {
+  const reduced = useReducedMotion();
+  const [progress] = useState(() => new Animated.Value(0));
+  const [settled, setSettled] = useState(reduced);
+  useEffect(() => {
+    if (reduced || settled) return;
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 1520,
+      easing: Easing.linear,
+      useNativeDriver: Platform.OS !== "web",
+      isInteraction: false,
+    });
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") setSettled(true);
+    });
+    animation.start(({ finished }) => {
+      if (finished) setSettled(true);
+    });
+    return () => {
+      sub.remove();
+      animation.stop();
+    };
+  }, [progress, reduced, settled]);
+  const still = reduced || settled;
+  return (
+    <View
+      testID="welcome-cranes"
+      pointerEvents="none"
+      style={{ width, height: (width * 390) / 640 }}
+    >
+      {!still && (
+        <View style={{ flexDirection: "row", direction: "ltr" }}>
+          <FlyingCrane progress={progress} width={width} side={-1} />
+          <FlyingCrane progress={progress} width={width} side={1} />
+        </View>
+      )}
+      <Animated.View
+        testID="joined-cranes"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            opacity: still
+              ? 1
+              : progress.interpolate({
+                  inputRange: [0, 0.9, 1],
+                  outputRange: [0, 0, 1],
+                }),
+          },
+        ]}
+      >
+        <BrandMark width={width} />
+      </Animated.View>
+    </View>
+  );
+}
+
 export function WelcomeBrand({
   onRegister,
   onLogin,
@@ -43,21 +220,6 @@ export function WelcomeBrand({
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const desktop = width >= 1024;
-  const reduced = useReducedMotion();
-  const [intro] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (reduced) {
-      intro.setValue(1);
-      return;
-    }
-    const motion = Animated.timing(intro, {
-      toValue: 1,
-      duration: 440,
-      useNativeDriver: true,
-    });
-    motion.start();
-    return () => motion.stop();
-  }, [intro, reduced]);
   return (
     <LinearGradient
       colors={C.welcome}
@@ -74,23 +236,8 @@ export function WelcomeBrand({
         },
       ]}
     >
-      <Animated.View
-        style={[
-          styles.identity,
-          {
-            opacity: intro,
-            transform: [
-              {
-                translateY: intro.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [10, 0],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        <BrandMark width={Math.min(width * 0.53, desktop ? 260 : 232)} />
+      <View style={styles.identity}>
+        <WelcomeFlight width={Math.min(width * 0.53, desktop ? 260 : 232)} />
         <Text
           accessibilityRole="header"
           style={[styles.wordmark, desktop && styles.largeWordmark]}
@@ -108,7 +255,7 @@ export function WelcomeBrand({
         >
           {t("Two stories. One beginning.")}
         </Text>
-      </Animated.View>
+      </View>
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
@@ -151,6 +298,7 @@ export function WelcomeBrand({
 const useStyles = themedStyles(({ C }) =>
   StyleSheet.create({
     panel: {
+      overflow: "hidden",
       width: "100%",
       alignItems: "center",
       paddingHorizontal: 28,
