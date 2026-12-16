@@ -391,7 +391,7 @@ for (const viewport of [
         chat,
         "Coffee and a walk sounds lovely.",
         {},
-        async () => click(page, "Conversation actions"),
+        async () => click(page, "Chat options"),
       );
       await capture(
         "conversation-options",

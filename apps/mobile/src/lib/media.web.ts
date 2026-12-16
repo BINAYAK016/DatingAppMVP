@@ -28,6 +28,8 @@ export function pickMedia(
     input.accept = video
       ? "video/mp4,video/webm,video/quicktime,.mov"
       : "image/jpeg,image/png,image/webp,.heic,.heif";
+    if (video && options.mediaTypes?.includes("images"))
+      input.accept += ",image/jpeg,image/png,image/webp,.heic,.heif";
     input.multiple = !!options.allowsMultipleSelection;
     if (camera) input.setAttribute("capture", "environment");
     input.style.display = "none";
@@ -62,7 +64,17 @@ export function pickMedia(
         options.selectionLimit || 6,
       );
       cleanup();
-      void Promise.allSettled(files.map((file) => browserAsset(file, !!video)))
+      void Promise.allSettled(
+        files.map((file) =>
+          browserAsset(
+            file,
+            !!video &&
+              (!options.mediaTypes?.includes("images") ||
+                file.type.startsWith("video/") ||
+                /\.(mov|mp4|webm)$/i.test(file.name)),
+          ),
+        ),
+      )
         .then((results) => {
           const assets = results.flatMap((result) =>
             result.status === "fulfilled" ? [result.value] : [],
@@ -173,10 +185,12 @@ export async function sendMedia(
   asset: ImagePickerAsset,
   progress: (fraction: number) => void,
   signal: AbortSignal,
+  edits?: string,
 ): Promise<Uploaded> {
   const blob =
     asset.file || (await (await fetch(asset.uri, { signal })).blob());
   const form = new FormData();
+  if (edits) form.append("edits", edits);
   form.append(
     "file",
     blob,
@@ -225,4 +239,6 @@ export async function sendMedia(
     xhr.send(form);
   });
 }
-export async function removeTemporaryMedia(_uri: string) {}
+export async function removeTemporaryMedia(uri: string) {
+  if (uri.startsWith("blob:")) URL.revokeObjectURL(uri);
+}

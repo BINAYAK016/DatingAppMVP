@@ -37,6 +37,7 @@ export async function sendMedia(
   asset: ImagePicker.ImagePickerAsset,
   progress: (fraction: number) => void,
   signal: AbortSignal,
+  edits?: string,
 ): Promise<Uploaded> {
   const task = FileSystem.createUploadTask(
     `${url}/v1/media`,
@@ -45,6 +46,7 @@ export async function sendMedia(
       httpMethod: "POST",
       uploadType: FileSystem.FileSystemUploadType.MULTIPART,
       fieldName: "file",
+      parameters: edits ? { edits } : undefined,
       mimeType:
         asset.mimeType || (asset.type === "video" ? "video/mp4" : "image/jpeg"),
       headers: apiHeaders(session),

@@ -201,13 +201,10 @@ test("MP4 stories and snaps play when decodable, with clear recovery for an unsu
     await page
       .getByRole("button", { name: "Chat camera", exact: true })
       .click();
-    await expect(
-      page.getByText(
-        "View once · unopened for 24 hours. Screenshots are possible.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    expect(await chooseVideo(page)).toBe(true);
+    const gallery = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Open gallery" }).click();
+    await (await gallery).setFiles("apps/api/src/demo-assets/trail.mp4");
+    await expect(page.getByRole("button", { name: "View once" })).toBeVisible();
     const marker = "Synthetic video snap " + randomUUID();
     await page.getByLabel("A little caption", { exact: true }).fill(marker);
     const sent = page.waitForResponse(
@@ -229,10 +226,9 @@ test("MP4 stories and snaps play when decodable, with clear recovery for an unsu
         response.url().endsWith("/v1/snaps/" + snapId + "/open") &&
         response.ok(),
     );
-    await other
-      .getByRole("button", { name: "Open snap", exact: true })
-      .last()
-      .click();
+    const incoming = other.getByTestId(`snap-${snapId}`);
+    await expect(incoming).toHaveAccessibleName("Open snap");
+    await incoming.click();
     const mediaId = (await (await opened).json()).mediaId;
     await expect(
       other.getByRole("button", { name: "Close snap", exact: true }),

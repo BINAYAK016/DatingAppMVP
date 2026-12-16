@@ -502,7 +502,9 @@ export function PrivateImage({
   style,
   resizeMode = "cover",
   thumbnail = false,
+  onLoad,
 }: {
+  onLoad?: () => void;
   id: string;
   style: StyleProp<ImageStyle>;
   resizeMode?: React.ComponentProps<typeof Image>["resizeMode"];
@@ -559,6 +561,7 @@ export function PrivateImage({
   }, [url, id, token, key, attempt, thumbnail]);
   return loaded?.key === key && !failed ? (
     <Image
+      onLoad={onLoad}
       source={{ uri: loaded.uri }}
       style={style}
       resizeMode={resizeMode}

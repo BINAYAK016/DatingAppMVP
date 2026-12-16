@@ -31,19 +31,17 @@ export default function ChatList() {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [pins, setPins] = useState<{ session: number; ids: string[] }>({
-    session: -1,
-    ids: [],
-  });
-  const { sessionKey } = useStore();
-  const pinned = pins.session === sessionKey ? pins.ids : [];
-  const pin = (id: string) => {
+  const { request } = useStore();
+  const pinned = (data?.matches ?? []).filter((p) => p.pinned).map((p) => p.id);
+  const pin = async (id: string) => {
     const remove = pinned.includes(id);
-    setPins({
-      session: sessionKey,
-      ids: remove ? pinned.filter((x) => x !== id) : [...pinned, id],
-    });
-    toast(remove ? "Unpinned" : "Pinned for this session.");
+    try {
+      await request(`/chat/${id}/preferences`, { pinned: !remove }, "PATCH");
+      await refresh();
+      toast(remove ? "Unpinned" : "Conversation pinned");
+    } catch (e: any) {
+      toast(e.message);
+    }
   };
   const query = search.trim().toLocaleLowerCase();
   const conversations = (data?.matches ?? [])

@@ -1,3 +1,8 @@
+import * as Clipboard from "expo-clipboard";
+import { ChatMedia } from "../../components/ChatMedia";
+import { VoiceNote } from "../../components/VoiceNote";
+import { pickMedia, releasePickedMedia } from "../../lib/media";
+import type { ImagePickerAsset } from "expo-image-picker";
 import { BrandMark } from "../../components/WelcomeBrand";
 import { useAppearance } from "../../components/AppearanceProvider";
 import { useTheme, themedStyles } from "../../theme";
@@ -57,7 +62,23 @@ function ChatScreen({ id }: { id: string }) {
     [body, setBody] = useState(""),
     [busy, setBusy] = useState(false),
     [snap, setSnap] = useState<any>(null),
-    [attachments, setAttachments] = useState(false);
+    [media, setMedia] = useState<"camera" | ImagePickerAsset | null>(null);
+  const [voice, setVoice] = useState(false),
+    [editing, setEditing] = useState<any>(null),
+    [editBody, setEditBody] = useState("");
+  const [search, setSearch] = useState<string | null>(null),
+    [found, setFound] = useState(0);
+  const [newItems, setNewItems] = useState(false),
+    [boundary, setBoundary] = useState("");
+  const latest = useRef(""),
+    [failed, setFailed] = useState(false);
+  const [replay, setReplay] = useState<{
+    id: string;
+    token: string;
+    until: number;
+  } | null>(null);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const displayed = useRef("");
   const [history, setHistory] = useState<any[]>([]);
   const [more, setMore] = useState(true);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -68,6 +89,11 @@ function ChatScreen({ id }: { id: string }) {
   const [reaction, setReaction] = useState<{
     id: string;
     recipient_reaction?: string;
+    sender: string;
+    body: string;
+    created_at: string;
+    post_id?: string;
+    canEdit?: boolean;
   } | null>(null);
   const [outgoing, setOutgoing] = useState<{ text: string; id: string } | null>(
     null,
@@ -155,6 +181,7 @@ function ChatScreen({ id }: { id: string }) {
         nativeEvent.layoutMeasurement.height -
         nativeEvent.contentOffset.y <
       100;
+    if (followNewest.current) setNewItems(false);
   };
   const pending = useRef<{ text: string; id: string; replyTo?: string } | null>(
     null,
@@ -187,7 +214,11 @@ function ChatScreen({ id }: { id: string }) {
       setSnap(null);
       setBody("");
       pending.current = null;
-      setAttachments(false);
+      setMedia(null);
+      setVoice(false);
+      setEditing(null);
+      setReplay(null);
+      setSearch(null);
     },
     [cancelSentFollow],
   );
@@ -203,6 +234,7 @@ function ChatScreen({ id }: { id: string }) {
       )
         return false;
       if (initialLoad.current) {
+        setBoundary(next.timeline.find((m: any) => m.unread)?.id || "");
         initialLoad.current = false;
         const newest = next.timeline.at(-1);
         if (newest) {
@@ -216,6 +248,16 @@ function ChatScreen({ id }: { id: string }) {
           setFollowSentId(newest.id);
         }
       }
+      const last = next.timeline.at(-1);
+      if (
+        last &&
+        latest.current &&
+        last.id !== latest.current &&
+        last.sender !== account &&
+        !followNewest.current
+      )
+        setNewItems(true);
+      latest.current = last?.id || "";
       cursor.current = next.cursor ?? null;
       setChat(next);
       setError("");
@@ -233,7 +275,7 @@ function ChatScreen({ id }: { id: string }) {
       invalidateAccess(e);
       return false;
     }
-  }, [id, request, invalidateAccess]);
+  }, [id, request, invalidateAccess, account]);
   useEffect(() => {
     const intent = sentFollow.current;
     if (
@@ -293,6 +335,9 @@ function ChatScreen({ id }: { id: string }) {
       });
       return () => {
         focused.current = false;
+        setReplay(null);
+        setMedia(null);
+        setVoice(false);
         cancelSentFollow();
         alive = false;
         generation++;
@@ -314,7 +359,21 @@ function ChatScreen({ id }: { id: string }) {
     if (snap) {
       const old = snap;
       setSnap(null);
-      await request(`/snaps/${old.id}/close`, {}).catch(() => {});
+      setRemaining(null);
+      const closed = await request(`/snaps/${old.id}/close`, {
+        viewingId: old.viewingId,
+      }).catch(() => null);
+      if (
+        closed?.replayUntil &&
+        old.replayToken &&
+        focused.current &&
+        AppState.currentState === "active"
+      )
+        setReplay({
+          id: old.id,
+          token: old.replayToken,
+          until: Date.parse(closed.replayUntil),
+        });
       void load();
     }
   }, [snap, request, load]);
@@ -332,9 +391,70 @@ function ChatScreen({ id }: { id: string }) {
       listener.remove();
     };
   }, [snap, close]);
+  const ready = useCallback(
+    (ok = true) => {
+      if (!ok || !snap || displayed.current === snap.viewingId) return;
+      displayed.current = snap.viewingId;
+      const until = Math.min(
+        Date.parse(snap.viewUntil),
+        Date.now() + snap.seconds * 1000,
+      );
+      setSnap((v: any) =>
+        v?.viewingId === snap.viewingId
+          ? { ...v, viewUntil: until, started: true }
+          : v,
+      );
+      void request(`/snaps/${snap.id}/start`, {
+        viewingId: snap.viewingId,
+      }).catch(() =>
+        setSnap((v: any) => (v?.viewingId === snap.viewingId ? null : v)),
+      );
+    },
+    [snap, request],
+  );
+  useEffect(() => {
+    if (!snap?.started) return;
+    const tick = () =>
+      setRemaining(
+        Math.max(0, Math.ceil((snap.viewUntil - Date.now()) / 1000)),
+      );
+    tick();
+    const timer = setInterval(tick, 250);
+    return () => clearInterval(timer);
+  }, [snap]);
+  useEffect(() => {
+    if (!replay) return;
+    const timer = setTimeout(
+      () => setReplay(null),
+      Math.max(0, replay.until - Date.now()),
+    );
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state !== "active") setReplay(null);
+    });
+    return () => {
+      clearTimeout(timer);
+      listener.remove();
+    };
+  }, [replay]);
+  const gallery = async () => {
+    const generation = accessGeneration.current;
+    try {
+      const result = await pickMedia(
+        { mediaTypes: ["images", "videos"], quality: 1, videoMaxDuration: 30 },
+        false,
+      );
+      if (result.canceled) return;
+      if (mounted.current && generation === accessGeneration.current)
+        setMedia(result.assets[0]);
+      else releasePickedMedia(result.assets[0]);
+    } catch (e: any) {
+      st.toast(e.message);
+    }
+  };
   const send = async () => {
     if (busy || !body.trim()) return;
     const generation = accessGeneration.current;
+    setFailed(false);
     setBusy(true);
     const message = body.trim();
     if (
@@ -368,6 +488,7 @@ function ChatScreen({ id }: { id: string }) {
           [401, 403, 404].includes(e.status) ||
           e.name === "SessionChangedError";
         if (revoked) invalidateAccess(e);
+        else setFailed(true);
         st.toast(
           revoked ? e.message : e.message + " Your draft is still here.",
         );
@@ -380,19 +501,146 @@ function ChatScreen({ id }: { id: string }) {
     }
   };
   const [options, setOptions] = useState(false);
-  const timeline = chat
-    ? [
-        ...new Map(
-          [...history, ...(chat?.timeline || [])].map((item: any) => [
-            item.id,
-            item,
-          ]),
-        ).values(),
-      ].sort(
-        (a: any, b: any) =>
-          a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
+  const timeline = React.useMemo(
+    () =>
+      chat
+        ? [
+            ...new Map(
+              [...history, ...(chat?.timeline || [])].map((item: any) => [
+                item.id,
+                item,
+              ]),
+            ).values(),
+          ].sort(
+            (a: any, b: any) =>
+              a.created_at.localeCompare(b.created_at) ||
+              a.id.localeCompare(b.id),
+          )
+        : [],
+    [chat, history],
+  );
+  const matches = search?.trim()
+    ? timeline.filter(
+        (m) =>
+          m.type === "message" &&
+          m.body
+            ?.toLocaleLowerCase()
+            .includes(search.trim().toLocaleLowerCase()),
       )
     : [];
+  const seekAttempts = useRef(0);
+  const jump = (messageId: string) => {
+    seekAttempts.current = 0;
+    const index = timeline.findIndex((m) => m.id === messageId);
+    if (index < 0) {
+      void earlier(messageId);
+      return;
+    }
+    cancelSentFollow();
+    followNewest.current = false;
+    conversationScroll.current?.scrollToIndex({
+      index,
+      viewPosition: 0.45,
+      animated: false,
+    });
+  };
+  const [destination, setDestination] = useState("");
+  const earlier = async (messageId?: string) => {
+    if (loadingHistory) return;
+    const generation = accessGeneration.current;
+    setLoadingHistory(true);
+    cancelSentFollow();
+    followNewest.current = false;
+    try {
+      let first = timeline[0],
+        hasMore = more && chat.hasMore;
+      while (first && hasMore) {
+        const result = await request(
+          `/chat/${id}?before=${encodeURIComponent(first.created_at)}&beforeId=${first.id}`,
+        );
+        if (
+          !mounted.current ||
+          generation !== accessGeneration.current ||
+          !focused.current
+        )
+          return;
+        setHistory((old) => [...result.timeline, ...old]);
+        hasMore = result.hasMore;
+        setMore(hasMore);
+        if (!messageId) return;
+        if (result.timeline.some((m: any) => m.id === messageId)) {
+          setDestination(messageId);
+          return;
+        }
+        first = result.timeline[0];
+      }
+      if (messageId) st.toast("Original message unavailable.");
+    } catch (e: any) {
+      invalidateAccess(e);
+      st.toast(e.message);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+  useEffect(() => {
+    if (!destination) return;
+    const index = timeline.findIndex((m) => m.id === destination);
+    if (index < 0) return;
+    const timer = setTimeout(() => {
+      setDestination("");
+      conversationScroll.current?.scrollToIndex({
+        index,
+        viewPosition: 0.45,
+        animated: false,
+      });
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [destination, timeline]);
+  const change = async (action: "edit" | "unsend", messageId: string) => {
+    try {
+      await request(
+        `/chat/${id}/message`,
+        { id: messageId, action, body: editBody.trim() },
+        "PATCH",
+      );
+      setEditing(null);
+      setReaction(null);
+      setReply(null);
+      setHistory((old) =>
+        old.map((m) =>
+          m.id === messageId
+            ? action === "unsend"
+              ? { ...m, unsent_at: true, body: "", media_id: null }
+              : { ...m, edited_at: true, body: editBody.trim() }
+            : m.reply_to === messageId
+              ? {
+                  ...m,
+                  reply_body:
+                    action === "unsend"
+                      ? "Message removed"
+                      : editBody.trim().slice(0, 120),
+                }
+              : m,
+        ),
+      );
+      await load();
+    } catch (e: any) {
+      invalidateAccess(e);
+      st.toast(e.message);
+    }
+  };
+  const sentMedia = (key: string) => {
+    setVoice(false);
+    setMedia(null);
+    followNewest.current = true;
+    sentFollow.current = {
+      id: key,
+      generation: accessGeneration.current,
+      ready: false,
+    };
+    setFollowSentId(key);
+    void load();
+  };
   return (
     <SafeAreaView
       edges={["top", "bottom"]}
@@ -451,7 +699,92 @@ function ChatScreen({ id }: { id: string }) {
             onPress={() => setOptions(true)}
           />
         </View>
+        {search !== null && (
+          <View style={[s.row, { padding: 8 }]}>
+            <TextInput
+              autoFocus
+              style={styles.input}
+              accessibilityLabel="Search messages"
+              placeholder="Search messages"
+              placeholderTextColor={C.muted}
+              value={search}
+              onChangeText={(v) => {
+                setSearch(v);
+                setFound(0);
+                const term = v.trim().toLocaleLowerCase();
+                const first =
+                  term &&
+                  timeline.find(
+                    (m) =>
+                      m.type === "message" &&
+                      m.body?.toLocaleLowerCase().includes(term),
+                  );
+                if (first) {
+                  cancelSentFollow();
+                  followNewest.current = false;
+                  setDestination(first.id);
+                }
+              }}
+            />
+            <Text style={s.meta}>
+              {matches.length ? Math.min(found + 1, matches.length) : 0}/
+              {matches.length}
+            </Text>
+            <IconButton
+              label="Previous result"
+              name="chevron-up"
+              disabled={!matches.length}
+              onPress={() => {
+                const i = (found + matches.length - 1) % matches.length;
+                setFound(i);
+                jump(matches[i].id);
+              }}
+            />
+            <IconButton
+              label="Next result"
+              name="chevron-down"
+              disabled={!matches.length}
+              onPress={() => {
+                const i = (found + 1) % matches.length;
+                setFound(i);
+                jump(matches[i].id);
+              }}
+            />
+            <IconButton
+              label="Close search"
+              name="close"
+              onPress={() => {
+                setDestination("");
+                setSearch(null);
+              }}
+            />
+          </View>
+        )}
+        {search !== null && chat?.hasMore && more && (
+          <Button
+            compact
+            secondary
+            title={loadingHistory ? "Searching…" : "Search earlier messages"}
+            disabled={loadingHistory}
+            onPress={() => void earlier()}
+          />
+        )}
         <FlatList
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            if (++seekAttempts.current > 3) return;
+            conversationScroll.current?.scrollToOffset({
+              offset: averageItemLength * index,
+              animated: false,
+            });
+            setTimeout(() => {
+              if (focused.current && !userScrolling.current && timeline[index])
+                conversationScroll.current?.scrollToIndex({
+                  index,
+                  viewPosition: 0.45,
+                  animated: false,
+                });
+            }, 180);
+          }}
           {...(Platform.OS === "web"
             ? {
                 // Web wheel/touch scrolling does not emit native drag events.
@@ -494,7 +827,26 @@ function ChatScreen({ id }: { id: string }) {
                   })}
                 </Text>
               )}
+              {item.id === boundary && (
+                <Text
+                  style={[
+                    s.meta,
+                    { alignSelf: "center", color: C.primary, padding: 8 },
+                  ]}
+                >
+                  New messages
+                </Text>
+              )}
+              {matches[found]?.id === item.id && (
+                <Text
+                  style={[s.meta, { color: C.primary, alignSelf: "center" }]}
+                >
+                  Search result ↓
+                </Text>
+              )}
               <ConversationItem
+                onJump={jump}
+                canReplay={replay?.id === item.id}
                 item={item}
                 tools={tools}
                 receipts={!!chat?.receipts && !!st.data?.me.read_receipts}
@@ -512,7 +864,12 @@ function ChatScreen({ id }: { id: string }) {
                   setReply(m);
                   composerRef.current?.focus();
                 }}
-                onReact={setReaction}
+                onReact={(m) =>
+                  setReaction({
+                    ...m,
+                    canEdit: Date.now() - Date.parse(m.created_at) < 900000,
+                  })
+                }
                 target={id}
                 reload={load}
                 updateGame={(next) => {
@@ -534,7 +891,12 @@ function ChatScreen({ id }: { id: string }) {
                 openSnap={async (snapId) => {
                   const generation = accessGeneration.current;
                   try {
-                    const opened = await request(`/snaps/${snapId}/open`, {});
+                    const opened = await request(`/snaps/${snapId}/open`, {
+                      waitForDisplay: true,
+                      replayToken:
+                        replay?.id === snapId ? replay.token : undefined,
+                    });
+                    setReplay(null);
                     if (
                       !mounted.current ||
                       generation !== accessGeneration.current
@@ -545,7 +907,7 @@ function ChatScreen({ id }: { id: string }) {
                       id: snapId,
                     });
                   } catch (e: any) {
-                    invalidateAccess(e);
+                    if (e.status !== 404) invalidateAccess(e);
                     st.toast(e.message);
                   }
                   void load();
@@ -653,30 +1015,7 @@ function ChatScreen({ id }: { id: string }) {
                         }
                         secondary
                         disabled={loadingHistory}
-                        onPress={async () => {
-                          const generation = accessGeneration.current;
-                          cancelSentFollow();
-                          followNewest.current = false;
-                          setLoadingHistory(true);
-                          try {
-                            const first = history[0] || chat.timeline[0];
-                            const result = await request(
-                              `/chat/${id}?before=${encodeURIComponent(first.created_at)}&beforeId=${first.id}`,
-                            );
-                            if (
-                              !mounted.current ||
-                              generation !== accessGeneration.current
-                            )
-                              return;
-                            setHistory((old) => [...result.timeline, ...old]);
-                            setMore(result.hasMore);
-                          } catch (e: any) {
-                            invalidateAccess(e);
-                            st.toast(e.message);
-                          } finally {
-                            if (mounted.current) setLoadingHistory(false);
-                          }
-                        }}
+                        onPress={() => void earlier()}
                       />
                     </View>
                   )}
@@ -696,61 +1035,174 @@ function ChatScreen({ id }: { id: string }) {
         {chat && (
           <BottomSheet
             visible={!!reaction}
-            title="React to message"
+            title="Message"
             onClose={() => setReaction(null)}
           >
-            <View style={[s.row, { justifyContent: "space-around" }]}>
-              {Object.entries({
-                heart: "❤️",
-                laugh: "😄",
-                surprise: "😮",
-                cheer: "🙌",
-              }).map(([name, glyph]) => (
-                <Pressable
-                  key={name}
-                  accessibilityRole="button"
-                  accessibilityLabel={name}
-                  accessibilityState={{
-                    selected: reaction?.recipient_reaction === name,
-                  }}
-                  style={{
-                    padding: 14,
-                    borderRadius: 28,
-                    backgroundColor:
-                      reaction?.recipient_reaction === name
-                        ? C.blush
-                        : C.surface,
-                  }}
-                  onPress={async () => {
-                    if (!reaction) return;
+            {reaction?.sender !== account && (
+              <View style={[s.row, { justifyContent: "space-around" }]}>
+                {Object.entries({
+                  heart: "❤️",
+                  laugh: "😄",
+                  surprise: "😮",
+                  cheer: "🙌",
+                }).map(([name, glyph]) => (
+                  <Pressable
+                    key={name}
+                    accessibilityRole="button"
+                    accessibilityLabel={name}
+                    accessibilityState={{
+                      selected: reaction?.recipient_reaction === name,
+                    }}
+                    style={{
+                      padding: 14,
+                      borderRadius: 28,
+                      backgroundColor:
+                        reaction?.recipient_reaction === name
+                          ? C.blush
+                          : C.surface,
+                    }}
+                    onPress={async () => {
+                      if (!reaction) return;
+                      setReaction(null);
+                      const next =
+                        reaction.recipient_reaction === name ? null : name;
+                      try {
+                        await request(
+                          `/chat/${id}/reaction`,
+                          { id: reaction.id, reaction: next },
+                          "PATCH",
+                        );
+                        setHistory((old) =>
+                          old.map((m) =>
+                            m.id === reaction.id
+                              ? { ...m, recipient_reaction: next }
+                              : m,
+                          ),
+                        );
+                        await load();
+                      } catch (e: any) {
+                        invalidateAccess(e);
+                        st.toast(e.message);
+                      }
+                    }}
+                  >
+                    <Text style={{ fontSize: 26 }}>{glyph}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {reaction && (
+              <View style={{ gap: 8 }}>
+                <Button
+                  secondary
+                  compact
+                  title="Reply"
+                  onPress={() => {
+                    setReply(reaction);
                     setReaction(null);
-                    const next =
-                      reaction.recipient_reaction === name ? null : name;
-                    try {
-                      await request(
-                        `/chat/${id}/reaction`,
-                        { id: reaction.id, reaction: next },
-                        "PATCH",
-                      );
-                      setHistory((old) =>
-                        old.map((m) =>
-                          m.id === reaction.id
-                            ? { ...m, recipient_reaction: next }
-                            : m,
-                        ),
-                      );
-                      await load();
-                    } catch (e: any) {
-                      invalidateAccess(e);
-                      st.toast(e.message);
-                    }
+                    composerRef.current?.focus();
                   }}
-                >
-                  <Text style={{ fontSize: 26 }}>{glyph}</Text>
-                </Pressable>
-              ))}
-            </View>
+                />
+                {!!reaction.body && (
+                  <Button
+                    secondary
+                    compact
+                    title="Copy"
+                    onPress={() => {
+                      void Clipboard.setStringAsync(reaction.body)
+                        .then(() => st.toast("Copied"))
+                        .catch(() => st.toast("Couldn’t copy message."));
+                      setReaction(null);
+                    }}
+                  />
+                )}
+                {reaction.sender === account && (
+                  <>
+                    {!reaction.post_id &&
+                      !!reaction.body &&
+                      reaction.canEdit && (
+                        <Button
+                          secondary
+                          compact
+                          title="Edit"
+                          onPress={() => {
+                            setEditing(reaction);
+                            setEditBody(reaction.body);
+                            setReaction(null);
+                          }}
+                        />
+                      )}
+                    <Button
+                      secondary
+                      compact
+                      title="Unsend"
+                      onPress={() => {
+                        setEditing({ ...reaction, remove: true });
+                        setReaction(null);
+                      }}
+                    />
+                  </>
+                )}
+              </View>
+            )}
           </BottomSheet>
+        )}
+        {editing && (
+          <BottomSheet
+            visible
+            title={editing.remove ? "Unsend this message?" : "Edit message"}
+            onClose={() => setEditing(null)}
+          >
+            {editing.remove ? (
+              <Text style={s.body}>
+                This removes it for both of you. They may already have seen it.
+              </Text>
+            ) : (
+              <TextInput
+                autoFocus
+                accessibilityLabel="Edit message"
+                style={styles.input}
+                value={editBody}
+                maxLength={2000}
+                onChangeText={setEditBody}
+              />
+            )}
+            <Button
+              title={editing.remove ? "Unsend for both" : "Save changes"}
+              disabled={!editing.remove && !editBody.trim()}
+              onPress={() =>
+                void change(editing.remove ? "unsend" : "edit", editing.id)
+              }
+            />
+          </BottomSheet>
+        )}
+        {newItems && (
+          <Button
+            title="New messages ↓"
+            compact
+            secondary
+            onPress={() => {
+              followNewest.current = true;
+              setNewItems(false);
+              followEnd();
+            }}
+          />
+        )}
+        {failed && !!body.trim() && (
+          <Pressable
+            style={{
+              alignSelf: "flex-end",
+              padding: 12,
+              borderRadius: 16,
+              backgroundColor: C.blush,
+            }}
+            onPress={() => void send()}
+          >
+            <Text style={s.body} numberOfLines={2}>
+              {body}
+            </Text>
+            <Text style={s.small}>Not sent · Tap to retry</Text>
+          </Pressable>
         )}
         {chat && reply && (
           <View
@@ -805,15 +1257,16 @@ function ChatScreen({ id }: { id: string }) {
           <View style={styles.composer}>
             <IconButton
               name="add"
-              label="Conversation actions"
+              label="Choose photo or video"
               variant="soft"
-              onPress={() => setAttachments(true)}
+              onPress={() => void gallery()}
             />
             <TextInput
               ref={composerRef}
               accessibilityLabel="A thought, a question, a hello…"
               value={body}
               onChangeText={(v) => {
+                setFailed(false);
                 setBody(v);
                 if (
                   tools &&
@@ -836,52 +1289,55 @@ function ChatScreen({ id }: { id: string }) {
                 name="arrow-up"
                 label={t("Send message")}
                 variant="primary"
-                disabled={busy || !body.trim()}
+                disabled={busy}
                 onPress={() => void send()}
               />
             ) : (
               <IconButton
-                name="camera-outline"
-                label="Chat camera"
-                onPress={() =>
-                  router.push({
-                    pathname: "/compose",
-                    params: { kind: "snap", target: id, camera: "photo" },
-                  })
-                }
+                name="mic-outline"
+                label="Record voice note"
+                onPress={() => setVoice(true)}
               />
             )}
-            {!!body.trim() && (
-              <IconButton
-                name="camera-outline"
-                label="Chat camera"
-                onPress={() =>
-                  router.push({
-                    pathname: "/compose",
-                    params: { kind: "snap", target: id, camera: "photo" },
-                  })
-                }
-              />
-            )}
+            <IconButton
+              name="camera-outline"
+              label="Chat camera"
+              variant="primary"
+              onPress={() => setMedia("camera")}
+            />
           </View>
         )}
       </KeyboardAvoidingView>
+      {chat && media && (
+        <ChatMedia
+          target={id}
+          name={chat.person.name}
+          initial={media}
+          onCancel={() => setMedia(null)}
+          onSent={sentMedia}
+        />
+      )}
+      {chat && voice && (
+        <VoiceNote
+          target={id}
+          onCancel={() => setVoice(false)}
+          onSent={sentMedia}
+        />
+      )}
       <BottomSheet
-        visible={attachments}
-        onClose={() => setAttachments(false)}
-        title="A little more together"
+        visible={options}
+        onClose={() => setOptions(false)}
+        title="Conversation"
       >
         <View style={{ gap: 12 }}>
           <Button
-            title="Photo or video"
+            title="Search conversation"
             secondary
-            icon="images-outline"
+            icon="search-outline"
             onPress={() => {
-              setAttachments(false);
-              router.push({
-                pathname: "/compose",
-                params: { kind: "message", target: id },
-              });
+              setOptions(false);
+              setSearch("");
+              setFound(0);
             }}
           />
           <Button
@@ -889,7 +1345,7 @@ function ChatScreen({ id }: { id: string }) {
             secondary
             icon="dice-outline"
             onPress={() => {
-              setAttachments(false);
+              setOptions(false);
               router.push({ pathname: "/games", params: { target: id } });
             }}
           />
@@ -898,18 +1354,28 @@ function ChatScreen({ id }: { id: string }) {
             secondary
             icon="calendar-outline"
             onPress={() => {
-              setAttachments(false);
+              setOptions(false);
               router.push({ pathname: "/plan", params: { target: id } });
             }}
           />
-        </View>
-      </BottomSheet>
-      <BottomSheet
-        visible={options}
-        onClose={() => setOptions(false)}
-        title="Conversation"
-      >
-        <View style={{ gap: 12 }}>
+          <Button
+            title={chat?.muted ? "Unmute conversation" : "Mute conversation"}
+            secondary
+            icon="notifications-off-outline"
+            onPress={async () => {
+              try {
+                await request(
+                  `/chat/${id}/preferences`,
+                  { muted: !chat.muted },
+                  "PATCH",
+                );
+                setOptions(false);
+                await load();
+              } catch (e: any) {
+                st.toast(e.message);
+              }
+            }}
+          />
           <Button
             title="View profile"
             secondary
@@ -1023,7 +1489,10 @@ function ChatScreen({ id }: { id: string }) {
               <Text style={s.h2}>
                 {chat?.person.name || "A moment for you"}
               </Text>
-              <Text style={s.small}>View once · up to 30 seconds</Text>
+              <Text style={s.small}>
+                {remaining === null ? "Loading…" : `${remaining}s remaining`} ·
+                Screenshots are possible
+              </Text>
             </View>
             <IconButton
               name="close"
@@ -1035,6 +1504,8 @@ function ChatScreen({ id }: { id: string }) {
             <View style={styles.snapContent}>
               {snap.kind === "video" ? (
                 <StoryPlayer
+                  onReady={ready}
+                  onEnd={() => void close()}
                   item={{
                     id: snap.id,
                     media_id: snap.mediaId,
@@ -1045,6 +1516,7 @@ function ChatScreen({ id }: { id: string }) {
               ) : (
                 <PrivateImage
                   id={snap.mediaId}
+                  onLoad={() => ready()}
                   style={styles.snapPhoto}
                   resizeMode="contain"
                 />
@@ -1056,6 +1528,18 @@ function ChatScreen({ id }: { id: string }) {
               )}
             </View>
           )}
+          <Button
+            compact
+            secondary
+            title="Report Snap"
+            onPress={() => {
+              void close();
+              router.push({
+                pathname: "/safety",
+                params: { target: id, context: "chat" },
+              });
+            }}
+          />
           <Text style={styles.snapHint}>
             Closing ends this viewing session.
           </Text>

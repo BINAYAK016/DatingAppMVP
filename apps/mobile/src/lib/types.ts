@@ -14,6 +14,8 @@ export type Person = {
   demo: boolean;
   followed?: boolean;
   preview?: string;
+  pinned?: boolean;
+  muted?: boolean;
   last_message_at?: string | null;
   unread?: number;
   languages: string[];

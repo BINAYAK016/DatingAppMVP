@@ -51,6 +51,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-router",
     "expo-secure-store",
     "expo-video",
+    "expo-asset",
+    [
+      "expo-camera",
+      {
+        cameraPermission: "Take photos and videos in chat.",
+        microphonePermission: "Record audio with video Snaps.",
+      },
+    ],
+    [
+      "expo-audio",
+      {
+        microphonePermission: "Record voice notes for your matches.",
+        enableBackgroundPlayback: false,
+      },
+    ],
     "expo-notifications",
     [
       "expo-build-properties",

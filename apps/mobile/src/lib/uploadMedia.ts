@@ -8,6 +8,7 @@ export async function uploadMedia(
   original: ImagePickerAsset,
   progress: (fraction: number) => void,
   signal: AbortSignal,
+  edits?: string,
 ): Promise<Uploaded> {
   if (signal.aborted) throw new Error("Upload cancelled.");
   if ((original.fileSize || 0) > 20 * 1024 * 1024)
@@ -42,7 +43,7 @@ export async function uploadMedia(
       }
     }
     if (signal.aborted) throw new Error("Upload cancelled.");
-    return await sendMedia(url, session, asset, progress, signal);
+    return await sendMedia(url, session, asset, progress, signal, edits);
   } finally {
     if (temporary && temporary !== original.uri)
       await removeTemporaryMedia(temporary);

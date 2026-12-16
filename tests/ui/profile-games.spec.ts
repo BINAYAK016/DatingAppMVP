@@ -86,9 +86,7 @@ async function openChat(page: Page) {
     .click();
 }
 async function conversationAction(page: Page, name: string) {
-  await page
-    .getByRole("button", { name: "Conversation actions", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Chat options", exact: true }).click();
   await page.getByRole("button", { name, exact: true }).last().click();
 }
 

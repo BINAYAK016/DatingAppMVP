@@ -1,3 +1,4 @@
+import { VoicePlayer } from "./VoiceNote";
 import { useTheme, themedStyles } from "../theme";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -22,6 +23,8 @@ export function ConversationItem({
   receipts,
   onReply,
   onReact,
+  onJump,
+  canReplay,
   target,
   reload,
   openSnap,
@@ -32,6 +35,8 @@ export function ConversationItem({
   tools?: boolean;
   receipts?: boolean;
   onReply?: (item: any) => void;
+  onJump?: (id: string) => void;
+  canReplay?: boolean;
   onReact?: (item: any) => void;
   target: string;
   reload: () => Promise<void | boolean>;
@@ -116,6 +121,21 @@ export function ConversationItem({
     };
   }, [appearance, mine, m.id, m.type, m.created_at, reducedMotion]);
   if (m.type === "message") {
+    if (m.unsent_at)
+      return (
+        <Text
+          style={[
+            s.small,
+            {
+              alignSelf: mine ? "flex-end" : "flex-start",
+              padding: 12,
+              fontStyle: "italic",
+            },
+          ]}
+        >
+          Message removed
+        </Text>
+      );
     const reply = () => onReply?.(m);
     const swipe = PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) =>
@@ -135,11 +155,14 @@ export function ConversationItem({
         ]}
       >
         {!!m.media_id &&
-          (m.kind === "image" ? (
+          (m.kind === "audio" ? (
+            <VoicePlayer mediaId={m.media_id} peaks={m.waveform || []} />
+          ) : m.kind === "image" ? (
             <>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Expand shared photo"
+                onLongPress={() => onReact?.(m)}
                 onPress={() => setViewPhoto(true)}
               >
                 <Media id={m.media_id} kind={m.kind} />
@@ -163,6 +186,8 @@ export function ConversationItem({
           ))}
         {!!m.reply_to && (
           <Text
+            accessibilityRole="button"
+            onPress={() => onJump?.(m.reply_to)}
             numberOfLines={2}
             style={[
               s.small,
@@ -185,7 +210,7 @@ export function ConversationItem({
               mine ? "Reply to this message" : "Reply or hold to react"
             }
             onPress={reply}
-            onLongPress={() => (mine ? reply() : onReact?.(m))}
+            onLongPress={() => onReact?.(m)}
           >
             <Text style={m.body ? styles.message : s.small}>
               {m.body || "Reply to attachment"}
@@ -216,13 +241,14 @@ export function ConversationItem({
         {!m.post_id && !m.body && !m.media_id && (
           <Text style={s.small}>This attachment is no longer available.</Text>
         )}
+        {m.edited_at && <Text style={s.meta}>Edited</Text>}
         {!grouped && (
           <Text style={[styles.time, { textAlign: mine ? "right" : "left" }]}>
             {new Date(m.created_at).toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
             })}
-            {mine ? (receipts && m.read_at ? "  ·  Read" : "  ·  Sent") : ""}
+            {mine ? (receipts && m.read_at ? "  ·  Seen" : "  ·  Sent") : ""}
           </Text>
         )}
       </Animated.View>
@@ -233,9 +259,20 @@ export function ConversationItem({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          m.opened_at ? "Snap opened" : mine ? "Your snap sent" : "Open snap"
+          canReplay
+            ? "Replay snap"
+            : m.replayed_at
+              ? "Snap replayed"
+              : m.opened_at
+                ? "Snap opened"
+                : m.expired
+                  ? "Snap expired"
+                  : mine
+                    ? "Your snap sent"
+                    : "Open snap"
         }
-        disabled={!!m.opened_at || mine}
+        disabled={mine || m.expired || (!!m.opened_at && !canReplay)}
+        testID={`snap-${m.id}`}
         onPress={() => openSnap(m.id)}
         style={[styles.snap, { alignSelf: mine ? "flex-end" : "flex-start" }]}
       >
@@ -248,21 +285,28 @@ export function ConversationItem({
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={styles.snapTitle}>
-            {m.opened_at
-              ? "Snap opened"
-              : mine
-                ? "Your snap is on its way"
-                : "A little moment for you"}
+            {canReplay
+              ? "Replay once"
+              : m.replayed_at
+                ? "Replayed"
+                : m.opened_at
+                  ? "Opened"
+                  : m.expired
+                    ? "Expired"
+                    : mine
+                      ? "Snap sent"
+                      : "New Snap"}
           </Text>
           <Text style={s.small}>
-            {m.opened_at
-              ? "This moment has passed"
-              : mine
-                ? "Waiting to be opened · view once"
-                : "View once · screenshots are possible"}
+            {canReplay
+              ? "Available briefly in this chat"
+              : m.opened_at || m.expired
+                ? "This moment has passed"
+                : (m.replay_allowed ? "One replay" : "View once") +
+                  " · screenshots are possible"}
           </Text>
         </View>
-        {!m.opened_at && !mine && (
+        {(canReplay || (!m.opened_at && !m.expired && !mine)) && (
           <Icon name="chevron-forward" size={16} color={C.brandTextOnTint} />
         )}
       </Pressable>

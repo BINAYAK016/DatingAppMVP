@@ -65,9 +65,7 @@ test("two matches explicitly become ready, invite, accept and reveal a live game
         await client
           .getByRole("button", { name: `Chat with ${name}`, exact: true })
           .click();
-        await client
-          .getByLabel("Conversation actions", { exact: true })
-          .click();
+        await client.getByLabel("Chat options", { exact: true }).click();
         await client
           .getByRole("button", { name: "Play together", exact: true })
           .last()
@@ -201,7 +199,7 @@ test("four core areas, Discover landing and match-only stories", async ({
     .getByRole("button", { name: "Chat with Anaya", exact: true })
     .click();
   await expect(page.getByLabel("Chat camera", { exact: true })).toBeVisible();
-  await page.getByLabel("Conversation actions", { exact: true }).click();
+  await page.getByLabel("Chat options", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Play together", exact: true }).last(),
   ).toBeVisible();
