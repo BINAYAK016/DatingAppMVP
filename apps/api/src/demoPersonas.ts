@@ -28,8 +28,8 @@ export type DemoPersona = {
   profile: DemoProfile;
 };
 export function id(index: number): string {
-  if (!Number.isInteger(index) || index < 1 || index > 30)
-    throw new Error("Demo persona index must be between 1 and 30.");
+  if (!Number.isInteger(index) || index < 1 || index > 36)
+    throw new Error("Demo persona index must be between 1 and 36.");
   return `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 }
 export const demoIds = Array.from({ length: 30 }, (_, index) => id(index + 1));
@@ -810,6 +810,78 @@ export const demoPersonas: DemoPersona[] = [
     },
   }),
 ];
+// The original thirty-person QA catalog remains stable. The photographic
+// test catalog adds two people per group, for twelve in each group.
+export const extraDemoPersonas: DemoPersona[] = [
+  {
+    ...demoPersonas[5],
+    id: id(31),
+    index: 31,
+    profile: {
+      ...demoPersonas[5].profile,
+      name: "Sagar",
+      bio: "Coffee, long walks and a good story. Always curious about a new trail.",
+      prompt: "Tell me about the place you keep going back to.",
+    },
+  },
+  {
+    ...demoPersonas[6],
+    id: id(32),
+    index: 32,
+    profile: {
+      ...demoPersonas[6].profile,
+      name: "Nabin",
+      bio: "Weekend cyclist and enthusiastic home cook. Looking for someone to explore with.",
+      prompt: "My ideal Sunday starts with a slow breakfast.",
+    },
+  },
+  {
+    ...demoPersonas[13],
+    id: id(33),
+    index: 33,
+    profile: {
+      ...demoPersonas[13].profile,
+      name: "Tara",
+      bio: "Garden walks, small bookshops and music after the rain.",
+      prompt: "A little kindness makes any day better.",
+    },
+  },
+  {
+    ...demoPersonas[14],
+    id: id(34),
+    index: 34,
+    profile: {
+      ...demoPersonas[14].profile,
+      name: "Diya",
+      bio: "I collect recipes and find excuses to visit a new cafe.",
+      prompt: "Show me your favourite corner of the city.",
+    },
+  },
+  {
+    ...demoPersonas[27],
+    id: id(35),
+    index: 35,
+    profile: {
+      ...demoPersonas[27].profile,
+      name: "Kiran",
+      bio: "Sketchbooks, live music and spontaneous weekend plans.",
+      prompt: "Let's trade the songs that make a walk feel like a movie.",
+    },
+  },
+  {
+    ...demoPersonas[23],
+    id: id(36),
+    index: 36,
+    profile: {
+      ...demoPersonas[23].profile,
+      name: "Aashi",
+      bio: "Art galleries and quiet adventures. I make very good tea.",
+      prompt: "The best conversations usually start with something small.",
+    },
+  },
+];
+export const expandedDemoPersonas = [...demoPersonas, ...extraDemoPersonas];
+export const expandedDemoIds = expandedDemoPersonas.map((p) => p.id);
 export const personas = demoPersonas;
 
 export type DemoEligibilityContext = {

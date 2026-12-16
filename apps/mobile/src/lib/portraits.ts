@@ -19,6 +19,13 @@ const catalog = new Map<string, [ImageSourcePropType, ImageSourcePropType]>([
     ],
   ],
   [
+    "10000000-0000-4000-8000-000000000003",
+    [
+      require("../../assets/portraits/samira.jpg"),
+      require("../../assets/portraits/samira-small.jpg"),
+    ],
+  ],
+  [
     "10000000-0000-4000-8000-000000000004",
     [
       require("../../assets/portraits/rohan.jpg"),
@@ -33,6 +40,139 @@ const catalog = new Map<string, [ImageSourcePropType, ImageSourcePropType]>([
     ],
   ],
   [
+    "10000000-0000-4000-8000-000000000006",
+    [
+      require("../../assets/portraits/dev.jpg"),
+      require("../../assets/portraits/dev-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000007",
+    [
+      require("../../assets/portraits/ishan.jpg"),
+      require("../../assets/portraits/ishan-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000008",
+    [
+      require("../../assets/portraits/pranav.jpg"),
+      require("../../assets/portraits/pranav-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000009",
+    [
+      require("../../assets/portraits/milan.jpg"),
+      require("../../assets/portraits/milan-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000010",
+    [
+      require("../../assets/portraits/sujan.jpg"),
+      require("../../assets/portraits/sujan-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000011",
+    [
+      require("../../assets/portraits/kabir.jpg"),
+      require("../../assets/portraits/kabir-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000012",
+    [
+      require("../../assets/portraits/yug.jpg"),
+      require("../../assets/portraits/yug-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000013",
+    [
+      require("../../assets/portraits/tarin.jpg"),
+      require("../../assets/portraits/tarin-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000014",
+    [
+      require("../../assets/portraits/meera.jpg"),
+      require("../../assets/portraits/meera-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000015",
+    [
+      require("../../assets/portraits/riya.jpg"),
+      require("../../assets/portraits/riya-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000016",
+    [
+      require("../../assets/portraits/aditi.jpg"),
+      require("../../assets/portraits/aditi-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000017",
+    [
+      require("../../assets/portraits/saanvi.jpg"),
+      require("../../assets/portraits/saanvi-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000018",
+    [
+      require("../../assets/portraits/kavya.jpg"),
+      require("../../assets/portraits/kavya-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000019",
+    [
+      require("../../assets/portraits/pema.jpg"),
+      require("../../assets/portraits/pema-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000020",
+    [
+      require("../../assets/portraits/reva.jpg"),
+      require("../../assets/portraits/reva-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000021",
+    [
+      require("../../assets/portraits/arin.jpg"),
+      require("../../assets/portraits/arin-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000022",
+    [
+      require("../../assets/portraits/neel.jpg"),
+      require("../../assets/portraits/neel-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000023",
+    [
+      require("../../assets/portraits/lumi.jpg"),
+      require("../../assets/portraits/lumi-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000024",
+    [
+      require("../../assets/portraits/zoya.jpg"),
+      require("../../assets/portraits/zoya-small.jpg"),
+    ],
+  ],
+  [
     "10000000-0000-4000-8000-000000000025",
     [
       require("../../assets/portraits/sora.jpg"),
@@ -40,10 +180,80 @@ const catalog = new Map<string, [ImageSourcePropType, ImageSourcePropType]>([
     ],
   ],
   [
+    "10000000-0000-4000-8000-000000000026",
+    [
+      require("../../assets/portraits/esha.jpg"),
+      require("../../assets/portraits/esha-small.jpg"),
+    ],
+  ],
+  [
     "10000000-0000-4000-8000-000000000027",
     [
       require("../../assets/portraits/tavi.jpg"),
       require("../../assets/portraits/tavi-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000028",
+    [
+      require("../../assets/portraits/rio.jpg"),
+      require("../../assets/portraits/rio-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000029",
+    [
+      require("../../assets/portraits/noor.jpg"),
+      require("../../assets/portraits/noor-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000030",
+    [
+      require("../../assets/portraits/avi.jpg"),
+      require("../../assets/portraits/avi-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000031",
+    [
+      require("../../assets/portraits/sagar.jpg"),
+      require("../../assets/portraits/sagar-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000032",
+    [
+      require("../../assets/portraits/nabin.jpg"),
+      require("../../assets/portraits/nabin-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000033",
+    [
+      require("../../assets/portraits/tara.jpg"),
+      require("../../assets/portraits/tara-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000034",
+    [
+      require("../../assets/portraits/diya.jpg"),
+      require("../../assets/portraits/diya-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000035",
+    [
+      require("../../assets/portraits/kiran.jpg"),
+      require("../../assets/portraits/kiran-small.jpg"),
+    ],
+  ],
+  [
+    "10000000-0000-4000-8000-000000000036",
+    [
+      require("../../assets/portraits/aashi.jpg"),
+      require("../../assets/portraits/aashi-small.jpg"),
     ],
   ],
 ]);

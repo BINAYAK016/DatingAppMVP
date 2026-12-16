@@ -13,8 +13,9 @@ import { queueMediaDeletion } from "./media";
 import {
   DemoEligibilityContext,
   demoEntityId,
-  demoIds,
+  expandedDemoIds as demoIds,
   demoPersonas,
+  expandedDemoPersonas,
   id,
 } from "./demoPersonas";
 import { DemoMediaPreparationError, ensureDemoMedia } from "./demoMedia";
@@ -51,7 +52,7 @@ export function demoConfig() {
     version: DEMO_WORLD_VERSION,
     synthetic: true,
     groups: portraitsEnabled()
-      ? { men: 2, women: 2, lgbtq: 2 }
+      ? { men: 12, women: 12, lgbtq: 12 }
       : { men: 10, women: 10, lgbtq: 10 },
     groupLabels: { men: "Men", women: "Women", lgbtq: "LGBTQ+ / Other" },
     resetShared: true,
@@ -77,7 +78,7 @@ export async function demoUsersPage(query: unknown = {}) {
       const decoded = z
         .object({
           v: z.literal(1),
-          after: z.number().int().min(1).max(30),
+          after: z.number().int().min(1).max(36),
           group: z.string(),
         })
         .strict()
@@ -90,7 +91,7 @@ export async function demoUsersPage(query: unknown = {}) {
       throw new BadRequestException("Choose a valid demo profile page.");
     }
   }
-  const wanted = demoPersonas.filter(
+  const wanted = expandedDemoPersonas.filter(
     (p) =>
       activeDemoIds().includes(p.id) &&
       (!input.group || p.selectorGroup === input.group) &&
@@ -371,9 +372,19 @@ async function clearActivity(db: DB) {
     [demoIds],
   );
 }
-async function restoreProfiles(db: DB, assets: Assets, anchor: Date) {
-  for (const persona of demoPersonas) {
+async function restoreProfiles(
+  db: DB,
+  assets: Assets,
+  anchor: Date,
+  onlyMissing = false,
+) {
+  for (const persona of expandedDemoPersonas) {
     if (!activeDemoIds().includes(persona.id)) continue;
+    if (
+      onlyMissing &&
+      (await one(db, "SELECT 1 FROM users WHERE id=$1", [persona.id]))
+    )
+      continue;
     const p = persona.profile;
     await db.query(
       `INSERT INTO users(id,email,password_hash,name,birth_date,city,bio,intent,interests,prompt,gender,preferences,color,demo,languages,hobbies,profession,education,lifestyle,email_verified_at,adult_declared_at,onboarded_at,onboarding_step,notifications,push_token,created_at)
@@ -839,18 +850,6 @@ async function restore(
     "SELECT id,path FROM media WHERE owner=ANY($1::uuid[])",
     [demoIds],
   );
-  // Never turn the full QA fixture into a small catalog by clearing it.
-  if (
-    portraitsEnabled() &&
-    (await one(
-      db,
-      "SELECT 1 FROM users WHERE demo AND id=ANY($1::uuid[]) AND NOT (id=ANY($2::uuid[]))",
-      [demoIds, portraitIds],
-    ))
-  )
-    throw new ConflictException(
-      "Use a separate empty demo database for the six-profile catalog.",
-    );
   await clearActivity(db);
   await restoreProfiles(db, assets, anchor);
   const scenarios = await restoreRelationships(db, anchor);
@@ -869,7 +868,7 @@ async function restore(
         [
           demoEntityId("post", owner),
           owner,
-          notes[i],
+          notes[i % notes.length],
           demoEntityId("portrait-post", i),
           new Date(anchor.getTime() - (i + 1) * 3600000),
         ],
@@ -879,7 +878,7 @@ async function restore(
         [
           demoEntityId("story", owner),
           owner,
-          notes[i],
+          notes[i % notes.length],
           new Date(anchor.getTime() + 86400000),
           anchor,
         ],
@@ -932,9 +931,13 @@ async function restore(
     scenarios,
     inventory: portraitsEnabled()
       ? {
-          profiles: demoInventory.profiles.filter((p) =>
-            portraitIds.includes(p.id),
-          ),
+          profiles: expandedDemoPersonas
+            .map((p) => ({
+              id: p.id,
+              name: p.profile.name,
+              group: p.selectorGroup,
+            }))
+            .filter((p) => portraitIds.includes(p.id)),
           matches: scenarios.filter((s) => s.state === "matched"),
         }
       : {
@@ -996,8 +999,35 @@ export async function initializeDemoWorld() {
       db,
       "SELECT version FROM demo_world_metadata WHERE singleton",
     );
-    if (current && current.version >= DEMO_WORLD_VERSION)
+    if (current && current.version >= DEMO_WORLD_VERSION) {
+      if (portraitsEnabled()) {
+        // Add missing synthetic people without resetting old demo activity,
+        // normal accounts, media, sessions or preferences.
+        await verifyScope(db);
+        const count = await worldTx(db, async (client) => {
+          const before = await one(
+            client,
+            "SELECT count(*)::int AS n FROM users WHERE demo AND id=ANY($1::uuid[])",
+            [portraitIds],
+          );
+          await restoreProfiles(
+            client,
+            {
+              all: [],
+              profiles: new Map(),
+              get: () => {
+                throw new Error("No media needed for packaged portraits.");
+              },
+            },
+            new Date(),
+            true,
+          );
+          return portraitIds.length - before.n;
+        });
+        return { initialized: count > 0, added: count };
+      }
       return { initialized: false };
+    }
     await verifyScope(db);
     const generation = `v${DEMO_WORLD_VERSION}-${randomUUID()}`;
     const assets = await prepareAssets(generation, db);

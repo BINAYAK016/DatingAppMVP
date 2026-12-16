@@ -134,7 +134,7 @@ function DemoSelector() {
             Explore with a fictional profile.
           </Text>
           <Text style={[s.small, { marginBottom: 12 }]}>
-            Six fictional adults with AI-generated portraits. No signup needed.
+            Fictional adults with AI-generated portraits. No signup needed.
           </Text>
           <Text
             style={[

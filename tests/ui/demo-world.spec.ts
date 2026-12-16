@@ -157,6 +157,8 @@ async function worldFixture(
       return reply({ csrfToken: `synthetic-demo-${id}` });
     }
     if (path === "/state") return reply(state());
+    if (path === "/recaps") return reply([]);
+    if (path === "/nearby") return reply({ enabled:false, area:null, posts:[], nearby:false });
     if (path === "/demo/reset") {
       resets.push(request.postDataJSON());
       if (resetGate) await resetGate;

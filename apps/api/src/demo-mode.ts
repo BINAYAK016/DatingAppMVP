@@ -1,7 +1,7 @@
-import { demoIds, id } from "./demoPersonas";
+import { demoIds, expandedDemoIds } from "./demoPersonas";
 
 export const portraitsEnabled = () => process.env.DEMO_CATALOG === "portraits";
-export const portraitIds = [1, 2, 4, 5, 25, 27].map((index) => id(index));
+export const portraitIds = expandedDemoIds;
 export const activeDemoIds = () => (portraitsEnabled() ? portraitIds : demoIds);
 export function demoModeEnabled() {
   return process.env.DEMO_MODE === "true" && process.env.ENABLE_DEMO === "true";
