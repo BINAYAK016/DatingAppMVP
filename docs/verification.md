@@ -1,5 +1,11 @@
 # Verification record
 
+## EC2 migration permissions, 17 December 2026
+
+- A Docker context with 0700 directories and 0600 files reproduced the EC2 checkout under `umask 077`. With the previous runtime copy instructions, UID 1000 received `EACCES` on schema.sql, migration 015, admin.js and trail.jpg.
+- The fixed image keeps packaged assets root-owned. The node group has read and directory traversal permissions. A build step running as node checks all packaged SQL, admin and demo files for readability and absence of write access and checks media-directory writability before deployment.
+- The local synthetic restore used schema and migration checksums from `edc11b0` through migration 014. The isolated test applied migrations 015–017, expanded 30 demo accounts to 36, and received HTTP 200 for health, readiness and demo configuration with 12 profiles per group. This is local evidence. The EC2 release needs a fresh API image and the normal guarded publication. The mobile bundle is unchanged.
+
 ## Swipe responsiveness, expanded demo accounts and crane welcome, 17 December 2026
 
 - The isolated local API passed 101 tests, including additive expansion to 36 synthetic profiles, idempotent startup, normal-account protection and reset behavior. The discovery queue passed eight tests covering delayed delivery, retry keys, backpressure, authorization failures, receipt validation and session changes.
