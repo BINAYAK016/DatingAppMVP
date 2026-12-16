@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# December UI upgrade on the migrated Sangai beta. Run manually on its Ubuntu VM.
+# Chat and camera upgrade on the migrated Sangai beta. Run manually on its Ubuntu VM.
 # Updates Sangai only. Stripe stays disabled. No DNS or Nginx edits.
 set -euo pipefail
 umask 077
@@ -17,11 +17,11 @@ sudo -n true
 exec 9> "$HOME/.sangai-upgrade.lock"
 flock -n 9 || die 'Another Sangai upgrade is running.'
 [[ -z $(git -C "$repo" status --porcelain) ]] || die 'Repository has local changes; preserve them before upgrading.'
-target=UI_changes_dec152026
+target=feat/chat-camera
 old_branch=$(git -C "$repo" branch --show-current)
 old_commit=$(git -C "$repo" rev-parse HEAD)
 case "$old_branch:$old_commit" in
-  feat/ui-reform:e757ce8d7092a3240c10f3abbae8b681e4a9b592|prod-ready:1d0d4be0d8c5d0b56a2aea37589ce185a2f54e8c|UI-polished:7b415189a5b4ee0449418b0d1196f276574972f5) ;;
+  feat/ui-reform:e757ce8d7092a3240c10f3abbae8b681e4a9b592|prod-ready:1d0d4be0d8c5d0b56a2aea37589ce185a2f54e8c|UI-polished:7b415189a5b4ee0449418b0d1196f276574972f5|UI_changes_dec152026:de19eb68e0c4ddd7741121c440b6b15280caa536|UI_changes_dec152026:59915a854611970e30e7e2d19e805138bb5ff019) ;;
   *) die "Unexpected starting revision $old_branch at $old_commit. Review before upgrading." ;;
 esac
 [[ -L /srv/sangai/web ]] || die 'Expected the existing web release symlink.'
@@ -186,8 +186,8 @@ const db = new Pool({connectionString:p.DATABASE_URL});
 (async()=>{
   const m = await db.query("SELECT name FROM schema_migrations WHERE name='migrations/011_billing.sql'");
   if(m.rowCount !== 1) throw new Error('Billing migration missing');
-  const chat = await db.query("SELECT name FROM schema_migrations WHERE name='migrations/012_conversations.sql'");
-  if(chat.rowCount !== 1) throw new Error('Conversation migration missing');
+  const chat = await db.query("SELECT name FROM schema_migrations WHERE name IN ('migrations/012_conversations.sql','migrations/013_chat_media.sql','migrations/014_voice_waveform.sql')");
+  if(chat.rowCount !== 3) throw new Error('Conversation migration missing');
   const rows = await db.query('SELECT count(*)::int AS total FROM billing_subscriptions');
   if(rows.rows[0].total !== 0) throw new Error('Unexpected existing subscriptions');
   console.log('PASS: billing and conversation migrations; test checkout disabled; no paid subscriptions.');
@@ -212,6 +212,6 @@ ln -s "$config/sangai-compose" "$HOME/.sangai-compose-$$"
 mv -Tf "$HOME/.sangai-compose-$$" "$HOME/sangai-compose"
 success=true
 new_compose ps
-printf '\nSANGAI DECEMBER UI UPDATE VERIFIED (BILLING DISABLED)\nSource: %s\nWeb release: %s\nBackup: %s\nPrivate configuration: %s\n' \
+printf '\nSANGAI CHAT AND CAMERA UPDATE VERIFIED (BILLING DISABLED)\nSource: %s\nWeb release: %s\nBackup: %s\nPrivate configuration: %s\n' \
   "$expected" "$release" "$backup" "$config"
 printf 'Operator command: ~/sangai-compose ps\nNo DNS, Nginx, Parlez or LifeOS changes were made.\n'

@@ -1,5 +1,14 @@
 # Verification record
 
+## Chat and camera, 16 December 2026
+
+- Local preview uses the isolated `sangai-chat` project with `tests/compose.ui.yaml`, the portrait catalog, local Mailpit and disabled push. The web preview on port 8083 proxies the API on port 4510. Docker marked all three services healthy and both proxied health endpoints responded successfully.
+- Both TypeScript checks, mobile lint, 92 API tests and 10 session tests passed. Expo exported web, Android and iOS bundles. The native exports verify bundling only. A new native build is required for the new modules.
+- Chrome passed all 18 tests in `chat-camera.spec.ts`, `web-media.spec.ts` and `profile-games.spec.ts`. These include an in-thread photo edit, draft retention, camera reopening, a recorded text-overlay video, voice note sending, retries, editing and unsending, search, ownership checks, competing replay requests and media access after closing. Camera and microphone inputs were simulated.
+- The gallery defaults to permanent chat media and camera capture defaults to a single view. The optional replay must start within 20 seconds after closing and its token is kept in the open conversation. The server bounds the initial loading allowance to 12 seconds beyond the viewing time. Cleanup detaches expired media and clears captions, retaining status for up to seven days after expiration.
+- Physical camera controls, real-device microphone permissions, interruptions, Android and iOS playback, and low-memory editing still require device verification. Focus and zoom behavior depend on camera support. Screenshot prevention is not promised.
+- EC2 helpers target `feat/chat-camera`, check migrations 012 through 014 and keep billing disabled. Both shell scripts passed syntax checks. No remote activation, live backup rehearsal or rollback was performed in this run.
+
 ## Full membership and appearance verification, 8 December 2026
 
 - The complete Playwright suite passed **111/111** in Chrome against the isolated local stack, including the opt-in visual audit. The audit captured 131 states each at 360, 768 and 1440 pixels without runtime errors or unexpected API requests.
