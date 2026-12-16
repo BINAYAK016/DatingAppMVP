@@ -1,5 +1,13 @@
 # Verification record
 
+## Swipe responsiveness, expanded demo accounts and crane welcome, 17 December 2026
+
+- The isolated local API passed 101 tests, including additive expansion to 36 synthetic profiles, idempotent startup, normal-account protection and reset behavior. The discovery queue passed eight tests covering delayed delivery, retry keys, backpressure, authorization failures, receipt validation and session changes.
+- Mobile lint, API and mobile type checks, and Expo web export passed. All 26 targeted Chrome tests passed against the local preview, including scrolling, Super Like, Undo, match confirmation, chat, Snap, verification, Moments and theme changes. An animated slow-response test reached the fourth card with the second write held. The stack requested a refill only when four cards remained.
+- On a 412 × 915 viewport the cranes converged without shifting the signup button. On a 360 × 680 viewport login remained usable during flight. Reduced motion skipped the animation. The three reusable paper layers together weigh 26,056 bytes.
+- The signed arm64-v8a test APK built successfully. Android signature and manifest checks passed, cleartext traffic is disabled and the target is `https://sangaidev.duckdns.org`. All 234 mobile inputs matched the Android build copy. The Hermes bundle and release map include the crane layers, native gesture implementation and ordered queue. All 72 full-size and thumbnail JPEGs matched their source hashes.
+- EC2 shell syntax and Python parsing were checked locally. No remote activation, physical Android frame-rate measurements or iOS run were performed for this release. See [deployment and test notes](seamless-discovery.md).
+
 ## Admin, selfie verification and private Moments, 16 December 2026
 
 - The isolated `sangai-chat` Docker project runs the updated API on loopback port 4510 with PostgreSQL, local Mailpit, disabled push and persistent fixture volumes. The web preview runs on port 8083. The operator dashboard is available directly at the local API's `/admin` route.

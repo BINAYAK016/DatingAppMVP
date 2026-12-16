@@ -22,6 +22,7 @@ old_branch=$(git -C "$repo" branch --show-current)
 old_commit=$(git -C "$repo" rev-parse HEAD)
 case "$old_branch:$old_commit" in
   feat/ui-reform:e757ce8d7092a3240c10f3abbae8b681e4a9b592|prod-ready:1d0d4be0d8c5d0b56a2aea37589ce185a2f54e8c|UI-polished:7b415189a5b4ee0449418b0d1196f276574972f5|UI_changes_dec152026:de19eb68e0c4ddd7741121c440b6b15280caa536|UI_changes_dec152026:59915a854611970e30e7e2d19e805138bb5ff019) ;;
+  feat/chat-camera:*) git -C "$repo" merge-base --is-ancestor "$old_commit" "$expected" || die "Current release is not an ancestor of the requested update." ;;
   *) die "Unexpected starting revision $old_branch at $old_commit. Review before upgrading." ;;
 esac
 [[ -L /srv/sangai/web ]] || die 'Expected the existing web release symlink.'
@@ -43,7 +44,7 @@ git -C "$repo" fetch origin "refs/heads/$target:refs/remotes/origin/$target"
 [[ $(git -C "$repo" rev-parse "origin/$target") == "$expected" ]] || die 'GitHub moved; prepare a new verified release bundle.'
 git -C "$repo" merge-base --is-ancestor "$old_commit" "$expected"
 if git -C "$repo" show-ref --verify --quiet  "refs/heads/$target"; then
-  [[ $(git -C "$repo" rev-parse "$target") == "$expected" ]] || die 'Local UI branch differs; preserve it and review.'
+  git -C "$repo" merge-base --is-ancestor "$target" "$expected" || die 'Local UI branch differs; preserve it and review.'
 fi
 
 stamp="$(date -u +%Y%m%d-%H%M%S)-$$"
@@ -114,6 +115,10 @@ cleanup() {
       sudo ln -s "$old_web" "/srv/sangai/.rollback-$$" && sudo mv -Tf "/srv/sangai/.rollback-$$" /srv/sangai/web || true
     fi
     if [[ $switched == true && -z $(git -C "$repo" status --porcelain) ]]; then
+      if [[ $old_branch == "$target" && $(git -C "$repo" rev-parse "$target") == "$expected" ]]; then
+        git -C "$repo" switch --detach "$old_commit" || true
+        git -C "$repo" update-ref "refs/heads/$target" "$old_commit" "$expected" || true
+      fi
       git -C "$repo" switch "$old_branch" || true
     fi
     if [[ $paused == true ]]; then
@@ -130,6 +135,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 if git -C "$repo" show-ref --verify --quiet "refs/heads/$target"; then
   git -C "$repo" switch "$target"
+  git -C "$repo" merge --ff-only "$expected"
 else
   git -C "$repo" switch --no-track -c "$target" "origin/$target"
 fi
@@ -157,6 +163,8 @@ printf 'Pausing only Sangai API for its final backup, restore test and upgrade.\
 paused=true
 "$old_wrapper" stop api
 counts > "$backup/counts.before.tsv"
+"$old_wrapper" exec -T db psql -X -U sangai -d sangai -v ON_ERROR_STOP=1 -Atc \
+  "SELECT count(*) FROM generate_series(1,36) AS x(i) LEFT JOIN users u ON u.id=('10000000-0000-4000-8000-' || lpad(x.i::text,12,'0'))::uuid WHERE u.id IS NULL" > "$backup/demo-additions.expected.txt"
 "$old_wrapper" exec -T db pg_dump -U sangai -d sangai -Fc --no-owner --no-acl > "$backup/database.dump"
 test -s "$backup/database.dump"
 "$old_wrapper" exec -T db pg_restore --list < "$backup/database.dump" > "$backup/database-contents.txt"
@@ -188,14 +196,27 @@ const db = new Pool({connectionString:p.DATABASE_URL});
   if(m.rowCount !== 1) throw new Error('Billing migration missing');
   const chat = await db.query("SELECT name FROM schema_migrations WHERE name IN ('migrations/012_conversations.sql','migrations/013_chat_media.sql','migrations/014_voice_waveform.sql')");
   if(chat.rowCount !== 3) throw new Error('Conversation migration missing');
+  const safety = await db.query("SELECT name FROM schema_migrations WHERE name IN ('migrations/015_safety_moments.sql','migrations/016_verification_indexes.sql','migrations/017_private_comment_threads.sql')");
+  if(safety.rowCount !== 3) throw new Error('Safety/Moments migration missing');
   const rows = await db.query('SELECT count(*)::int AS total FROM billing_subscriptions');
   if(rows.rows[0].total !== 0) throw new Error('Unexpected existing subscriptions');
   console.log('PASS: billing and conversation migrations; test checkout disabled; no paid subscriptions.');
 })().catch(()=>{console.error('Candidate schema/billing check failed.');process.exitCode=1;}).finally(()=>db.end());
 JS
 counts > "$backup/counts.after.tsv"
-cmp "$backup/counts.before.tsv" "$backup/counts.after.tsv"
-printf 'PASS: existing users, messages, posts, media and matches preserved.\n'
+python3 - "$backup" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+def counts(name):
+    return dict((key, int(value)) for key, value in (line.split("\t") for line in (root / name).read_text().splitlines()))
+before, after = counts("counts.before.tsv"), counts("counts.after.tsv")
+added = int((root / "demo-additions.expected.txt").read_text())
+expected = dict(before, users=before["users"] + added)
+if after != expected:
+    raise SystemExit("Unexpected data count changes. Previous release will be restored.")
+print(f"PASS: existing content counts preserved; {added} missing fictional demo accounts added.")
+PY
 
 new_compose up -d --force-recreate --no-deps --no-build --pull never --wait --wait-timeout 120 api
 docker inspect sangai-beta-api-1 > "$config/api-runtime.private.json"

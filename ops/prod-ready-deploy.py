@@ -113,9 +113,9 @@ def prepare(snapshot, config, image):
     require(len(gateways) == 1, "Expected one existing Docker gateway.")
     ignored = {"PATH", "HOSTNAME", "HOME", "NODE_VERSION", "YARN_VERSION"}
     p = {k: v for k, v in p.items() if k not in ignored}
-    # Existing shared installations keep their fixture. The app presents six portraits.
-    require(p.get("DEMO_CATALOG", "legacy") == "legacy", "Expected the shared legacy demo catalog.")
-    p.update(DEMO_CATALOG="legacy", BILLING_ENABLED="false", BILLING_MODE="test", BILLING_WEB_ORIGIN="https://" + HOST,
+    # Expand synthetic fixtures additively. Existing demo/normal activity is preserved.
+    require(p.get("DEMO_CATALOG", "legacy") in ("legacy", "portraits"), "Unexpected demo catalog.")
+    p.update(DEMO_CATALOG="portraits", BILLING_ENABLED="false", BILLING_MODE="test", BILLING_WEB_ORIGIN="https://" + HOST,
              BILLING_NATIVE_TEST_CHECKOUT="false", STRIPE_SECRET_KEY="", STRIPE_WEBHOOK_SECRET="",
              STRIPE_AUTOMATIC_TAX="false", TRUSTED_PROXY_IPS=",".join(sorted(gateways) + ["127.0.0.1", "::1"]))
     escape = lambda values: {k: v.replace("$", "$$") for k, v in values.items()}
