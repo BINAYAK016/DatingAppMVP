@@ -26,6 +26,7 @@ import { Provider, useStore } from "../lib/store";
 import { humanMessage, Button, Loading } from "../components/ui";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { useFonts } from "expo-font";
+import { GestureRoot } from "../components/GestureRoot";
 function Shell() {
   const { mode } = useAppearance();
   const { C, T, s } = useTheme();
@@ -178,18 +179,20 @@ export default function Layout() {
   });
 
   return (
-    <AppearanceProvider>
-      <SafeAreaProvider>
-        <Provider>
-          {fontsReady || fontError ? (
-            <AppFrame>
-              <Shell />
-            </AppFrame>
-          ) : (
-            <Loading />
-          )}
-        </Provider>
-      </SafeAreaProvider>
-    </AppearanceProvider>
+    <GestureRoot>
+      <AppearanceProvider>
+        <SafeAreaProvider>
+          <Provider>
+            {fontsReady || fontError ? (
+              <AppFrame>
+                <Shell />
+              </AppFrame>
+            ) : (
+              <Loading />
+            )}
+          </Provider>
+        </SafeAreaProvider>
+      </AppearanceProvider>
+    </GestureRoot>
   );
 }

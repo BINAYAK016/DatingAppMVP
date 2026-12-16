@@ -285,6 +285,9 @@ export async function installAuditFixture(page: Page) {
         ? reply({ message: "Please sign in." }, 401)
         : reply({ csrfToken: "synthetic-audit-session" });
     if (endpoint === "/state") return reply(state);
+    if (endpoint === "/recaps") return reply([]);
+    if (endpoint === "/nearby") return reply({ enabled: false, area: null, posts: [], nearby: false });
+    if (endpoint === "/discovery") return reply({ items: state.discover, nextCursor: null });
     if (endpoint === "/billing")
       return reply({
         ...catalog(),
@@ -433,7 +436,11 @@ export async function installAuditFixture(page: Page) {
     if (endpoint === `/snaps/${auditIds.snap}/close`)
       return reply({ ok: true });
     if (endpoint.startsWith("/chat-history/")) return reply([]);
-    if (endpoint.startsWith("/discovery/")) return reply({ matched: true });
+    if (endpoint.startsWith("/discovery/")) {
+      const target = endpoint.split("/").at(-1);
+      state.discover = state.discover.filter((p) => p.id !== target);
+      return reply({ id: request.postDataJSON().clientId, matched: true });
+    }
     control.unexpected.push(request.method() + " " + endpoint);
     return reply(
       { message: "Unimplemented synthetic audit endpoint: " + endpoint },

@@ -6,13 +6,17 @@ test.use({ hasTouch: true, isMobile: true });
 async function setup(page: Page) {
   const fixture = await installAuditFixture(page);
   fixture.reset();
+  const first = fixture.current.state.discover[0];
+  fixture.current.state.discover = [first, {...first,id:"91000000-0000-4000-8000-000000000004",name:"Second audit profile"}, {...first,id:"91000000-0000-4000-8000-000000000005",name:"Third audit profile"}];
   const decisions: { target: string; action: string; clientId: string }[] = [];
   await page.route("**/v1/discovery/*", async (route) => {
-    decisions.push(route.request().postDataJSON());
+    const target = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    decisions.push({ ...route.request().postDataJSON(), target });
+    fixture.current.state.discover = fixture.current.state.discover.filter((p) => p.id !== target);
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ matched: false }),
+      body: JSON.stringify({ id: route.request().postDataJSON().clientId, matched: false }),
     });
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -237,7 +241,7 @@ test("overflow cards retain horizontal Like/Pass and a following profile tap", a
   }
   expect(decisions.map((item) => item.action)).toEqual(["pass", "like"]);
   await card.tap({ position: { x: 60, y: 60 } });
-  await expect(page).toHaveURL(new RegExp(`/profile/${auditIds.candidate}$`));
+  await expect(page).toHaveURL(new RegExp("/profile/91000000-0000-4000-8000-000000000005$"));
   await expect(
     page.getByRole("button", { name: "Go back", exact: true }),
   ).toBeVisible();

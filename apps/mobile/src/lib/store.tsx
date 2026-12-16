@@ -22,7 +22,9 @@ import {
 } from "./storage";
 import { defaultServer, connectionSettingsEnabled } from "./connection";
 import { isForeground, listenForResume } from "./lifecycle";
-import { State } from "./types";
+import { Person, State } from "./types";
+import { randomUUID } from "expo-crypto";
+import { DiscoveryQueue, QueueState, SwipeAction } from "./discoveryQueue";
 import { featured, projectDemo } from "./portraits";
 import { DemoConfig } from "./demo";
 import { clearGameDrafts } from "./gameDrafts";
@@ -57,7 +59,19 @@ type Store = {
     method?: string,
   ) => Promise<T>;
   refresh: () => Promise<void>;
-  advanceDiscovery: (actor: string, target: string, actionId: string) => void;
+  swipeQueue: QueueState;
+  swipeError: string;
+  clearSwipeError: () => void;
+  decideDiscovery: (
+    person: Person,
+    action: SwipeAction,
+    session: number,
+  ) => boolean;
+  retryDiscovery: () => void;
+  refillDiscovery: () => Promise<void>;
+  discoveryMatches: Person[];
+  dismissDiscoveryMatch: () => void;
+  forgetDiscoveryDecision: (target?: string) => void;
   signIn: (path: string, body: unknown) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -90,6 +104,16 @@ export function Provider({ children }: { children: React.ReactNode }) {
     credentialWrites.current = pending;
     return pending;
   }, []);
+  const [swipeQueue, setSwipeQueue] = useState<QueueState>({
+    count: 0,
+    error: "",
+    retryAt: 0,
+  });
+  const [swipeError, setSwipeError] = useState("");
+  const [discoveryMatches, setDiscoveryMatches] = useState<Person[]>([]);
+  const decisions = useRef(new Set<string>());
+  const swipeWorker = useRef<DiscoveryQueue<Person> | null>(null);
+  const refillFlight = useRef<Promise<void> | null>(null);
   const refreshSequence = useRef(0);
   const tokenRef = useRef<string | null>(null);
   const urlRef = useRef(DEFAULT_URL);
@@ -160,6 +184,11 @@ export function Provider({ children }: { children: React.ReactNode }) {
       }
       if (t) setStorageWarning(false);
       epoch.current++;
+      swipeWorker.current?.reset();
+      decisions.current.clear();
+      dataRef.current = null;
+      setDiscoveryMatches([]);
+      setSwipeError("");
       setSessionKey((value) => value + 1);
       reads.current.clear();
       loadedPages.current = { matches: 1, stories: 1 };
@@ -394,7 +423,12 @@ export function Provider({ children }: { children: React.ReactNode }) {
             sequence === refreshSequence.current
           ) {
             accountRef.current = next.me.id;
-            setData(projectDemo(next));
+            const projected = projectDemo(next);
+            projected.discover = projected.discover.filter(
+              (p) => !decisions.current.has(p.id),
+            );
+            dataRef.current = projected;
+            setData(projected);
             setSessionError("");
           }
         } catch (e: any) {
@@ -416,6 +450,154 @@ export function Provider({ children }: { children: React.ReactNode }) {
     refreshFlight.current = pending;
     return pending;
   }, [request, toast]);
+  const refillDiscovery = useCallback((): Promise<void> => {
+    if (!tokenRef.current || !dataRef.current) return Promise.resolve();
+    if (refillFlight.current) return refillFlight.current;
+    const started = epoch.current;
+    const sequence = refreshSequence.current;
+    const pending = (async () => {
+      const items: Person[] = [];
+      let cursor: string | null = null;
+      // Skip speculative pending decisions without waiting for their writes.
+      for (let page = 0; page < 3; page++) {
+        const result: { items: Person[]; nextCursor: string | null } =
+          await request(
+            "/discovery?limit=10" +
+              (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+          );
+        items.push(...result.items.filter((p) => !decisions.current.has(p.id)));
+        cursor = result.nextCursor;
+        if (items.length >= 8 || !cursor) break;
+      }
+      if (started !== epoch.current || sequence !== refreshSequence.current)
+        return;
+      setData((current) => {
+        if (!current) return current;
+        const next = {
+          ...current,
+          discover: [
+            ...new Map(
+              [...current.discover, ...items]
+                .filter((p) => !decisions.current.has(p.id))
+                .map((p) => [p.id, p]),
+            ).values(),
+          ],
+        };
+        dataRef.current = next;
+        return next;
+      });
+    })()
+      .catch(() => {
+        // The existing stack stays usable. Retry from an empty deck or on resume.
+      })
+      .finally(() => {
+        if (refillFlight.current === pending) refillFlight.current = null;
+      });
+    refillFlight.current = pending;
+    return pending;
+  }, [request]);
+  const queueOptions = {
+    refill: refillDiscovery,
+    send: (decision: import("./discoveryQueue").SwipeDecision<Person>) =>
+      request<import("./discoveryQueue").SwipeReceipt>(
+        "/discovery/" + decision.person.id,
+        { action: decision.action, clientId: decision.clientId },
+      ),
+    changed: setSwipeQueue,
+    accepted: (
+      decision: import("./discoveryQueue").SwipeDecision<Person>,
+      receipt: import("./discoveryQueue").SwipeReceipt,
+    ) => {
+      setData((current) =>
+        current?.me.id === decision.actor
+          ? { ...current, undoId: receipt.matched ? null : receipt.id }
+          : current,
+      );
+      if (receipt.matched)
+        setDiscoveryMatches((current) => [...current, decision.person]);
+    },
+    rejected: (
+      rejected: import("./discoveryQueue").SwipeDecision<Person>[],
+      error: Error,
+    ) => {
+      for (const decision of rejected)
+        decisions.current.delete(decision.person.id);
+      const actor = rejected[0]?.actor;
+      setData((current) => {
+        if (current?.me.id !== actor) return current;
+        const next = {
+          ...current,
+          discover: [
+            ...new Map(
+              [...rejected.map((d) => d.person), ...current.discover].map(
+                (p) => [p.id, p],
+              ),
+            ).values(),
+          ],
+        };
+        dataRef.current = next;
+        return next;
+      });
+      setSwipeError(error.message);
+      void refresh();
+    },
+    drained: () => {
+      // One last attempt if pending writes hid every remaining candidate.
+      if (!dataRef.current?.discover.length) void refillDiscovery();
+    },
+  };
+  const queueOptionsRef = useRef(queueOptions);
+  useEffect(() => {
+    queueOptionsRef.current = queueOptions;
+  });
+  const decideDiscovery = useCallback(
+    (person: Person, action: SwipeAction, session: number) => {
+      if (session !== epoch.current) return false;
+      const actor = dataRef.current?.me.id;
+      if (
+        !actor ||
+        dataRef.current?.discover[0]?.id !== person.id ||
+        decisions.current.has(person.id)
+      )
+        return false;
+      if (!swipeWorker.current) {
+        swipeWorker.current = new DiscoveryQueue<Person>({
+          send: (d) => queueOptionsRef.current.send(d),
+          changed: (s) => queueOptionsRef.current.changed(s),
+          accepted: (d, r) => queueOptionsRef.current.accepted(d, r),
+          rejected: (d, e) => queueOptionsRef.current.rejected(d, e),
+          drained: () => queueOptionsRef.current.drained(),
+        });
+      }
+      decisions.current.add(person.id);
+      if (
+        !swipeWorker.current.enqueue({
+          actor,
+          person,
+          action,
+          clientId: randomUUID(),
+        })
+      ) {
+        decisions.current.delete(person.id);
+        return false;
+      }
+      // Warm a batch at the low-water mark even if the first write is slow.
+      // A refill merges with the stack and filters pending IDs again on arrival.
+      if (dataRef.current.discover.length <= 5)
+        void queueOptionsRef.current.refill();
+      setData((current) => {
+        if (current?.me.id !== actor) return current;
+        const next = {
+          ...current,
+          discover: current.discover.filter((p) => p.id !== person.id),
+        };
+        dataRef.current = next;
+        return next;
+      });
+      return true;
+    },
+    [],
+  );
   const loadMorePage = useCallback(
     (kind: "matches" | "stories"): Promise<void> => {
       const cursorKey =
@@ -553,6 +735,10 @@ export function Provider({ children }: { children: React.ReactNode }) {
     // Retain the server identity while invalidating every old account projection
     // and remounting Chat/game screens after the shared world is restored.
     epoch.current++;
+    swipeWorker.current?.reset();
+    decisions.current.clear();
+    setDiscoveryMatches([]);
+    setSwipeError("");
     setSessionKey((value) => value + 1);
     reads.current.clear();
     loadedPages.current = { matches: 1, stories: 1 };
@@ -589,19 +775,19 @@ export function Provider({ children }: { children: React.ReactNode }) {
         toast,
         request,
         refresh,
-        advanceDiscovery: (actor, target, actionId) => {
-          // A completed decision may race a state fetch or a demo account switch.
+        swipeQueue,
+        swipeError,
+        clearSwipeError: () => setSwipeError(""),
+        decideDiscovery,
+        retryDiscovery: () => swipeWorker.current?.retry(),
+        refillDiscovery,
+        discoveryMatches,
+        dismissDiscoveryMatch: () =>
+          setDiscoveryMatches((current) => current.slice(1)),
+        forgetDiscoveryDecision: (target) => {
           refreshSequence.current++;
-          setData((current) =>
-            current?.me.id === actor && current.discover[0]?.id === target
-              ? {
-                  ...current,
-                  undoId: actionId,
-                  discover: current.discover.slice(1),
-                }
-              : current,
-          );
-          if (refreshFlight.current) refreshQueued.current = true;
+          if (target) decisions.current.delete(target);
+          else decisions.current.clear();
         },
         signIn,
         signOut,
