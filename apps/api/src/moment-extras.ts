@@ -42,7 +42,11 @@ export async function presence(actor: string, raw: unknown) {
     return { ok: true };
   });
 }
-export async function nearby(actor: string, peer?: string) {
+export async function nearby(
+  actor: string,
+  peer?: string,
+  presenceOnly = false,
+) {
   return readTx(async (db) => {
     const mine = await one(
       db,
@@ -60,6 +64,7 @@ export async function nearby(actor: string, peer?: string) {
         ));
       return { nearby: !!other, area: other ? mine.area : null, mine };
     }
+    if (presenceOnly) return { mine };
     const posts = await rows(
       db,
       `SELECT p.*,m.kind FROM posts p JOIN users u ON u.id=p.author LEFT JOIN media m ON m.id=p.media_id
@@ -153,49 +158,62 @@ export async function replyToMoment(actor: string, id: string, raw: unknown) {
 }
 export async function buildRecaps() {
   await tx(async (db) => {
-    // UTC calendar weeks. Only the last completed week is eligible. Idempotent across restarts.
-    const found = await rows(
-      db,
-      `SELECT author,array_agg(id ORDER BY created_at DESC,id DESC) AS ids FROM posts
-   WHERE created_at>=date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'-interval '1 week'
-     AND created_at<date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
-   GROUP BY author`,
-    );
-    for (const p of found) {
-      const recap = await one(
-        db,
-        "INSERT INTO weekly_recaps(id,owner,week_start) VALUES($1,$2,(date_trunc('week',now() AT TIME ZONE 'UTC')-interval '1 week')::date) ON CONFLICT(owner,week_start) DO NOTHING RETURNING id",
-        [randomUUID(), p.author],
-      );
-      if (recap)
-        for (const [i, id] of p.ids.slice(0, 5).entries())
-          await db.query("INSERT INTO recap_items VALUES($1,$2,$3)", [
-            recap.id,
-            id,
-            i,
-          ]);
-    }
+    // One atomic statement, including on concurrent restarts. A deleted recap
+    // still owns its week, so a retry cannot republish it.
+    await db.query(`WITH boundary AS (
+      SELECT date_trunc('week',now() AT TIME ZONE 'UTC') AS monday
+    ), ranked AS (
+      SELECT author,id,row_number() OVER (PARTITION BY author ORDER BY created_at DESC,id DESC) AS n
+      FROM posts,boundary WHERE created_at >= (monday-interval '1 week') AT TIME ZONE 'UTC'
+        AND created_at < monday AT TIME ZONE 'UTC'
+    ), created AS (
+      INSERT INTO weekly_recaps(id,owner,week_start)
+      SELECT gen_random_uuid(),author,(monday-interval '1 week')::date FROM ranked,boundary WHERE n=1
+      ON CONFLICT(owner,week_start) DO NOTHING RETURNING id,owner
+    ) INSERT INTO recap_items(recap_id,post_id,position)
+      SELECT created.id,ranked.id,(ranked.n-1)::integer FROM created JOIN ranked ON ranked.author=created.owner WHERE ranked.n<=5`);
   });
 }
-export async function recaps(actor: string, owner = actor) {
+export async function recaps(actor: string, owner = actor, summary = false) {
   return readTx(async (db) => {
     if (actor !== owner) await requireMatch(db, actor, owner);
     const list = await rows(
       db,
-      "SELECT id,owner,to_char(week_start,'YYYY-MM-DD') AS week_start,shared FROM weekly_recaps WHERE owner=$1 AND deleted_at IS NULL AND (owner=$2 OR shared) ORDER BY week_start DESC LIMIT 12",
+      `SELECT id,owner,to_char(week_start,'YYYY-MM-DD') AS week_start,shared
+      FROM weekly_recaps WHERE owner=$1 AND deleted_at IS NULL AND (owner=$2 OR shared) ORDER BY week_start DESC LIMIT 12`,
       [owner, actor],
     );
-    const out = [];
-    for (const recap of list) {
-      const posts = await rows(
-        db,
-        `SELECT p.*,m.kind FROM recap_items i JOIN posts p ON p.id=i.post_id JOIN users u ON u.id=p.author LEFT JOIN media m ON m.id=p.media_id WHERE i.recap_id=$1 AND (p.author=$2 OR u.posts_visible) AND ${matchVisibilitySql("$2::uuid", "p.author")} ORDER BY i.position`,
-        [recap.id, actor],
-      );
-      if (posts.length)
-        out.push({ ...recap, moments: await projectPosts(db, actor, posts) });
+    if (!list.length) return [];
+    const items = await rows(
+      db,
+      `SELECT i.recap_id,${summary ? "p.id" : "p.*,m.kind"}
+      FROM recap_items i JOIN posts p ON p.id=i.post_id JOIN users u ON u.id=p.author
+      ${summary ? "" : "LEFT JOIN media m ON m.id=p.media_id"}
+      WHERE i.recap_id=ANY($1::uuid[]) AND (p.author=$2 OR u.posts_visible) AND ${matchVisibilitySql("$2::uuid", "p.author")} ORDER BY i.position`,
+      [list.map((r) => r.id), actor],
+    );
+    if (!items.length) return [];
+    if (summary) {
+      for (const recap of list) {
+        const count = items.filter((i) => i.recap_id === recap.id).length;
+        if (count) return [{ ...recap, count }];
+      }
+      return [];
     }
-    return out;
+    const posts = await projectPosts(
+      db,
+      actor,
+      items.map(({ recap_id, ...p }) => p),
+    );
+    const groups = new Map<string, typeof posts>();
+    items.forEach((item, i) => {
+      const group = groups.get(item.recap_id) ?? [];
+      group.push(posts[i]);
+      groups.set(item.recap_id, group);
+    });
+    return list
+      .filter((r) => groups.has(r.id))
+      .map((r) => ({ ...r, moments: groups.get(r.id) }));
   });
 }
 export async function updateRecap(actor: string, id: string, raw: unknown) {

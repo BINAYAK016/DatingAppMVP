@@ -5,7 +5,17 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { z } from "zod";
-import { DB, matched, one, profile, publicFields, rows, tx } from "./db";
+import {
+  DB,
+  matched,
+  one,
+  profile,
+  publicFields,
+  rows,
+  tx,
+  pairTx,
+  readTx,
+} from "./db";
 import { uuid } from "./validation";
 import { demoProfilePreviewSql } from "./demo-mode";
 import { consumeAllowance, paidAccessSql } from "./plan-access";
@@ -100,7 +110,7 @@ export async function lastUndo(db: DB, actor: string) {
   return closed ? null : action.id;
 }
 export async function swipe(actor: string, target: string, body: unknown) {
-  return tx((db) => swipeInTx(db, actor, target, body));
+  return pairTx(actor, target, (db) => swipeInTx(db, actor, target, body));
 }
 // Seed/reset uses this same authoritative transition inside its atomic transaction.
 export async function swipeInTx(
@@ -207,7 +217,7 @@ export async function undo(actor: string, id: string) {
   });
 }
 export async function visibleProfile(actor: string, target: string) {
-  return tx(async (db) => {
+  return readTx(async (db) => {
     const visible =
       actor === target ||
       (await matched(db, actor, target)) ||

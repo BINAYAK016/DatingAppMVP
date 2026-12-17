@@ -6,7 +6,7 @@ import {
 import {
   randomBytes,
   randomUUID,
-  scryptSync,
+  scrypt,
   timingSafeEqual,
   createHash,
 } from "node:crypto";
@@ -15,17 +15,21 @@ import { registerInput } from "./validation";
 import { demoModeEnabled, activeDemoIds } from "./demo-mode";
 export const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
-export function hashPassword(password: string) {
-  const salt = randomBytes(16).toString("hex");
-  return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
+function derive(password: string, salt: string) {
+  return new Promise<Buffer>((resolve, reject) =>
+    scrypt(password, salt, 64, (err, key) =>
+      err ? reject(err) : resolve(key),
+    ),
+  );
 }
-function passwordMatches(password: string, hash: string) {
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${(await derive(password, salt)).toString("hex")}`;
+}
+async function passwordMatches(password: string, hash: string) {
   const [salt, key] = hash.split(":");
   if (!salt || !key) return false;
-  return timingSafeEqual(
-    Buffer.from(key, "hex"),
-    scryptSync(password, salt, 64),
-  );
+  return timingSafeEqual(Buffer.from(key, "hex"), await derive(password, salt));
 }
 export async function session(db: DB, id: string) {
   const token = randomBytes(32).toString("hex");
@@ -58,6 +62,7 @@ export async function authenticate(header?: string) {
 }
 export async function register(body: unknown) {
   const d = registerInput.parse(body);
+  const passwordHash = await hashPassword(d.password);
   return tx(async (db) => {
     if (await one(db, "SELECT 1 FROM users WHERE email=$1", [d.email]))
       throw new BadRequestException(
@@ -69,7 +74,7 @@ export async function register(body: unknown) {
       [
         id,
         d.email,
-        hashPassword(d.password),
+        passwordHash,
         d.name || "",
         d.birthDate || null,
         d.city || "",
@@ -84,9 +89,19 @@ export async function login(email: string, password: string) {
     "SELECT * FROM users WHERE email=$1 AND NOT suspended",
     [email.toLowerCase()],
   );
-  if (!user || !passwordMatches(password, user.password_hash))
+  if (!user || !(await passwordMatches(password, user.password_hash)))
     throw new UnauthorizedException("Email or password is incorrect.");
-  return session(pool, user.id);
+  // A password reset or suspension may finish while scrypt is running.
+  return tx(async (db) => {
+    const valid = await one(
+      db,
+      "SELECT 1 FROM users WHERE id=$1 AND password_hash=$2 AND NOT suspended",
+      [user.id, user.password_hash],
+    );
+    if (!valid)
+      throw new UnauthorizedException("Email or password is incorrect.");
+    return session(db, user.id);
+  });
 }
 export async function demoAccounts() {
   if (!demoModeEnabled()) return [];

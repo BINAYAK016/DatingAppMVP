@@ -239,6 +239,9 @@ test("nearby needs consent, expires and only matches can retrieve it", async () 
     area: "Kathmandu",
     confirmed: true,
   });
+  const presence = (await call("/nearby?scope=presence", 1)).data;
+  assert.equal(presence.mine.area, "Kathmandu");
+  assert.equal("posts" in presence, false);
   assert.equal((await call("/nearby?peer=" + ids[0], 1)).data.nearby, true);
   assert.equal((await call("/nearby?peer=" + ids[0], 3)).status, 403);
   assert.ok(
@@ -353,6 +356,14 @@ test("weekly recaps are idempotent, private by default and follow current match 
   const recap = list.find((r: any) => r.moments.some((x: any) => x.id === p));
   assert.ok(recap);
   assert.equal(recap.shared, false);
+  const summary = (await call("/recaps?scope=summary", 0)).data;
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].count, list[0].moments.length);
+  assert.equal("moments" in summary[0], false);
+  assert.equal(
+    (await call("/recaps?scope=summary&owner=" + ids[0], 3)).status,
+    403,
+  );
   assert.ok(
     !(await call("/recaps?owner=" + ids[0], 1)).data.some(
       (r: any) => r.id === recap.id,

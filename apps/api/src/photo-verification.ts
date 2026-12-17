@@ -95,7 +95,7 @@ export async function submitSelfie(
     if ((meta.width ?? 0) < 200 || (meta.height ?? 0) < 200)
       throw new BadRequestException("Use a larger, clear selfie.");
     await writeFile(selfie, content, { mode: 0o600 });
-    const record = await tx(async (db) => {
+    await tx(async (db) => {
       const existing = await one(
         db,
         "SELECT 1 FROM selfie_reviews WHERE owner=$1 AND state='pending' AND retention_until>now() AND (post_id=$2::uuid OR ($2::uuid IS NULL AND post_id IS NULL))",

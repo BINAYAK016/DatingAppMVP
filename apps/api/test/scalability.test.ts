@@ -131,6 +131,81 @@ test("more than 200 unrelated newer stories cannot hide an authorized older stor
   assert.equal(typeof result.features.gamesV2, "boolean");
 });
 
+test("typing only wakes the lightweight watch, receipts wake conversation readers", async () => {
+  await fixtures.query(
+    "UPDATE users SET typing_visible=true,read_receipts=true WHERE id=ANY($1::uuid[])",
+    [[actor, friend]],
+  );
+  const initial = await interactions.conversation(actor, friend);
+  const listening = interactions.awaitChanges(actor, friend, initial.cursor);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await interactions.typing(friend, actor);
+  assert.deepEqual(await listening, { changed: false, typing: true });
+  await interactions.sendMessage(actor, friend, {
+    body: "Test receipt",
+    clientId: randomUUID(),
+  });
+  const sent = await interactions.conversation(actor, friend);
+  await interactions.conversation(friend, actor);
+  assert.equal(
+    (await interactions.awaitChanges(actor, friend, sent.cursor)).changed,
+    true,
+  );
+  await fixtures.query("UPDATE users SET typing_visible=false WHERE id=$1", [
+    actor,
+  ]);
+  assert.equal(
+    (await interactions.awaitChanges(actor, friend, initial.cursor)).typing,
+    false,
+  );
+});
+
+test("unrelated chat pairs can run concurrently, reversed pairs and safety writes wait", async () => {
+  const other = await person("Independent tester");
+  let release!: () => void;
+  let entered!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const inside = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const owner = backend.pairTx(actor, friend, async () => {
+    entered();
+    await gate;
+  });
+  await inside;
+  const order: string[] = [];
+  const reverse = backend.pairTx(friend, actor, async () => {
+    order.push("reverse");
+  });
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  let safety: Promise<void> | undefined;
+  try {
+    await Promise.race([
+      backend.pairTx(stranger, other, async () => {
+        order.push("other");
+      }),
+      new Promise<never>((_, reject) => {
+        deadline = setTimeout(
+          () => reject(new Error("Independent pair blocked")),
+          2000,
+        );
+      }),
+    ]);
+    safety = backend.tx(async () => {
+      order.push("safety");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(order, ["other"]);
+  } finally {
+    clearTimeout(deadline);
+    release();
+    await Promise.all([owner, reverse, safety]);
+  }
+  assert.equal(order.length, 3);
+});
+
 test("state reads proceed while an unrelated mutation holds the global advisory lock", async () => {
   const lock = await fixtures.connect();
   let pending: Promise<any> | undefined;
@@ -373,6 +448,23 @@ test("state query count stays constant as matches, posts, visible commenters and
   }
   for (let i = 0; i < 29; i++) await post();
   const large = await measured(() => social.state(actor));
+  const start = await measured(() => social.state(actor, "start"));
+  const rest = await social.state(actor, "social");
+  assert.ok("partial" in start.result && start.result.partial);
+  assert.equal(
+    start.result.matches.length +
+      start.result.feed.length +
+      start.result.stories.length,
+    0,
+  );
+  assert.ok(start.queries < large.queries);
+  assert.deepEqual(start.result.discover, large.result.discover);
+  assert.deepEqual(rest.feed, large.result.feed);
+  assert.deepEqual(rest.matches, large.result.matches);
+  assert.equal(rest.discover.length, 0);
+  console.info(
+    `Initial state: ${start.queries} queries, full state: ${large.queries} queries`,
+  );
   assert.equal(large.result.matches.length, 30);
   const remaining = await social.matchesPage(
     actor,
@@ -528,6 +620,11 @@ test("mixed conversation hydration preserves exact cursor timestamps across hist
       "SELECT id FROM (SELECT id,created_at FROM messages UNION ALL SELECT id,created_at FROM snaps UNION ALL SELECT id,created_at FROM games UNION ALL SELECT id,created_at FROM plans) timeline ORDER BY created_at DESC,id DESC",
     )
   ).rows.map((item) => item.id);
+  const mixed = await measured(() => interactions.conversation(actor, friend));
+  console.info(
+    `Mixed conversation: ${mixed.queries} queries for ${mixed.result.timeline.length} items`,
+  );
+  assert.ok(mixed.queries <= 22);
   const seen: string[] = [];
   let before: string | undefined, beforeId: string | undefined;
   for (let pageNumber = 0; pageNumber < 3; pageNumber++) {

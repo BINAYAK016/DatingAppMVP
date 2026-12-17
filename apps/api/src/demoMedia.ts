@@ -310,24 +310,3 @@ export function ensureDemoMedia(
   inFlight.set(path, operation);
   return operation;
 }
-export async function ensureDemoPersonaMedia(
-  persona: DemoPersona,
-  generation = "baseline-v1",
-  options: DemoMediaOptions = {},
-) {
-  const avatar = await ensureDemoMedia(
-    persona,
-    "avatar",
-    0,
-    generation,
-    options,
-  );
-  const count = persona.index === 1 ? 6 : persona.index % 4 === 0 ? 1 : 3;
-  const profile = [avatar];
-  // Sequential encoders bound preparation memory. The main photo is gallery0.
-  for (let slot = 1; slot < count; slot++)
-    profile.push(
-      await ensureDemoMedia(persona, "profile", slot, generation, options),
-    );
-  return { avatar, profile };
-}

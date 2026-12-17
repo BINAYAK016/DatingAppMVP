@@ -12,11 +12,10 @@ import {
   pool,
   publicFields,
   readTx,
-  requireMatch,
   rows,
   tx,
 } from "./db";
-import { cities, gameCatalog, profileInput, text, uuid } from "./validation";
+import { cities, gameCatalog, profileInput, uuid } from "./validation";
 import { z } from "zod";
 import { projectPosts } from "./moments";
 import { candidates, lastUndo } from "./discovery";
@@ -266,7 +265,10 @@ export async function notificationsPage(
     ),
   );
 }
-export async function state(actor: string) {
+export async function state(
+  actor: string,
+  scope: "start" | "social" | "full" = "full",
+) {
   return readTx(async (db) => {
     const me = await one(
       db,
@@ -278,23 +280,31 @@ export async function state(actor: string) {
       "SELECT p.media_id AS id,m.kind,p.position FROM profile_media p JOIN media m ON m.id=p.media_id WHERE p.user_id=$1 ORDER BY p.position,p.media_id",
       [actor],
     );
-    if (!accountReady(me))
+    const ready = accountReady(me);
+    const discover =
+      ready && scope !== "social" ? await candidates(db, actor) : [];
+    const undoId =
+      ready && scope !== "social" ? await lastUndo(db, actor) : null;
+    const common = {
+      me,
+      discover,
+      undoId,
+      games: gameCatalog,
+      features: {
+        gamesV2: gamesV2Enabled(),
+        conversationTools: true,
+        galleryOrder: true,
+      },
+    };
+    if (!ready || scope === "start")
       return {
-        me,
+        ...common,
+        ...(ready ? { partial: true } : {}),
         matches: [],
-        discover: [],
-        undoId: null,
         feed: [],
         stories: [],
         notifications: [],
-        games: gameCatalog,
-        features: {
-          gamesV2: gamesV2Enabled(),
-          conversationTools: true,
-          galleryOrder: true,
-        },
       };
-    const discover = await candidates(db, actor);
     const matchHead = await matchRows(db, actor, undefined, undefined, 31);
     const matches = await projectMatches(db, actor, matchHead.slice(0, 30));
     const lastMatch = matches.at(-1);
@@ -304,24 +314,17 @@ export async function state(actor: string) {
       ({ cursor_created_at, ...n }) => n,
     );
     return {
-      me,
+      ...common,
+      ...(scope === "social" ? { socialOnly: true } : {}),
       matches,
       matchesNextCursor:
         matchHead.length > 30 && lastMatch
           ? { afterName: lastMatch.name, afterId: lastMatch.id }
           : null,
-      discover,
-      undoId: await lastUndo(db, actor),
       feed: await feed(db, actor),
       stories,
       storiesNextCursor: storyHead.nextCursor,
       notifications,
-      games: gameCatalog,
-      features: {
-        gamesV2: gamesV2Enabled(),
-        conversationTools: true,
-        galleryOrder: true,
-      },
     };
   });
 }

@@ -2,7 +2,7 @@ import { Pool, PoolClient } from "pg";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { ForbiddenException } from "@nestjs/common";
 
 export type DB = Pool | PoolClient;
 export const pool = new Pool({
@@ -66,39 +66,50 @@ export async function migrate() {
     db.release();
   }
 }
-// All social mutations take one transaction-scoped lock in this local beta. This
-// deliberately favors auditable privacy/race correctness over write throughput.
-// Move to ordered per-pair/community locks before scaling, preserving these tests.
-export async function tx<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
-  const db = await pool.connect();
-  try {
-    await db.query("BEGIN");
-    await db.query("SELECT pg_advisory_xact_lock(20260929)");
-    const result = await fn(db);
-    await db.query("COMMIT");
-    return result;
-  } catch (error) {
-    await db.query("ROLLBACK");
-    throw error;
-  } finally {
-    db.release();
-  }
+// Account-wide and safety mutations take the exclusive barrier. A two-person
+// operation takes the shared side first, then the same ordered account locks
+// for both directions. Disjoint pairs can run concurrently. Never acquire
+// the exclusive barrier from inside a pair transaction.
+export function tx<T>(fn: (db: PoolClient) => Promise<T>) {
+  return transaction(fn, "exclusive");
 }
-// Pure projections share one permission snapshot without serializing unrelated
-// social writes. Callers that mutate (including conversation read receipts) must
-// continue using tx until narrower mutation locks have been race-tested.
-export async function readTx<T>(
+export function pairTx<T>(
+  a: string,
+  b: string,
   fn: (db: PoolClient) => Promise<T>,
+) {
+  return transaction(fn, [a, b]);
+}
+export function readTx<T>(fn: (db: PoolClient) => Promise<T>) {
+  return transaction(fn, "read");
+}
+async function transaction<T>(
+  fn: (db: PoolClient) => Promise<T>,
+  mode: "read" | "exclusive" | [string, string],
 ): Promise<T> {
   const db = await pool.connect();
   try {
-    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await db.query(
+      mode === "read"
+        ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
+        : "BEGIN",
+    );
+    if (mode === "exclusive")
+      await db.query("SELECT pg_advisory_xact_lock(20260929)");
+    if (Array.isArray(mode)) {
+      await db.query("SELECT pg_advisory_xact_lock_shared(20260929)");
+      // Sort lock IDs (including hash collisions), not caller-provided strings.
+      await db.query(
+        "SELECT pg_advisory_xact_lock(20260929, k) FROM (SELECT DISTINCT hashtext(id::text) AS k FROM unnest($1::uuid[]) AS ids(id) ORDER BY k) locks",
+        [mode],
+      );
+    }
     const result = await fn(db);
     await db.query("COMMIT");
     return result;
-  } catch (error) {
+  } catch (e) {
     await db.query("ROLLBACK");
-    throw error;
+    throw e;
   } finally {
     db.release();
   }
@@ -127,9 +138,7 @@ export async function matched(db: DB, a: string, b: string): Promise<boolean> {
   if (a === b) return true;
   return !!(await one(
     db,
-    `SELECT 1 FROM connections c JOIN users u ON u.id=$1 JOIN users v ON v.id=$2
- WHERE c.a=LEAST($1::uuid,$2::uuid) AND c.b=GREATEST($1::uuid,$2::uuid) AND c.state='matched'
- AND NOT u.suspended AND NOT v.suspended AND u.demo=v.demo AND (u.demo OR (u.email_verified_at IS NOT NULL AND u.onboarded_at IS NOT NULL)) AND (v.demo OR (v.email_verified_at IS NOT NULL AND v.onboarded_at IS NOT NULL)) AND NOT EXISTS (SELECT 1 FROM blocks WHERE (actor=$1 AND target=$2) OR (actor=$2 AND target=$1))`,
+    `SELECT 1 WHERE ${matchVisibilitySql("$1::uuid", "$2::uuid")}`,
     [a, b],
   ));
 }

@@ -5,12 +5,21 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { z } from "zod";
-import { pool, one, profile, requireMatch, rows, tx, DB } from "./db";
-import { gameCatalog, text, uuid } from "./validation";
+import {
+  pool,
+  one,
+  profile,
+  requireMatch,
+  rows,
+  tx,
+  pairTx,
+  matchVisibilitySql,
+} from "./db";
+import { text, uuid } from "./validation";
 import { notify, ownMedia } from "./social";
 
 import { projectGame, readiness } from "./games";
-import { postDetail } from "./moments";
+import { projectPosts } from "./moments";
 // In-process wakeups carry no message content. A fresh authenticated read
 // follows each wakeup. Timeouts also reconcile restarts or other workers.
 type Channel = {
@@ -39,8 +48,8 @@ setInterval(() => {
   for (const [key, c] of channels)
     if (c.expires < Date.now() && !c.listeners.size) channels.delete(key);
 }, 30000).unref();
-function wake(c: Channel) {
-  c.cursor = randomUUID();
+function wake(c: Channel, contentChanged = true) {
+  if (contentChanged) c.cursor = randomUUID();
   for (const notify of c.listeners) notify();
 }
 export async function awaitChanges(
@@ -60,7 +69,21 @@ export async function awaitChanges(
       const timer = setTimeout(done, 8500);
       c.listeners.add(done);
     });
-  return { changed: c.cursor !== cursor };
+  // Recheck access after waiting. A block can happen during a long poll.
+  await requireMatch(pool, actor, target);
+  const active = (c.typing.get(target) ?? 0) > Date.now();
+  const allowed =
+    active &&
+    (await one(
+      pool,
+      `SELECT bool_and(typing_visible AND messages_enabled) AS enabled FROM users
+      WHERE id=ANY($1::uuid[]) AND ${matchVisibilitySql("$2::uuid", "$3::uuid")}`,
+      [[actor, target], actor, target],
+    ));
+  return {
+    changed: c.cursor !== cursor,
+    typing: !!(allowed && allowed.enabled),
+  };
 }
 export async function typing(actor: string, target: string) {
   await requireMatch(pool, actor, target);
@@ -72,7 +95,7 @@ export async function typing(actor: string, target: string) {
   if (consent.enabled) {
     const c = channel(actor, target);
     c.typing.set(actor, Date.now() + 4500);
-    wake(c);
+    wake(c, false);
   }
   return { ok: true };
 }
@@ -85,7 +108,7 @@ export async function chatPreference(
     .object({ pinned: z.boolean().optional(), muted: z.boolean().optional() })
     .strict()
     .parse(body);
-  return tx(async (db) => {
+  return pairTx(actor, target, async (db) => {
     await requireMatch(db, actor, target);
     return one(
       db,
@@ -111,7 +134,7 @@ export async function changeMessage(
       z.object({ id: uuid, action: z.literal("unsend") }),
     ])
     .parse(body);
-  await tx(async (db) => {
+  await pairTx(actor, target, async (db) => {
     await requireMatch(db, actor, target);
     const result =
       input.action === "edit"
@@ -136,7 +159,7 @@ export async function react(actor: string, target: string, body: unknown) {
       reaction: z.enum(["heart", "laugh", "surprise", "cheer"]).nullable(),
     })
     .parse(body);
-  await tx(async (db) => {
+  await pairTx(actor, target, async (db) => {
     await requireMatch(db, actor, target);
     if (
       !(await one(
@@ -156,7 +179,8 @@ export async function conversation(
   before?: string,
   beforeId?: string,
 ) {
-  return tx(async (db) => {
+  let signalReceipt = false;
+  const result = await pairTx(actor, target, async (db) => {
     await requireMatch(db, actor, target);
     const c = channel(actor, target);
     const cursor = c.cursor;
@@ -186,39 +210,57 @@ export async function conversation(
        WHERE m.id=ANY($1::uuid[])`,
       [items.filter((i) => i.type === "message").map((i) => i.id)],
     );
-    const byId = new Map(messages.map((m) => [m.id, m]));
-    for (const item of items) {
-      let value;
-      if (item.type === "message") {
-        value = byId.get(item.id);
-        if (!value) continue;
-        if (value.recipient === actor)
-          value.unread = !value.read_at && !value.unsent_at;
-        if (!consent.receipts) delete value.read_at;
-        if (value.post_id) {
-          try {
-            value.sharedPost = await postDetail(db, actor, value.post_id);
-          } catch (e) {
-            if (!(e instanceof NotFoundException)) throw e;
-            value.sharedPost = null;
-          }
-        }
-      } else if (item.type === "snap")
-        value = await one(
+    // Read each kind at most once per page, then replay the exact union order.
+    const batches = new Map<string, Map<string, any>>();
+    batches.set("message", new Map(messages.map((m) => [m.id, m])));
+    for (const [kind, sql] of [
+      [
+        "snap",
+        "SELECT id,sender,recipient,opened_at,expires_at,created_at,replay_allowed,replayed_at,expires_at<=now() AS expired FROM snaps WHERE id=ANY($1::uuid[])",
+      ],
+      [
+        "game",
+        "SELECT *,expires_at<=now() AS expired FROM games WHERE id=ANY($1::uuid[])",
+      ],
+      ["plan", "SELECT * FROM plans WHERE id=ANY($1::uuid[])"],
+    ] as const) {
+      const ids = items.filter((i) => i.type === kind).map((i) => i.id);
+      if (ids.length)
+        batches.set(
+          kind,
+          new Map((await rows(db, sql, [ids])).map((v) => [v.id, v])),
+        );
+    }
+    const postIds = [
+      ...new Set(messages.map((m) => m.post_id).filter(Boolean)),
+    ];
+    const posts = postIds.length
+      ? await rows(
           db,
-          "SELECT id,sender,recipient,opened_at,expires_at,created_at,replay_allowed,replayed_at,expires_at<=now() AS expired FROM snaps WHERE id=$1",
-          [item.id],
-        );
-      else if (item.type === "game")
-        value = projectGame(
-          await one(
-            db,
-            "SELECT *,expires_at<=now() AS expired FROM games WHERE id=$1",
-            [item.id],
-          ),
-          actor,
-        );
-      else value = await one(db, "SELECT * FROM plans WHERE id=$1", [item.id]);
+          `SELECT p.*,m.kind,to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+      FROM posts p JOIN users u ON u.id=p.author LEFT JOIN media m ON m.id=p.media_id
+      WHERE p.id=ANY($2::uuid[]) AND (p.author=$1 OR u.posts_visible) AND ${matchVisibilitySql("$1::uuid", "p.author")}`,
+          [actor, postIds],
+        )
+      : [];
+    const shared = new Map(
+      (posts.length ? await projectPosts(db, actor, posts) : []).map((p) => [
+        p.id,
+        p,
+      ]),
+    );
+    const unread: string[] = [];
+    for (const item of items) {
+      let value = batches.get(item.type)?.get(item.id);
+      if (!value) continue;
+      if (item.type === "message") {
+        if (value.recipient === actor) {
+          value.unread = !value.read_at && !value.unsent_at;
+          if (value.unread) unread.push(value.id);
+        }
+        if (!consent.receipts) delete value.read_at;
+        if (value.post_id) value.sharedPost = shared.get(value.post_id) ?? null;
+      } else if (item.type === "game") value = projectGame(value, actor);
       // Preserve the union query's exact ordering key through per-type
       // hydration, whose pg Date conversion otherwise truncates microseconds.
       timeline.push({
@@ -227,14 +269,12 @@ export async function conversation(
         created_at: item.cursor_created_at,
       });
     }
-    await db.query(
-      "UPDATE messages SET read_at=now() WHERE recipient=$1 AND sender=$2 AND read_at IS NULL AND id=ANY($3::uuid[])",
-      [
-        actor,
-        target,
-        items.filter((i) => i.type === "message").map((i) => i.id),
-      ],
-    );
+    signalReceipt = unread.length > 0 && !!consent.receipts;
+    if (unread.length)
+      await db.query(
+        "UPDATE messages SET read_at=now() WHERE recipient=$1 AND sender=$2 AND read_at IS NULL AND id=ANY($3::uuid[])",
+        [actor, target, unread],
+      );
     const gameRows = await rows(
       db,
       "SELECT *,expires_at<=now() AS expired FROM games WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1) ORDER BY created_at DESC LIMIT 20",
@@ -267,6 +307,13 @@ export async function conversation(
       readiness: await readiness(db, actor, target),
     };
   });
+  if (signalReceipt) {
+    const c = channel(actor, target);
+    const unchanged = c.cursor === result.cursor;
+    wake(c);
+    if (unchanged) result.cursor = c.cursor;
+  }
+  return result;
 }
 export async function sendMessage(
   actor: string,
@@ -282,7 +329,7 @@ export async function sendMessage(
     })
     .refine((p) => p.body || p.mediaId, "Write a message or choose media.")
     .parse(body);
-  return tx(async (db) => {
+  return pairTx(actor, target, async (db) => {
     await requireMatch(db, actor, target);
     if (
       !(await one(db, "SELECT 1 FROM users WHERE id=$1 AND messages_enabled", [
@@ -343,7 +390,7 @@ export async function sendSnap(actor: string, target: string, body: unknown) {
       replay: z.boolean().default(false),
     })
     .parse(body);
-  const result = await tx(async (db) => {
+  const result = await pairTx(actor, target, async (db) => {
     await requireMatch(db, actor, target);
     if (
       !(await one(db, "SELECT 1 FROM users WHERE id=$1 AND messages_enabled", [

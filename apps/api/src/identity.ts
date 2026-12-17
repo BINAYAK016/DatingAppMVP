@@ -268,6 +268,7 @@ export async function forgot(email: string) {
   };
 }
 export async function reset(email: string, code: string, password: string) {
+  const passwordHash = await hashPassword(password);
   const ok = await tx(async (db) => {
     const u = await one(
       db,
@@ -277,7 +278,7 @@ export async function reset(email: string, code: string, password: string) {
     if (!u || (await consume(db, u.id, "reset", code)) !== "ok") return false;
     await db.query("UPDATE users SET password_hash=$2 WHERE id=$1", [
       u.id,
-      hashPassword(password),
+      passwordHash,
     ]);
     await db.query("DELETE FROM sessions WHERE user_id=$1", [u.id]);
     return true;
@@ -330,7 +331,7 @@ export async function googleSignIn(idToken: string) {
     const id = randomUUID();
     await db.query(
       "INSERT INTO users(id,email,password_hash,name,city,email_verified_at) VALUES($1,$2,$3,'','',now())",
-      [id, email.toLowerCase(), hashPassword(randomUUID())],
+      [id, email.toLowerCase(), await hashPassword(randomUUID())],
     );
     await db.query(
       "INSERT INTO auth_identities(provider,subject,user_id) VALUES('google',$1,$2)",

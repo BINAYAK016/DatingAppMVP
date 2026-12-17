@@ -317,7 +317,11 @@ class ApiController {
     return { ok: true };
   }
   @Get("v1/state") state(@Req() r: AuthRequest) {
-    return social.state(r.actor);
+    const scope = r.headers["x-sangai-state"];
+    return social.state(
+      r.actor,
+      scope === "start" || scope === "social" ? scope : "full",
+    );
   }
   @Get("v1/discovery") discoveryPage(
     @Req() r: AuthRequest,
@@ -1005,8 +1009,13 @@ class ApiController {
   @Get("v1/nearby") nearby(
     @Req() r: AuthRequest,
     @Query("peer") peer?: string,
+    @Query("scope") scope?: string,
   ) {
-    return momentExtras.nearby(r.actor, peer ? uuid.parse(peer) : undefined);
+    return momentExtras.nearby(
+      r.actor,
+      peer ? uuid.parse(peer) : undefined,
+      scope === "presence",
+    );
   }
   @Post("v1/posts/:id/nearby") nearbyMoment(
     @Req() r: AuthRequest,
@@ -1032,8 +1041,13 @@ class ApiController {
   @Get("v1/recaps") myRecaps(
     @Req() r: AuthRequest,
     @Query("owner") owner?: string,
+    @Query("scope") scope?: string,
   ) {
-    return momentExtras.recaps(r.actor, owner ? uuid.parse(owner) : undefined);
+    return momentExtras.recaps(
+      r.actor,
+      owner ? uuid.parse(owner) : undefined,
+      scope === "summary",
+    );
   }
   @Post("v1/recaps/:id") changeRecap(
     @Req() r: AuthRequest,
@@ -1270,19 +1284,34 @@ export async function bootstrap() {
     },
   });
   await app.listen(Number(process.env.PORT || 4100), "0.0.0.0");
-  await momentExtras.buildRecaps();
+  let completedWeek = -1;
+  async function ensureRecaps() {
+    // 1970-01-01 was a Thursday. Advance only after success, retry failures.
+    const week = Math.floor((Date.now() + 3 * 86400000) / 604800000);
+    if (week === completedWeek) return;
+    await momentExtras.buildRecaps();
+    completedWeek = week;
+  }
+  await ensureRecaps();
   await photoVerification.expireSelfies();
-  const timer = setInterval(
-    () =>
-      Promise.all([
+  let maintaining = false;
+  const timer = setInterval(async () => {
+    if (maintaining) return;
+    maintaining = true;
+    try {
+      const jobs = await Promise.allSettled([
         cleanup(),
         photoVerification.expireSelfies(),
-        momentExtras.buildRecaps(),
+        ensureRecaps(),
         purgeRateLimits(),
         gamesV2.reconcileExpiredGamesV2(),
-      ]).catch(() => console.error("Maintenance failed")),
-    60000,
-  );
+      ]);
+      if (jobs.some((j) => j.status === "rejected"))
+        console.error("Maintenance failed");
+    } finally {
+      maintaining = false;
+    }
+  }, 60000);
   timer.unref();
   const pushTimer = setInterval(
     () => dispatchPush().catch(() => console.error("Push dispatch failed")),

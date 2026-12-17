@@ -1,5 +1,4 @@
 import {
-  ForbiddenException,
   BadRequestException,
   NotFoundException,
   ServiceUnavailableException,
@@ -25,7 +24,7 @@ const videoEdit = z
   .strict()
   .refine((e) => e.end > e.start);
 
-import { DB, matched, one, pool, tx } from "./db";
+import { DB, matched, one, pool, tx, readTx } from "./db";
 import { eligibility } from "./discovery";
 import { demoProfilePreviewSql } from "./demo-mode";
 import { RateLimitExceeded } from "./rate-limit";
@@ -72,6 +71,8 @@ const reserveProcessing = semaphore(
   boundedConfig("MAX_MEDIA_PROCESSING", 2),
   boundedConfig("MAX_MEDIA_PROCESSING_PER_ACCOUNT", 1),
 );
+// Process-local, capped at 6 MiB. Clear on physical deletion or demo reset.
+const avatarThumbs = new Map<string, Buffer>();
 function privatePath(path: string) {
   const absolute = resolve(path);
   const within = relative(uploadDir, absolute);
@@ -86,6 +87,8 @@ function privatePath(path: string) {
 }
 async function unlinkIfPresent(path: string) {
   try {
+    for (const key of avatarThumbs.keys())
+      if (key.startsWith(path + ":")) avatarThumbs.delete(key);
     await unlink(privatePath(path));
   } catch (error: any) {
     if (error.code !== "ENOENT") throw error;
@@ -336,8 +339,14 @@ export async function authorizedMedia(
   id: string,
   thumbnail = false,
 ) {
-  const media = await tx(async (db) => {
-    const m = await one(db, "SELECT * FROM media WHERE id=$1", [id]);
+  const media = await readTx(async (db) => {
+    const m = await one(
+      db,
+      thumbnail
+        ? "SELECT m.*,EXISTS(SELECT 1 FROM users WHERE id=m.owner AND avatar_id=m.id) AS is_avatar FROM media m WHERE m.id=$1"
+        : "SELECT * FROM media WHERE id=$1",
+      [id],
+    );
     if (!m) throw new NotFoundException();
     if (m.owner === actor) return m;
     if (!(await matched(db, actor, m.owner))) {
@@ -458,13 +467,27 @@ export async function sendAuthorizedMedia(
   }
   try {
     if (thumbnail && media.kind === "image" && !res.req.headers.range) {
-      const bytes = await sharp(await file.readFile(), {
-        limitInputPixels: 40000000,
-      })
-        .rotate()
-        .resize(192, 192, { fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality: 80 })
-        .toBuffer();
+      // Authorization and a successful file open always precede lookup.
+      // Only immutable avatar paths qualify. Never retain snap or story bytes.
+      const info = await file.stat();
+      const key = media.is_avatar
+        ? `${media.path}:${info.ino}:${info.mtimeMs}:${info.size}`
+        : null;
+      let bytes = key ? avatarThumbs.get(key) : undefined;
+      if (!bytes) {
+        bytes = await sharp(await file.readFile(), {
+          limitInputPixels: 40000000,
+        })
+          .rotate()
+          .resize(192, 192, { fit: "inside", withoutEnlargement: true })
+          .jpeg({ quality: 80 })
+          .toBuffer();
+        if (key && bytes.length <= 65536) {
+          if (avatarThumbs.size >= 96)
+            avatarThumbs.delete(avatarThumbs.keys().next().value!);
+          avatarThumbs.set(key, bytes);
+        }
+      }
       res
         .set({
           "Content-Type": "image/jpeg",
