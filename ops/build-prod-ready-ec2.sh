@@ -15,12 +15,12 @@ sudo -n true
 exec 9> "$HOME/.sangai-source-build.lock"
 flock -n 9 || die 'Another Sangai source build is running.'
 [[ -z $(git -C "$repo" status --porcelain) ]] || die 'Existing checkout has local changes; preserve them first.'
-target=feat/chat-camera
+target=feat/performance-optimization
 old_branch=$(git -C "$repo" branch --show-current)
 old_commit=$(git -C "$repo" rev-parse HEAD)
 case "$old_branch:$old_commit" in
   feat/ui-reform:e757ce8d7092a3240c10f3abbae8b681e4a9b592|prod-ready:1d0d4be0d8c5d0b56a2aea37589ce185a2f54e8c|UI-polished:7b415189a5b4ee0449418b0d1196f276574972f5|UI_changes_dec152026:de19eb68e0c4ddd7741121c440b6b15280caa536|UI_changes_dec152026:59915a854611970e30e7e2d19e805138bb5ff019) ;;
-  feat/chat-camera:*) git -C "$repo" merge-base --is-ancestor "$old_commit" "$expected" || die "Current release is not an ancestor of the requested update." ;;
+  feat/chat-camera:*|feat/performance-optimization:*) git -C "$repo" merge-base --is-ancestor "$old_commit" "$expected" || die "Current release is not an ancestor of the requested update." ;;
   *) die "Unexpected starting revision $old_branch at $old_commit. Review before upgrading." ;;
 esac
 case "$(realpath -e "$HOME/sangai-compose")" in "$HOME/.config/sangai/final-server-"*/sangai-compose|"$HOME/.config/sangai/prod-ready-"*/sangai-compose) ;; *) die 'Unexpected operator configuration.' ;; esac
@@ -56,7 +56,14 @@ cleanup() {
   status=$?
   trap - EXIT INT TERM HUP
   docker stop -t 15 "$web_container" >/dev/null 2>&1 || true
-  if [[ $builder_created == true ]]; then docker buildx stop "$builder" >/dev/null 2>&1 || true; fi
+  # This unique, single-use builder belongs to this run only. Never prune the
+  # daemon or touch images/volumes used by other apps or by rollback.
+  if [[ $builder_created == true ]]; then
+    docker buildx rm "$builder" >/dev/null 2>&1 || printf 'Could not remove build worker %s.\n' "$builder" >&2
+  fi
+  if [[ $status == 0 ]]; then
+    git -C "$repo" worktree remove "$source_dir" || printf 'Keeping source worktree %s for review.\n' "$source_dir" >&2
+  fi
   if [[ $status != 0 ]]; then
     printf '\nSOURCE BUILD FAILED: %s. No Sangai deployment was started. Existing services/configuration were not changed.\n' "$phase" >&2
     printf 'Retained build directory: %s\n' "$build_root" >&2

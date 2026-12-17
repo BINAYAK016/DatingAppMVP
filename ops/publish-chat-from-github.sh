@@ -5,8 +5,8 @@ umask 077
 [[ $# == 1 && $1 =~ ^[a-f0-9]{40}$ ]] || { echo 'Usage: bash publish-chat-from-github.sh FULL_COMMIT' >&2; exit 1; }
 expected=$1
 repo="$HOME/DatingAppMVP"
-git -C "$repo" fetch origin refs/heads/feat/chat-camera:refs/remotes/origin/feat/chat-camera
-[[ $(git -C "$repo" rev-parse origin/feat/chat-camera) == "$expected" ]] || {
+git -C "$repo" fetch origin refs/heads/feat/performance-optimization:refs/remotes/origin/feat/performance-optimization
+[[ $(git -C "$repo" rev-parse origin/feat/performance-optimization) == "$expected" ]] || {
   echo 'The branch changed. Review the new exact release before publishing.' >&2
   exit 1
 }

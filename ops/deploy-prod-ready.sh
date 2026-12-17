@@ -17,12 +17,12 @@ sudo -n true
 exec 9> "$HOME/.sangai-upgrade.lock"
 flock -n 9 || die 'Another Sangai upgrade is running.'
 [[ -z $(git -C "$repo" status --porcelain) ]] || die 'Repository has local changes; preserve them before upgrading.'
-target=feat/chat-camera
+target=feat/performance-optimization
 old_branch=$(git -C "$repo" branch --show-current)
 old_commit=$(git -C "$repo" rev-parse HEAD)
 case "$old_branch:$old_commit" in
   feat/ui-reform:e757ce8d7092a3240c10f3abbae8b681e4a9b592|prod-ready:1d0d4be0d8c5d0b56a2aea37589ce185a2f54e8c|UI-polished:7b415189a5b4ee0449418b0d1196f276574972f5|UI_changes_dec152026:de19eb68e0c4ddd7741121c440b6b15280caa536|UI_changes_dec152026:59915a854611970e30e7e2d19e805138bb5ff019) ;;
-  feat/chat-camera:*) git -C "$repo" merge-base --is-ancestor "$old_commit" "$expected" || die "Current release is not an ancestor of the requested update." ;;
+  feat/chat-camera:*|feat/performance-optimization:*) git -C "$repo" merge-base --is-ancestor "$old_commit" "$expected" || die "Current release is not an ancestor of the requested update." ;;
   *) die "Unexpected starting revision $old_branch at $old_commit. Review before upgrading." ;;
 esac
 [[ -L /srv/sangai/web ]] || die 'Expected the existing web release symlink.'
