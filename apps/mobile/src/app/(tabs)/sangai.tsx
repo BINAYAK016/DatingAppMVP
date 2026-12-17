@@ -2,7 +2,7 @@ import { RecapCard } from "../../components/RecapCard";
 import { NearbyMoments } from "../../components/NearbyMoments";
 import { useAppearance } from "../../components/AppearanceProvider";
 import { useTheme } from "../../theme";
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, Text, View, ViewToken } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -47,14 +47,15 @@ function SangaiFeed() {
   const [finished, setFinished] = useState(false);
   const busy = useRef(false);
   const epoch = useRef(0);
-  const initial = st.data?.feed || [];
-  const posts = [
-    ...new Map([...initial, ...older].map((p) => [p.id, p])).values(),
-  ].filter(
-    (p) =>
-      p.author.id === st.data?.me.id ||
-      st.data?.matches.some((m) => m.id === p.author.id),
-  );
+  const initial = st.data?.feed ?? [];
+  const posts = useMemo(() => {
+    const visibleAuthors = new Set(st.data?.matches.map((m) => m.id));
+    const merged = new Map((st.data?.feed ?? []).map((p) => [p.id, p]));
+    for (const p of older) if (!merged.has(p.id)) merged.set(p.id, p);
+    return [...merged.values()].filter(
+      (p) => p.author.id === st.data?.me.id || visibleAuthors.has(p.author.id),
+    );
+  }, [older, st.data?.feed, st.data?.matches, st.data?.me]);
   const refresh = useCallback(async () => {
     epoch.current++;
     setOlder([]);
@@ -144,7 +145,7 @@ function SangaiFeed() {
           </View>
         }
         ListEmptyComponent={
-          !st.data ? (
+          !st.data || st.data.partial ? (
             <View style={{ gap: 20 }}>
               <Skeleton height={320} />
               <Skeleton height={180} />

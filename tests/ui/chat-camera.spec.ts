@@ -174,7 +174,74 @@ test("message ownership, mute, replay authorization and media expiry", async ({
   }
 });
 
+test("Discover is usable while the social snapshot is still in transit", async ({
+  page,
+}) => {
+  let unblock!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    unblock = resolve;
+  });
+  let waiting = false;
+  await page.route("**/v1/state", async (route) => {
+    if (route.request().headers()["x-sangai-state"] === "social") {
+      waiting = true;
+      await gate;
+    }
+    await route.continue();
+  });
+  try {
+    await page.goto("/demo");
+    await page
+      .getByRole("button", { name: "Enter as Aarav", exact: true })
+      .click();
+    await expect.poll(() => waiting).toBe(true);
+    await expect(page.getByTestId("discovery-profile")).toBeVisible();
+  } finally {
+    unblock();
+  }
+});
+
 test.describe("browser camera and microphone", () => {
+  test("Story shutter opens the photo editor directly and keeps sharing explicit", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Uses Chromium media fixtures");
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && /\/v1\/(stories|media)$/.test(r.url()))
+        posts.push(r.url());
+    });
+    await page.goto("/demo");
+    await page
+      .getByRole("button", { name: "Enter as Aarav", exact: true })
+      .click();
+    await expect(page.getByRole("tab", { name: /Discover/ })).toBeVisible();
+    await page.goto("/compose?kind=story");
+    await page.getByRole("button", { name: "Camera", exact: true }).click();
+    await expect
+      .poll(() =>
+        page
+          .locator("#chat-viewfinder video")
+          .evaluateAll((v) =>
+            v.some((n) => (n as HTMLVideoElement).readyState >= 2),
+          ),
+      )
+      .toBe(true);
+    await page.getByLabel("Take photo", { exact: true }).click();
+    const frame = page.frameLocator('iframe[title="Photo editor"]');
+    await frame.getByRole("button", { name: "Noir" }).click();
+    await frame.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Share story", exact: true }),
+    ).toBeEnabled();
+    await page.getByRole("button", { name: "Edit photo", exact: true }).click();
+    await frame.getByRole("button", { name: "Cancel edits" }).click();
+    await expect(
+      page.getByRole("button", { name: "Edit photo", exact: true }),
+    ).toBeVisible();
+    expect(posts).toEqual([]);
+  });
   test("capture, cancel and send a voice note without losing the conversation", async ({
     page,
     browserName,

@@ -2,6 +2,7 @@ import React, { useCallback, useState } from "react";
 import { Text, View, Pressable } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useTheme } from "../theme";
+import { isForeground, listenForResume } from "../lib/lifecycle";
 import { useStore } from "../lib/store";
 import { Post } from "../lib/types";
 import { Icon } from "./ui";
@@ -21,10 +22,15 @@ export function NearbyMoments() {
           .catch(() => {
             if (alive) setPosts([]);
           });
-      void load();
-      const timer = setInterval(() => void load(), 30000);
+      const check = () => {
+        if (isForeground()) void load();
+      };
+      check();
+      const resume = listenForResume(check);
+      const timer = setInterval(check, 30000);
       return () => {
         alive = false;
+        resume();
         clearInterval(timer);
       };
     }, [request]),

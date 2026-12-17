@@ -66,6 +66,7 @@ export type GameDefinition = {
   questions: { q: string; options: string[] }[];
 };
 export type State = {
+  partial?: boolean;
   features?: {
     gamesV2: boolean;
     conversationTools?: boolean;

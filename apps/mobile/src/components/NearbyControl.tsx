@@ -1,8 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
 import { Linking, Platform, Text, TextInput, View } from "react-native";
 import * as Location from "expo-location";
 import { useTheme } from "../theme";
 import { CITIES } from "../lib/types";
+import { isForeground, listenForResume } from "../lib/lifecycle";
 import { useStore } from "../lib/store";
 import { BottomSheet, Button, Chip, Icon, IconButton } from "./ui";
 
@@ -320,23 +322,30 @@ export function NearbyControl({ peer }: { peer?: string }) {
   const request = st.request;
   const [data, setData] = useState<any>(null);
   const [dismissed, setDismissed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      request("/nearby" + (peer ? "?peer=" + peer : ""))
-        .then((d) => {
-          if (alive) setData(d);
-        })
-        .catch(() => {
-          if (alive) setData(null);
-        });
-    void load();
-    const timer = setInterval(() => void load(), 30000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [peer, request]);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      const load = () =>
+        request("/nearby" + (peer ? "?peer=" + peer : "?scope=presence"))
+          .then((d) => {
+            if (alive) setData(d);
+          })
+          .catch(() => {
+            if (alive) setData(null);
+          });
+      const check = () => {
+        if (isForeground()) void load();
+      };
+      check();
+      const resume = listenForResume(check);
+      const timer = setInterval(check, 30000);
+      return () => {
+        alive = false;
+        resume();
+        clearInterval(timer);
+      };
+    }, [peer, request]),
+  );
   if (peer && !data) return null;
   return (
     <View>

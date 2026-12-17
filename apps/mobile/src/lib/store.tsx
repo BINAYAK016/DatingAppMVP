@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useRef,
+  useMemo,
   useState,
 } from "react";
 import {
@@ -22,9 +23,10 @@ import {
 } from "./storage";
 import { defaultServer, connectionSettingsEnabled } from "./connection";
 import { isForeground, listenForResume } from "./lifecycle";
-import { Person, State } from "./types";
+import { Person, State, Post } from "./types";
 import { randomUUID } from "expo-crypto";
 import { DiscoveryQueue, QueueState, SwipeAction } from "./discoveryQueue";
+import { reconcile } from "./reconcile";
 import { featured, projectDemo } from "./portraits";
 import { DemoConfig } from "./demo";
 import { clearGameDrafts } from "./gameDrafts";
@@ -59,6 +61,7 @@ type Store = {
     method?: string,
   ) => Promise<T>;
   refresh: () => Promise<void>;
+  patchPost: (id: string, value: Post | null) => void;
   swipeQueue: QueueState;
   swipeError: string;
   clearSwipeError: () => void;
@@ -75,6 +78,10 @@ type Store = {
   signIn: (path: string, body: unknown) => Promise<void>;
   signOut: () => Promise<void>;
 };
+const MediaSession = createContext<Pick<Store, "url" | "token" | "sessionKey">>(
+  { url: "", token: null, sessionKey: 0 },
+);
+export const useMediaSession = () => useContext(MediaSession);
 const Context = createContext<Store>(null as unknown as Store);
 export const useStore = () => useContext(Context);
 export function Provider({ children }: { children: React.ReactNode }) {
@@ -251,12 +258,17 @@ export function Provider({ children }: { children: React.ReactNode }) {
     );
   };
   const request = useCallback(
-    <T = any,>(path: string, body?: unknown, method?: string): Promise<T> => {
+    <T = any,>(
+      path: string,
+      body?: unknown,
+      method?: string,
+      scope?: "start" | "social",
+    ): Promise<T> => {
       const started = epoch.current,
         server = urlRef.current;
       const requestToken = tokenRef.current;
       const verb = method || (body === undefined ? "GET" : "POST");
-      const key = `${started}:${server}:${path}`;
+      const key = `${started}:${server}:${path}:${scope ?? ""}`;
       if (verb !== "GET") reads.current.clear();
       if (verb === "GET" && reads.current.has(key))
         return reads.current.get(key)!;
@@ -273,6 +285,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
             headers: {
               "Content-Type": "application/json",
               ...apiHeaders(requestToken),
+              ...(scope ? { "X-Sangai-State": scope } : {}),
             },
             body: body === undefined ? undefined : JSON.stringify(body),
             signal: controller.signal,
@@ -356,100 +369,150 @@ export function Provider({ children }: { children: React.ReactNode }) {
     },
     [saveToken],
   );
-  const refresh = useCallback((): Promise<void> => {
-    if (!tokenRef.current) return Promise.resolve();
-    if (refreshFlight.current) {
-      refreshQueued.current = true;
-      return refreshFlight.current;
-    }
-    const run = async () => {
-      do {
-        refreshQueued.current = false;
-        const started = epoch.current;
-        const sequence = ++refreshSequence.current;
-        setSessionLoading(true);
-        try {
-          const next = await request<State>("/state");
-          // Older servers have thirty fixtures and an eight-card first page.
-          // Only request additional eligible candidates if the first page
-          // contains no featured profile. Never invent or unhide a candidate.
-          if (
-            next.me.demo &&
-            featured(next.me) &&
-            next.discover.length >= 8 &&
-            !next.discover.some(featured)
-          ) {
-            let cursor: string | null = null;
-            for (let i = 0; i < 3; i++) {
-              const page: {
-                items: State["discover"];
-                nextCursor: string | null;
-              } = await request(
-                `/discovery?limit=10` +
-                  (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
-              );
-              next.discover = page.items.filter(featured);
-              cursor = page.nextCursor;
-              if (next.discover.length || !cursor) break;
-            }
-          }
-          // Refresh all pages the user explicitly opened. Re-projecting through
-          // the server drops revoked people/stories rather than retaining stale
-          // cached tail pages after a block, expiry or preference change.
-          for (const kind of ["matches", "stories"] as const) {
-            const cursorKey =
-              kind === "matches" ? "matchesNextCursor" : "storiesNextCursor";
-            for (
-              let page = 1;
-              page < loadedPages.current[kind] && next[cursorKey];
-              page++
-            ) {
-              const params = new URLSearchParams(
-                next[cursorKey] as Record<string, string>,
-              );
-              const more = await request<{ items: any[]; nextCursor: any }>(
-                `/${kind}?limit=30&${params}`,
-              );
-              (next[kind] as any[]) = [
-                ...new Map(
-                  [...next[kind], ...more.items].map((item) => [item.id, item]),
-                ).values(),
-              ];
-              next[cursorKey] = more.nextCursor;
-            }
-          }
-          if (
-            started === epoch.current &&
-            sequence === refreshSequence.current
-          ) {
-            accountRef.current = next.me.id;
-            const projected = projectDemo(next);
-            projected.discover = projected.discover.filter(
-              (p) => !decisions.current.has(p.id),
+  const syncState = useCallback(
+    (onDiscover?: () => void): Promise<void> => {
+      if (!tokenRef.current) return Promise.resolve();
+      if (refreshFlight.current) {
+        refreshQueued.current = true;
+        return refreshFlight.current;
+      }
+      const run = async () => {
+        do {
+          refreshQueued.current = false;
+          const started = epoch.current;
+          const sequence = ++refreshSequence.current;
+          const initial = !dataRef.current;
+          if (initial) setSessionLoading(true);
+          try {
+            type Snapshot = State & { socialOnly?: boolean };
+            let next = await request<Snapshot>(
+              "/state",
+              undefined,
+              "GET",
+              initial ? "start" : undefined,
             );
-            dataRef.current = projected;
-            setData(projected);
-            setSessionError("");
+            // Older servers have thirty fixtures and an eight-card first page.
+            // Only request additional eligible candidates if the first page
+            // contains no featured profile. Never invent or unhide a candidate.
+            if (
+              next.me.demo &&
+              featured(next.me) &&
+              next.discover.length >= 8 &&
+              !next.discover.some(featured)
+            ) {
+              let cursor: string | null = null;
+              for (let i = 0; i < 3; i++) {
+                const page: {
+                  items: State["discover"];
+                  nextCursor: string | null;
+                } = await request(
+                  `/discovery?limit=10` +
+                    (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+                );
+                next.discover = page.items.filter(featured);
+                cursor = page.nextCursor;
+                if (next.discover.length || !cursor) break;
+              }
+            }
+            // Only servers advertising a partial snapshot need the second read.
+            // Keep the active swipe deck intact while the other tabs hydrate.
+            if (next.partial) {
+              if (
+                started !== epoch.current ||
+                sequence !== refreshSequence.current
+              )
+                continue;
+              const first = projectDemo(next);
+              accountRef.current = first.me.id;
+              dataRef.current = first;
+              setData(first);
+              onDiscover?.();
+              setSessionLoading(false);
+              setSessionError("");
+              next = await request<Snapshot>(
+                "/state",
+                undefined,
+                "GET",
+                "social",
+              );
+              if (
+                started !== epoch.current ||
+                sequence !== refreshSequence.current
+              )
+                continue;
+              if (next.socialOnly && dataRef.current?.me.id === next.me.id) {
+                next.discover = dataRef.current.discover;
+                next.undoId = dataRef.current.undoId;
+              }
+            }
+            // Refresh all pages the user explicitly opened. Re-projecting through
+            // the server drops revoked people/stories rather than retaining stale
+            // cached tail pages after a block, expiry or preference change.
+            for (const kind of ["matches", "stories"] as const) {
+              const cursorKey =
+                kind === "matches" ? "matchesNextCursor" : "storiesNextCursor";
+              for (
+                let page = 1;
+                page < loadedPages.current[kind] && next[cursorKey];
+                page++
+              ) {
+                const params = new URLSearchParams(
+                  next[cursorKey] as Record<string, string>,
+                );
+                const more = await request<{ items: any[]; nextCursor: any }>(
+                  `/${kind}?limit=30&${params}`,
+                );
+                (next[kind] as any[]) = [
+                  ...new Map(
+                    [...next[kind], ...more.items].map((item) => [
+                      item.id,
+                      item,
+                    ]),
+                  ).values(),
+                ];
+                next[cursorKey] = more.nextCursor;
+              }
+            }
+            if (
+              started === epoch.current &&
+              sequence === refreshSequence.current
+            ) {
+              accountRef.current = next.me.id;
+              const projected = projectDemo(next);
+              projected.discover = projected.discover.filter(
+                (p) => !decisions.current.has(p.id),
+              );
+              const current = dataRef.current;
+              const stable =
+                current?.me.id === projected.me.id
+                  ? reconcile(current, projected)
+                  : projected;
+              dataRef.current = stable;
+              setData(stable);
+              setSessionError("");
+            }
+          } catch (e: any) {
+            if (
+              started === epoch.current &&
+              sequence === refreshSequence.current
+            ) {
+              setSessionError(e.message);
+              if (e.name !== "SessionChangedError") toast(e.message);
+            }
+          } finally {
+            if (sequence === refreshSequence.current) setSessionLoading(false);
           }
-        } catch (e: any) {
-          if (
-            started === epoch.current &&
-            sequence === refreshSequence.current
-          ) {
-            setSessionError(e.message);
-            if (e.name !== "SessionChangedError") toast(e.message);
-          }
-        } finally {
-          if (sequence === refreshSequence.current) setSessionLoading(false);
-        }
-      } while (refreshQueued.current && tokenRef.current);
-    };
-    const pending = run().finally(() => {
-      refreshFlight.current = null;
-    });
-    refreshFlight.current = pending;
-    return pending;
-  }, [request, toast]);
+        } while (refreshQueued.current && tokenRef.current);
+      };
+      const pending = run().finally(() => {
+        refreshFlight.current = null;
+      });
+      refreshFlight.current = pending;
+      return pending;
+    },
+    [request, toast],
+  );
+  const refresh = useCallback(() => syncState(), [syncState]);
   const refillDiscovery = useCallback((): Promise<void> => {
     if (!tokenRef.current || !dataRef.current) return Promise.resolve();
     if (refillFlight.current) return refillFlight.current;
@@ -677,7 +740,9 @@ export function Provider({ children }: { children: React.ReactNode }) {
   }, [ready, url, loadDemoConfig]);
   useEffect(() => {
     if (!token) return;
-    const first = setTimeout(() => void refresh(), 0);
+    const first = setTimeout(() => {
+      if (!refreshFlight.current && !dataRef.current) void refresh();
+    }, 0);
     const t = setInterval(() => {
       if (isForeground() && !refreshFlight.current) void refresh();
     }, 12000);
@@ -696,7 +761,11 @@ export function Provider({ children }: { children: React.ReactNode }) {
         body,
       );
       await saveToken(sessionFromSignIn(result));
-      await refresh();
+      // Allow the sign-in route to navigate when the first card is ready.
+      // Existing servers and onboarding still resolve after the full response.
+      await new Promise<void>((resolve, reject) => {
+        void syncState(resolve).then(resolve, reject);
+      });
     } finally {
       setLoading(false);
     }
@@ -748,52 +817,79 @@ export function Provider({ children }: { children: React.ReactNode }) {
     await refresh();
     toast("Demo restored. Your sample profiles are ready.");
   };
+  const media = useMemo(
+    () => ({ url, token, sessionKey }),
+    [url, token, sessionKey],
+  );
   return (
-    <Context.Provider
-      value={{
-        data,
-        token,
-        url,
-        ready,
-        bootstrapError,
-        retryBootstrap,
-        loading,
-        notice,
-        sessionError,
-        sessionLoading,
-        sessionKey,
-        storageWarning,
-        demoMode,
-        demoConfig,
-        demoConfigError,
-        loadDemoConfig,
-        resetDemo,
-        loadMoreMatches: () => loadMorePage("matches"),
-        loadMoreStories: () => loadMorePage("stories"),
-        clearSavedSignIn: () => saveToken(null),
-        setUrl,
-        toast,
-        request,
-        refresh,
-        swipeQueue,
-        swipeError,
-        clearSwipeError: () => setSwipeError(""),
-        decideDiscovery,
-        retryDiscovery: () => swipeWorker.current?.retry(),
-        refillDiscovery,
-        discoveryMatches,
-        dismissDiscoveryMatch: () =>
-          setDiscoveryMatches((current) => current.slice(1)),
-        forgetDiscoveryDecision: (target) => {
-          refreshSequence.current++;
-          if (target) decisions.current.delete(target);
-          else decisions.current.clear();
-        },
-        signIn,
-        signOut,
-      }}
-    >
-      {children}
-    </Context.Provider>
+    <MediaSession.Provider value={media}>
+      <Context.Provider
+        value={{
+          data,
+          token,
+          url,
+          ready,
+          bootstrapError,
+          retryBootstrap,
+          loading,
+          notice,
+          sessionError,
+          sessionLoading,
+          sessionKey,
+          storageWarning,
+          demoMode,
+          demoConfig,
+          demoConfigError,
+          loadDemoConfig,
+          resetDemo,
+          loadMoreMatches: () => loadMorePage("matches"),
+          loadMoreStories: () => loadMorePage("stories"),
+          clearSavedSignIn: () => saveToken(null),
+          setUrl,
+          toast,
+          request,
+          refresh,
+          patchPost: (id, value) => {
+            if (
+              token !== tokenRef.current ||
+              data?.me.id !== accountRef.current
+            )
+              return;
+            setData((current) => {
+              if (!current || !current.feed.some((p) => p.id === id))
+                return current;
+              const next = {
+                ...current,
+                feed: value
+                  ? current.feed.map((p) => (p.id === id ? value : p))
+                  : current.feed.filter((p) => p.id !== id),
+              };
+              dataRef.current = next;
+              return next;
+            });
+            // A request started before the write could still return its old snapshot.
+            if (refreshFlight.current) refreshQueued.current = true;
+          },
+          swipeQueue,
+          swipeError,
+          clearSwipeError: () => setSwipeError(""),
+          decideDiscovery,
+          retryDiscovery: () => swipeWorker.current?.retry(),
+          refillDiscovery,
+          discoveryMatches,
+          dismissDiscoveryMatch: () =>
+            setDiscoveryMatches((current) => current.slice(1)),
+          forgetDiscoveryDecision: (target) => {
+            refreshSequence.current++;
+            if (target) decisions.current.delete(target);
+            else decisions.current.clear();
+          },
+          signIn,
+          signOut,
+        }}
+      >
+        {children}
+      </Context.Provider>
+    </MediaSession.Provider>
   );
 }

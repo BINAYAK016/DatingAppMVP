@@ -119,11 +119,10 @@ export default function Story() {
   useEffect(() => {
     if (!active) return;
     const first = setTimeout(() => void refresh(), 0);
-    const timer = setInterval(() => void refresh(), 10000);
+    // The foreground store owns periodic revalidation for every tab.
     const tick = setInterval(() => setClock(Date.now()), 1000);
     return () => {
       clearTimeout(first);
-      clearInterval(timer);
       clearInterval(tick);
     };
   }, [active, refresh]);

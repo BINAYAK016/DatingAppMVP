@@ -12,11 +12,15 @@ export function RecapCard({ owner }: { owner?: string }) {
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      void request<any[]>("/recaps" + (owner ? "?owner=" + owner : ""))
+      void request<any[]>(
+        "/recaps?scope=summary" + (owner ? "&owner=" + owner : ""),
+      )
         .then((d) => {
           if (alive) setRecap(d[0] || null);
         })
-        .catch(() => setRecap(null));
+        .catch(() => {
+          if (alive) setRecap(null);
+        });
       return () => {
         alive = false;
       };
@@ -40,7 +44,7 @@ export function RecapCard({ owner }: { owner?: string }) {
           : "Your week in 5 moments"}
       </Text>
       <Text style={s.small}>
-        {recap.moments.length} moments ·{" "}
+        {recap.count ?? recap.moments.length} moments ·{" "}
         {recap.shared
           ? "Shared with current matches"
           : "Only you can see this recap"}

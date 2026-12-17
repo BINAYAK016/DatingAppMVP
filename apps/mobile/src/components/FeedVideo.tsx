@@ -1,14 +1,15 @@
 import { useTheme, themedStyles } from "../theme";
-import { apiHeaders, apiCredentials, checkSession } from "../lib/auth";
+import { usePrivateMedia } from "../lib/usePrivateMedia";
+import { apiHeaders } from "../lib/auth";
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { useVideoPlayer, VideoView, VideoSource } from "expo-video";
 import { useEvent, useEventListener } from "expo";
-import { useStore } from "../lib/store";
+import { useStore, useMediaSession } from "../lib/store";
 import { useMediaVisible } from "../lib/useMediaVisible";
 import { Button, IconButton, Skeleton } from "./ui";
 export function FeedVideo({ id }: { id: string }) {
-  const { url, token } = useStore();
+  const { url, token } = useMediaSession();
   const visible = useMediaVisible();
   const [attempt, setAttempt] = useState(0);
   if (!visible) return <Skeleton height={420} radius={18} />;
@@ -32,33 +33,7 @@ export function FeedVideo({ id }: { id: string }) {
 function BrowserVideo({ id, onRetry }: { id: string; onRetry: () => void }) {
   const { s } = useTheme();
 
-  const { url, token } = useStore();
-  const [source, setSource] = useState<string | null>(null),
-    [error, setError] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    let blobUrl: string | undefined;
-    fetch(`${url}/v1/media/${id}`, {
-      headers: apiHeaders(token),
-      credentials: apiCredentials,
-      signal: controller.signal,
-    })
-      .then(async (r) => {
-        checkSession(r, token);
-        if (!r.ok) throw new Error();
-        const blob = await r.blob();
-        if (controller.signal.aborted) return;
-        blobUrl = URL.createObjectURL(blob);
-        setSource(blobUrl);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
-      });
-    return () => {
-      controller.abort();
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
-    };
-  }, [url, token, id]);
+  const { uri: source, error } = usePrivateMedia(id, 0, false, false, true);
   return source ? (
     <Player source={source} onRetry={onRetry} />
   ) : (

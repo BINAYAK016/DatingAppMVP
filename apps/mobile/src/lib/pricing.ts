@@ -59,13 +59,6 @@ export function selectedPrice(
     currency: market.currency,
   };
 }
-export const FREE_BENEFITS = [
-  "Discover, mutually match and chat",
-  "Match-only posts, stories and snaps",
-  "All seven standard dating games",
-  "Plan a Date",
-  "Blocking, reporting and basic privacy",
-];
 export const PAID_BENEFITS = {
   plus: [
     "100 Likes each day",

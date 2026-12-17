@@ -1,4 +1,5 @@
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ChatCamera } from "../components/ChatCamera";
 import { PhotoEditor } from "../components/PhotoEditor";
 import { NearbyChooser } from "../components/NearbyControl";
 import { useTheme, themedStyles } from "../theme";
@@ -61,6 +62,9 @@ export default function Compose() {
   const [nearbyArea, setNearbyArea] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const post = kind === "post";
+  const showToast = st.toast;
+  const story = kind === "story";
+  const [viewfinder, setViewfinder] = useState(false);
   const [body, setBody] = useState("");
   const [assets, setAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const previousAssets = useRef<ImagePicker.ImagePickerAsset[]>([]);
@@ -146,6 +150,19 @@ export default function Compose() {
       setClientId(randomUUID());
     },
     [limit],
+  );
+  const capture = useCallback(
+    (asset: ImagePicker.ImagePickerAsset) => {
+      try {
+        accept({ canceled: false, assets: [asset] });
+        setViewfinder(false);
+        setEditing(asset.type !== "video");
+      } catch (e: any) {
+        releasePickedMedia(asset);
+        showToast(e.message);
+      }
+    },
+    [accept, showToast],
   );
   const pick = useCallback(
     async (mode: "photos" | "video" | "camera" | "record") => {
@@ -549,24 +566,66 @@ export default function Compose() {
           )}
         </>
       )}
-      {asset ? (
-        <>
-          {post && editing && (
-            <Modal
-              visible
-              animationType="slide"
-              onRequestClose={() => setEditing(false)}
+      {(viewfinder || (asset && editing)) && (
+        <Modal
+          visible
+          animationType={viewfinder ? "slide" : "none"}
+          onRequestClose={() => {
+            setEditing(false);
+            setViewfinder(false);
+          }}
+        >
+          <SafeAreaView style={{ flex: 1, backgroundColor: "#100e13" }}>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === "ios" ? "padding" : "height"}
+              style={{
+                flex: 1,
+                width: "100%",
+                maxWidth: 600,
+                alignSelf: "center",
+              }}
             >
-              <SafeAreaView style={{ flex: 1, backgroundColor: "#100e13" }}>
-                <KeyboardAvoidingView
-                  behavior={Platform.OS === "ios" ? "padding" : "height"}
-                  style={{
-                    flex: 1,
-                    width: "100%",
-                    maxWidth: 600,
-                    alignSelf: "center",
-                  }}
-                >
+              {viewfinder ? (
+                <>
+                  <View style={[s.row, { padding: 8 }]}>
+                    <IconButton
+                      label="Close story camera"
+                      variant="soft"
+                      name="close"
+                      onPress={() => setViewfinder(false)}
+                    />
+                    <Text
+                      style={[
+                        s.label,
+                        {
+                          color: "white",
+                          flex: 1,
+                          textAlign: "center",
+                          marginRight: 44,
+                        },
+                      ]}
+                    >
+                      Your story
+                    </Text>
+                  </View>
+                  <ChatCamera
+                    onAsset={capture}
+                    gallery={() => {
+                      setViewfinder(false);
+                      void pick("photos");
+                    }}
+                  />
+                  <Text
+                    style={[
+                      s.small,
+                      { color: "#f7eeee", textAlign: "center", padding: 12 },
+                    ]}
+                  >
+                    Tap for a photo · Hold for video
+                  </Text>
+                </>
+              ) : (
+                asset && (
                   <PhotoEditor
                     asset={asset}
                     initialTool="Filters"
@@ -579,10 +638,14 @@ export default function Compose() {
                       updateDraft();
                     }}
                   />
-                </KeyboardAvoidingView>
-              </SafeAreaView>
-            </Modal>
-          )}
+                )
+              )}
+            </KeyboardAvoidingView>
+          </SafeAreaView>
+        </Modal>
+      )}
+      {asset ? (
+        <>
           <View
             style={[
               styles.preview,
@@ -667,7 +730,7 @@ export default function Compose() {
               { justifyContent: "space-between", marginVertical: 10 },
             ]}
           >
-            {post && asset.type !== "video" ? (
+            {(post || story) && asset.type !== "video" ? (
               <View style={s.row}>
                 <IconButton
                   name="color-wand-outline"
@@ -715,7 +778,8 @@ export default function Compose() {
           </View>
         </>
       ) : (
-        !post && (
+        !post &&
+        !story && (
           <View style={styles.chooser}>
             <View style={s.row}>
               <Icon name="images-outline" size={26} color={C.brandTextOnTint} />
@@ -742,10 +806,38 @@ export default function Compose() {
           </View>
         )
       )}
-      {!!cameraHint && (kind === "snap" || kind === "story") && (
+      {!!cameraHint && kind === "snap" && (
         <Text style={[s.small, { marginTop: 12 }]}>{cameraHint}</Text>
       )}
-      {(kind === "snap" || kind === "story") && (
+      {story && (
+        <View
+          style={[
+            s.row,
+            { justifyContent: "space-evenly", marginVertical: 12 },
+          ]}
+        >
+          <IconButton
+            label="Choose a photo"
+            name="images-outline"
+            disabled={!mutable}
+            onPress={() => void pick("photos")}
+          />
+          <IconButton
+            label="Camera"
+            variant="primary"
+            name="camera-outline"
+            disabled={!mutable}
+            onPress={() => setViewfinder(true)}
+          />
+          <IconButton
+            label="Choose a short video"
+            name="videocam-outline"
+            disabled={!mutable}
+            onPress={() => void pick("video")}
+          />
+        </View>
+      )}
+      {kind === "snap" && (
         <View style={[s.row, { marginTop: 12 }]}>
           <View style={{ flex: 1 }}>
             <Button

@@ -278,6 +278,17 @@ function ChatScreen({ id }: { id: string }) {
     }
   }, [id, request, invalidateAccess, account]);
   useEffect(() => {
+    if (!chat?.typing) return;
+    const timeout = setTimeout(
+      () =>
+        setChat((current: any) =>
+          current === chat ? { ...current, typing: false } : current,
+        ),
+      4500,
+    );
+    return () => clearTimeout(timeout);
+  }, [chat]);
+  useEffect(() => {
     const intent = sentFollow.current;
     if (
       !intent ||
@@ -299,9 +310,15 @@ function ChatScreen({ id }: { id: string }) {
       let alive = true,
         generation = 0;
       let timer: ReturnType<typeof setTimeout>;
-      const poll = async (current: number) => {
+      let lastSnapshot = 0;
+      const poll = async (current: number, dirty = true) => {
+        if (!alive || current !== generation) return;
         if (AppState.currentState === "active") {
-          const ok = await load();
+          // A quiet timeout only needs another watch. Periodic snapshots still
+          // reconcile receipts, expiries, other workers and shared-post visibility.
+          const snapshot = dirty || Date.now() - lastSnapshot >= 24000;
+          const ok = !snapshot || (await load());
+          if (snapshot && ok) lastSnapshot = Date.now();
           if (
             ok &&
             alive &&
@@ -310,11 +327,35 @@ function ChatScreen({ id }: { id: string }) {
             tools
           ) {
             try {
-              await request(
+              const watched = cursor.current;
+              const update = await request<{
+                changed: boolean;
+                typing?: boolean;
+              }>(
                 `/chat/${id}/updates?cursor=${encodeURIComponent(cursor.current)}`,
               );
+              if (
+                alive &&
+                current === generation &&
+                watched === cursor.current &&
+                update?.changed === false &&
+                typeof update.typing === "boolean"
+              ) {
+                setChat((prev: any) =>
+                  prev && (update.typing || prev.typing)
+                    ? { ...prev, typing: update.typing }
+                    : prev,
+                );
+              }
               if (alive && current === generation)
-                timer = setTimeout(() => void poll(current), 180);
+                timer = setTimeout(
+                  () =>
+                    void poll(
+                      current,
+                      update?.changed !== false && watched === cursor.current,
+                    ),
+                  180,
+                );
               return;
             } catch (e: any) {
               if (alive && current === generation) invalidateAccess(e);
@@ -332,6 +373,9 @@ function ChatScreen({ id }: { id: string }) {
         if (state === "active") {
           clearTimeout(timer);
           void poll(++generation);
+        } else {
+          generation++;
+          clearTimeout(timer);
         }
       });
       return () => {

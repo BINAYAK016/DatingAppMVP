@@ -1,6 +1,6 @@
 import { useAppearance } from "../../components/AppearanceProvider";
 import { useTheme, themedStyles } from "../../theme";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -27,14 +27,16 @@ export default function ChatList() {
   const { C, s, T } = useTheme();
   const styles = useStyles();
 
-  const { data, refresh, loadMoreMatches, toast } = useStore();
+  const { data, refresh, loadMoreMatches, toast, request } = useStore();
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const { request } = useStore();
-  const pinned = (data?.matches ?? []).filter((p) => p.pinned).map((p) => p.id);
+  const pinned = useMemo(
+    () => new Set(data?.matches.filter((p) => p.pinned).map((p) => p.id)),
+    [data?.matches],
+  );
   const pin = async (id: string) => {
-    const remove = pinned.includes(id);
+    const remove = pinned.has(id);
     try {
       await request(`/chat/${id}/preferences`, { pinned: !remove }, "PATCH");
       await refresh();
@@ -44,27 +46,33 @@ export default function ChatList() {
     }
   };
   const query = search.trim().toLocaleLowerCase();
-  const conversations = (data?.matches ?? [])
-    .filter(
-      (m) =>
-        (!unreadOnly || m.unread) &&
-        (!query ||
-          m.name.toLocaleLowerCase().includes(query) ||
-          m.preview?.toLocaleLowerCase().includes(query)),
-    )
-    .sort(
-      (a, b) =>
-        Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)) ||
-        (Date.parse(b.last_message_at || "") || 0) -
-          (Date.parse(a.last_message_at || "") || 0),
+  const { fresh, threads } = useMemo(() => {
+    const conversations = (data?.matches ?? [])
+      .filter(
+        (m) =>
+          (!unreadOnly || m.unread) &&
+          (!query ||
+            m.name.toLocaleLowerCase().includes(query) ||
+            m.preview?.toLocaleLowerCase().includes(query)),
+      )
+      .sort(
+        (a, b) =>
+          Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||
+          (Date.parse(b.last_message_at || "") || 0) -
+            (Date.parse(a.last_message_at || "") || 0),
+      );
+    const fresh = conversations.filter(
+      (p) => p.last_message_at === null && !pinned.has(p.id),
     );
-  const fresh = conversations.filter(
-    (p) => p.last_message_at === null && !pinned.includes(p.id),
-  );
+    const threads = conversations.filter(
+      (p) => p.last_message_at !== null || pinned.has(p.id),
+    );
+    return { fresh, threads };
+  }, [data?.matches, pinned, unreadOnly, query]);
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: C.bg }}>
       <FlatList
-        data={conversations.filter((p) => !fresh.includes(p))}
+        data={threads}
         keyboardShouldPersistTaps="handled"
         keyExtractor={(person) => person.id}
         contentContainerStyle={[s.page, { paddingBottom: 24 }]}
@@ -144,7 +152,11 @@ export default function ChatList() {
                 </Text>
               </Pressable>
             </View>
-            {data ? <MatchStrip inbox /> : <Skeleton height={88} />}
+            {data && !data.partial ? (
+              <MatchStrip inbox />
+            ) : (
+              <Skeleton height={88} />
+            )}
             {!!fresh.length && (
               <View style={{ gap: 8, paddingTop: 12 }}>
                 <Text style={T.type.section}>{t("New matches")}</Text>
@@ -202,7 +214,7 @@ export default function ChatList() {
                     !!person.unread && { fontWeight: "700" },
                   ]}
                 >
-                  {pinned.includes(person.id) && (
+                  {pinned.has(person.id) && (
                     <Icon name="pin" size={15} color={C.primary} />
                   )}{" "}
                   {person.name}
@@ -235,7 +247,7 @@ export default function ChatList() {
           </Pressable>
         )}
         ListEmptyComponent={
-          !data ? (
+          !data || data.partial ? (
             <View style={{ gap: 12 }}>
               <Skeleton height={76} />
               <Skeleton height={76} />

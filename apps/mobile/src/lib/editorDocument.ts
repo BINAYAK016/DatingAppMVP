@@ -177,21 +177,32 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
       if (history.length > 24) history.shift();
       syncHistory();
     };
-    function render(original = false) {
+    // Keep one processed preview. Drag, ink and text only repaint overlays.
+    const base = document.createElement("canvas");
+    let baseKey = "";
+    function render(original = false, exporting = false) {
       if (!img.naturalWidth) return;
       const s = original ? defaults() : state,
         [left, top, w, h] = s.crop;
       const W = Math.max(1, Math.round(img.width * w)),
         H = Math.max(1, Math.round(img.height * h));
-      c.width = s.rotation % 2 ? H : W;
-      c.height = s.rotation % 2 ? W : H;
+      const ratio = exporting ? 1 : Math.min(1, 840 / Math.max(W, H));
+      const width = Math.max(1, Math.round((s.rotation % 2 ? H : W)*ratio));
+      const height = Math.max(1, Math.round((s.rotation % 2 ? W : H)*ratio));
+      if(c.width !== width) c.width = width;
+      if(c.height !== height) c.height = height;
+      g.clearRect(0,0,width,height);
+      const key = JSON.stringify([s.crop,s.rotation,s.angle,s.flip,s.filter,s.amount,s.tone,width,height]);
+      if (!exporting && key === baseKey) {
+        g.drawImage(base,0,0);
+      } else {
       c.style.width = "min(100%, "+(100*c.width/c.height)+"cqh)";
       g.save();
       g.translate(c.width / 2, c.height / 2);
       g.rotate(((s.rotation * 90 + s.angle) * Math.PI) / 180);
       const rad = Math.abs((s.angle * Math.PI) / 180),
         scale = Math.cos(rad) + Math.sin(rad) * Math.max(W / H, H / W);
-      g.scale(scale * (s.flip ? -1 : 1), scale);
+      g.scale(scale * ratio * (s.flip ? -1 : 1), scale * ratio);
       g.drawImage(img, img.width * left, img.height * top, W, H, -W / 2, -H / 2, W, H);
       g.restore();
       if (s.filter !== "Original") {
@@ -239,6 +250,13 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
         }
         g.putImageData(pixels, 0, 0);
       }
+      if(!exporting) {
+        base.width = width;
+        base.height = height;
+        base.getContext("2d").drawImage(c,0,0);
+        baseKey = key;
+      }
+      }
       const layers=!original&&draft.trim()
         ? [...s.layers,{text:draft,colour,size:textSize,x:.5,y:.52}] : s.layers;
       for (const layer of layers) {
@@ -257,14 +275,13 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
             off.height = c.height;
             ctx.filter = "blur(" + Math.max(6, size / 4) + "px)";
             ctx.drawImage(c, 0, 0);
+            g.beginPath();
             for (const [x, y] of layer.points) {
-              g.save();
-              g.beginPath();
-              g.arc(x * c.width, y * c.height, size / 2, 0, 7);
-              g.clip();
-              g.drawImage(off, 0, 0);
-              g.restore();
+              g.moveTo(x*c.width+size/2, y*c.height);
+              g.arc(x*c.width,y*c.height,size/2,0,Math.PI*2);
             }
+            g.clip();
+            g.drawImage(off,0,0);
           } else {
             g.lineWidth = size;
             g.strokeStyle = layer.colour;
@@ -562,7 +579,8 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
     };
     el("done").onclick = () => {
       if (!img.naturalWidth) return;
-      render();
+      cancelAnimationFrame(tick);
+      render(false,true);
       const value = JSON.stringify({
         uri: c.toDataURL("image/jpeg", 0.92),
         width: c.width,

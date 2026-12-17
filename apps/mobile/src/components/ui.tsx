@@ -1,5 +1,6 @@
 import { useTheme } from "../theme";
-import { apiHeaders, apiCredentials, checkSession } from "../lib/auth";
+import { usePrivateMedia } from "../lib/usePrivateMedia";
+import { apiHeaders } from "../lib/auth";
 import React, { useEffect, useId, useRef, useState } from "react";
 import {
   Animated,
@@ -28,7 +29,7 @@ import {
 } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView, VideoSource } from "expo-video";
-import { useStore } from "../lib/store";
+import { useStore, useMediaSession } from "../lib/store";
 import { useMediaVisible } from "../lib/useMediaVisible";
 import { Person } from "../lib/types";
 import { portraitFor } from "../lib/portraits";
@@ -351,6 +352,7 @@ export function PersonImage({
     return (
       <PrivateImage
         id={person.avatar_id}
+        portrait
         thumbnail={typeof width === "number" && width <= 96}
         style={frame}
       />
@@ -381,7 +383,7 @@ export function Video({
   style?: StyleProp<ViewStyle>;
   allowFullscreen?: boolean;
 }) {
-  const { url, token } = useStore();
+  const { url, token } = useMediaSession();
   return Platform.OS === "web" ? (
     <BrowserPrivateVideo
       key={`${url}:${id}:${token}`}
@@ -411,36 +413,8 @@ function BrowserPrivateVideo({
 }) {
   const { C, s } = useTheme();
 
-  const { url, token } = useStore();
-  const [uri, setUri] = useState<string | null>(null);
-  const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    let objectUrl: string | undefined;
-    // HTML video cannot attach the native player's Authorization headers.
-    // Keep the authenticated response in memory and release it on close.
-    void fetch(`${url}/v1/media/${id}`, {
-      headers: apiHeaders(token),
-      credentials: apiCredentials,
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        checkSession(response, token);
-        if (!response.ok) throw new Error("Video unavailable");
-        const blob = await response.blob();
-        if (controller.signal.aborted) return;
-        objectUrl = URL.createObjectURL(blob);
-        setUri(objectUrl);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
-      });
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [url, token, id, attempt]);
+  const { uri, error } = usePrivateMedia(id, attempt, false, false, true);
   return uri ? (
     <VideoPlayerFrame
       source={uri}
@@ -462,7 +436,6 @@ function BrowserPrivateVideo({
             title="Retry video"
             secondary
             onPress={() => {
-              setError(false);
               setAttempt((value) => value + 1);
             }}
           />
@@ -502,6 +475,7 @@ export function PrivateImage({
   style,
   resizeMode = "cover",
   thumbnail = false,
+  portrait = false,
   onLoad,
 }: {
   onLoad?: () => void;
@@ -509,60 +483,19 @@ export function PrivateImage({
   style: StyleProp<ImageStyle>;
   resizeMode?: React.ComponentProps<typeof Image>["resizeMode"];
   thumbnail?: boolean;
+  portrait?: boolean;
 }) {
   const { C, s } = useTheme();
 
-  const { url, token } = useStore();
-  const [loaded, setLoaded] = useState<{ key: string; uri: string } | null>(
-    null,
-  );
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const key = `${url}:${id}:${token}:${attempt}:${thumbnail}`;
-  const failed = failedKey === key;
-  useEffect(() => {
-    const controller = new AbortController();
-    let objectUrl: string | undefined;
-    // Authenticate through the same fetch path as the API on every platform.
-    // Data stays in component memory; no bearer token is put in an image URL.
-    (async () => {
-      const response = await fetch(
-        `${url}/v1/media/${id}${thumbnail ? "?thumbnail=1" : ""}`,
-        {
-          headers: apiHeaders(token),
-          credentials: apiCredentials,
-          signal: controller.signal,
-        },
-      );
-      checkSession(response, token);
-      if (!response.ok) throw new Error("Photo unavailable");
-      const mime = response.headers.get("content-type") || "";
-      if (!mime.startsWith("image/")) throw new Error("Invalid photo");
-      if (Platform.OS === "web" && typeof URL.createObjectURL === "function") {
-        const blob = await response.blob();
-        if (controller.signal.aborted) return;
-        objectUrl = URL.createObjectURL(blob);
-        setLoaded({ key, uri: objectUrl });
-        return;
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 8192)
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
-      if (!controller.signal.aborted)
-        setLoaded({ key, uri: `data:${mime};base64,${btoa(binary)}` });
-    })().catch(() => {
-      if (!controller.signal.aborted) setFailedKey(key);
-    });
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [url, id, token, key, attempt, thumbnail]);
-  return loaded?.key === key && !failed ? (
+  const { key, uri, error } = usePrivateMedia(id, attempt, thumbnail, portrait);
+  const failed = error || failedKey === key;
+  return uri && !failed ? (
     <Image
       onLoad={onLoad}
-      source={{ uri: loaded.uri }}
+      source={{ uri }}
+      fadeDuration={portrait ? 0 : undefined}
       style={style}
       resizeMode={resizeMode}
       onError={() => setFailedKey(key)}
@@ -810,38 +743,6 @@ export function Loading() {
       <Skeleton width="75%" height={20} />
       <Skeleton width="50%" height={20} />
     </View>
-  );
-}
-export function Banner({
-  title,
-  body,
-  emoji = "✦",
-}: {
-  title: string;
-  body: string;
-  emoji?: string;
-}) {
-  const { C, s } = useTheme();
-
-  return (
-    <LinearGradient
-      colors={[C.blush, C.lavender]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={s.banner}
-    >
-      <View style={s.orbit} />
-      <View style={{ flex: 1, zIndex: 1 }}>
-        <Text style={s.bannerLabel}>MADE FOR REAL CONNECTIONS</Text>
-        <Text accessibilityRole="header" style={s.bannerTitle}>
-          {title}
-        </Text>
-        <Text style={s.bannerBody}>{body}</Text>
-      </View>
-      <Text style={{ fontSize: 48, color: C.brandTextOnTint, zIndex: 1 }}>
-        {emoji}
-      </Text>
-    </LinearGradient>
   );
 }
 export function Section({ title, aside }: { title: string; aside?: string }) {

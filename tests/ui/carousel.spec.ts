@@ -110,6 +110,14 @@ test("carousel keeps the fifth photo aligned through rotation and resets changed
       });
     const path = new URL(route.request().url()).pathname;
     const method = route.request().method();
+    if (
+      method === "GET" &&
+      path === "/v1/recaps" &&
+      new URL(route.request().url()).searchParams.get("scope") === "summary"
+    )
+      return route.fulfill({ json: [] });
+    if (method === "GET" && path === "/v1/nearby")
+      return route.fulfill({ json: { mine: null, posts: [] } });
     if (path === "/v1/demo/config")
       return route.fulfill({
         json: {

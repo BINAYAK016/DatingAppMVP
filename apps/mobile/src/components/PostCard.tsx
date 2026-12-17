@@ -76,6 +76,7 @@ export function PostCard({
     busyRef.current = true;
     setBusy(true);
     const hideUnavailable = () => {
+      st.patchPost(post.id, null);
       setDeleted(true);
       setOpen(false);
       setSharing(false);
@@ -86,19 +87,22 @@ export function PostCard({
       await fn();
       saved = true;
       try {
-        setUpdated({ source, value: await st.request(`/posts/${post.id}`) });
+        const value = await st.request<Post>(`/posts/${post.id}`);
+        setUpdated({ source, value });
+        st.patchPost(post.id, value);
       } catch (e: any) {
         if ([404, 410].includes(e.status)) hideUnavailable();
         else st.toast("Saved. This moment couldn’t refresh yet.");
       }
-      await st.refresh();
     } catch (e: any) {
       // A failed read must not undo a mutation already confirmed by the server.
       if (!saved) setUpdated({ source, value: post });
       if (!saved && [403, 404, 410].includes(e.status)) {
         try {
           // Paused interactions and a recipient's access do not revoke ours.
-          setUpdated({ source, value: await st.request(`/posts/${post.id}`) });
+          const value = await st.request<Post>(`/posts/${post.id}`);
+          setUpdated({ source, value });
+          st.patchPost(post.id, value);
         } catch (visibility: any) {
           if ([404, 410].includes(visibility.status)) hideUnavailable();
         }
