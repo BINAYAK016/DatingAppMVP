@@ -19,104 +19,76 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
     content="default-src 'none';img-src data:;style-src 'unsafe-inline';script-src 'unsafe-inline'"
   />
   <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      color: white;
-      background: #141116;
-      font: 14px system-ui;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      height: 100vh;
-    }
-    main {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-    canvas {
-      max-width: 100%;
-      max-height: 100%;
-      touch-action: none;
-      border-radius: 15px;
-    }
-    nav,
-    footer,
-    section {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-      overflow-x: auto;
-      flex-shrink: 0;
-      scrollbar-width: none;
-      padding: 2px;
-    }
-    button,
-    input,
-    select {
-      min-height: 42px;
-      border: 0;
-      border-radius: 24px;
-      padding: 0 13px;
-      background: #332c35;
-      color: white;
-      font: inherit;
-      white-space: nowrap;
-    }
-    button {
-      touch-action: manipulation;
-    }
-    button[aria-pressed="true"],
-    #done {
-      background: #f9d6e1;
-      color: #61223a;
-    }
-    footer button {
-      flex: 1;
-      padding: 0 8px;
-    }
-    input[type="range"] {
-      accent-color: #f2a5bd;
-      min-width: 84px;
-      flex: 1;
-      padding: 0;
-    }
-    input[type="text"] {
-      width: 125px;
-    }
-    label {
-      white-space: nowrap;
-    }
-    #tools {
-      min-height: 50px;
-    }
-    #hint {
-      font-size: 12px;
-      color: #dfcbd2;
-      text-align: center;
-    }
-    button img {
-      display: block;
-      width: 48px;
-      height: 42px;
-      object-fit: cover;
-      border-radius: 8px;
-      margin: 4px auto;
-    }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+    body { margin:0; color:white; background:#100e13; font:14px system-ui,sans-serif;
+      height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; user-select:none }
+    main { flex:1; min-height:0; position:relative; overflow:hidden; border-radius:24px;
+      display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr); place-items:center; isolation:isolate; container-type:size }
+    #backdrop { position:absolute; inset:-12%; width:124%; height:124%; object-fit:cover;
+      filter:blur(30px) brightness(.38); z-index:-1; pointer-events:none }
+    canvas { display:block; width:100%; height:auto; touch-action:none; max-width:100%; max-height:100% }
+    main:after { content:""; position:absolute; inset:0; pointer-events:none;
+      background:linear-gradient(#08050e85,transparent 22%,transparent 83%,#08050e65) }
+    header,nav,#hint { position:absolute; z-index:1 }
+    header { top:12px; inset-inline:12px; display:flex; gap:6px; pointer-events:none }
+    header button { pointer-events:auto }
+    button,select,input { color:inherit; font:inherit; border:0; background:#ffffff14;
+      padding:0 12px; min-height:44px; border-radius:24px; flex-shrink:0; white-space:nowrap }
+    button,select { cursor:pointer; touch-action:manipulation }
+    button:active { transform:scale(.95) }
+    button:disabled { opacity:.45; cursor:default }
+    button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid #ffc1d3; outline-offset:-2px }
+    .icon { width:44px; padding:0; display:grid; place-items:center; background:none }
+    svg { width:23px; height:23px; pointer-events:none }
+    header button.icon, nav, #hint { background:#19151ebd; backdrop-filter:blur(16px); border:1px solid #ffffff29 }
+    #cancel { margin-right:auto }
+    #done, #add, button[aria-pressed=true]:not(.look) { background:#ffe1ea; color:#51182d }
+    nav { top:68px; right:12px; max-height:calc(100% - 80px); padding:4px; border-radius:28px;
+      display:flex; flex-direction:column; align-items:flex-end; overflow:auto; scrollbar-width:none }
+    nav button.icon { display:flex; align-items:center; justify-content:center; gap:12px }
+    nav.expanded button { width:100%; padding:0 11px 0 16px; justify-content:flex-end; font-weight:500 }
+    nav.expanded { border-radius:23px; background:#17141df2 }
+    nav.expanded #more { border-top:1px solid #ffffff33; border-radius:0 }
+    #hint { bottom:12px; left:50%; transform:translateX(-50%); max-width:86%; width:max-content;
+      padding:7px 13px; border-radius:20px; font-size:12px; text-align:center; pointer-events:none }
+    body.clean header, body.clean nav, body.clean #hint, #hint:empty,[hidden] { display:none!important }
+    footer { flex:none; padding:8px 0 10px; display:flex; flex-direction:column; gap:4px; max-height:43%; overflow:auto }
+    section, #sliders { display:flex; align-items:center; gap:6px; padding:2px 10px; flex:none;
+      overflow-x:auto; scrollbar-width:none }
+    section > :first-child { margin-left:auto } section > :last-child { margin-right:auto }
+    #sliders:empty { display:none }
+    label { font-size:12px; font-variant-numeric:tabular-nums; min-width:34px; text-align:center }
+    input[type=range] { min-width:56px; flex:1; padding:0; accent-color:#ffb4ca; margin:0 }
+    input[type=text] { min-width:80px; flex:1; padding:0 16px; font-size:16px; user-select:text }
+    input::placeholder { color:#c4b9c4 }
+    select { color-scheme:dark; background:#322b36; max-width:45% }
+    .look { font-size:11px; background:transparent; padding:0; color:#e6dbe2 }
+    .look img { display:block; width:56px; height:60px; border-radius:14px; object-fit:cover;
+      margin:0 auto 4px; border:2px solid transparent; padding:2px }
+    .look[aria-pressed=true] { color:#ffb4ca; font-weight:600 }
+    .look[aria-pressed=true] img { border-color:#ffb4ca }
+    .swatch { width:44px; height:44px; padding:7px; background-clip:content-box; border:2px solid transparent }
+    button.swatch[aria-pressed=true] { background-clip:content-box; border-color:#ffc2d2 }
+    input[type=color] { width:44px; padding:7px; border:0; background:conic-gradient(#ff7194,#ffdd78,#57d4b1,#70aeff,#c397ff,#ff7194); border-radius:50% }
+    input[type=color]::-webkit-color-swatch-wrapper { padding:0 }
+    input[type=color]::-webkit-color-swatch { border:2px solid white; border-radius:50% }
+    @media(max-width:375px) { .swatch { width:40px; padding:5px } #sliders { gap:4px; padding-inline:6px } }
+    .sticker { font-size:30px; padding:0 5px; background:none }
+    @media(max-height:440px) { #hint { display:none } .look img { height:40px } footer { padding-block:2px } }
+    @media(prefers-reduced-motion:no-preference) { section > * { animation:enter .15s ease-out }
+      @keyframes enter { from { opacity:.5; transform:translateY(4px) } } }
   </style>
-  <main><canvas aria-label="Edit photo"></canvas></main>
-  <div id="hint">Drag on the photo to move text or stickers</div>
-  <section id="tools"></section>
-  <nav id="menu"></nav>
-  <footer>
-    <button id="undo">Undo</button><button id="reset">Reset</button
-    ><button id="compare">Hold original</button><button id="done">Done</button>
-  </footer>
+  <main>
+    <img id="backdrop" alt="" />
+    <canvas aria-label="Edit photo"></canvas>
+    <header>
+      <button id="cancel"></button><button id="undo" disabled></button><button id="redo" disabled></button>
+      <button id="compare"></button><button id="done"></button>
+    </header>
+    <nav id="menu" aria-label="Photo tools"></nav>
+    <div id="hint"></div>
+  </main>
+  <footer><div id="sliders"></div><section id="tools"></section></footer>
   <script>
     const el = (id) => document.getElementById(id),
       c = document.querySelector("canvas"),
@@ -124,6 +96,51 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
       img = new Image();
     const off = document.createElement("canvas"),
       ctx = off.getContext("2d", { willReadFrequently: true });
+    const paths = {
+      "Cancel edits":"M6 6l12 12M18 6 6 18",
+      Done:"M4 12l5 5L20 6",
+      Undo:"M9 4 3 10l6 6M3 10h11a7 7 0 0 1 7 7v2",
+      Redo:"M15 4l6 6-6 6M21 10H10a7 7 0 0 0-7 7v2",
+      "Hold original":"M12 2v20M8 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3M16 5h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3M16 9v6M18.5 9v6",
+      Filters:"M12 2a5.5 5.5 0 1 0 .01 0M7.5 10a5.5 5.5 0 1 0 .01 0M16.5 10a5.5 5.5 0 1 0 .01 0",
+      Adjust:"M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10M8 4v4M18 10v4M7 16v4",
+      Crop:"M6 2v15a1 1 0 0 0 1 1h15M2 6h15a1 1 0 0 1 1 1v15",
+      Text:"M2 18 7 5l5 13M4 13h6M21 10v8m0-4a3.7 4 0 1 1-7.4 0 3.7 4 0 0 1 7.4 0",
+      Stickers:"M4 7a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v7l-7 7H8a4 4 0 0 1-4-4ZM20 14h-4a3 3 0 0 0-3 3v4M9 9v.5M15 9v.5M8.5 13q1.5 2 4 1",
+      Draw:"M4 16 16 4q2-2 4 0t0 4L8 20l-5 1ZM14 6l4 4m-14 6 4 4",
+      Blur:"M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13ZM9 15q0 2 2 3",
+      Rotate:"M4 10a8.3 8.3 0 1 1 1 7M4 4v6h6",
+      Flip:"M12 2v20M8 5v14H2ZM16 5v14h6Z",
+      Reset:"M4 10a8.3 8.3 0 1 1 1 7M4 4v6h6M12 8v4l3 2",
+      "More tools":"M6 9l6 6 6-6", "Fewer tools":"M6 15l6-6 6 6",Add:"M12 19V5m-6 6 6-6 6 6",
+    };
+    function icon(b,name,label=false) {
+      b.classList.add("icon");
+      b.title=name;
+      b.setAttribute("aria-label",name);
+      b.textContent=label ? name : "";
+      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+      svg.setAttribute("viewBox","0 0 24 24");
+      svg.setAttribute("aria-hidden","true");
+      const line=document.createElementNS(svg.namespaceURI,"path");
+      line.setAttribute("d",paths[name]);
+      line.setAttribute("fill","none");
+      line.setAttribute("stroke","currentColor");
+      line.setAttribute("stroke-width","1.85");
+      line.setAttribute("stroke-linecap","round");
+      line.setAttribute("stroke-linejoin","round");
+      svg.append(line);
+      b.append(svg);
+    }
+    for(const [key,name] of Object.entries({cancel:"Cancel edits",undo:"Undo",redo:"Redo",compare:"Hold original",done:"Done"}))
+      icon(el(key),name);
+    const send = value => {
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(value);
+      else parent.postMessage(value, "*");
+    };
+    el("cancel").onclick=()=>send("cancel");
+    let expanded=false, draft="", brush=.012, softness=.07, textSize=.075;
+    const future=[];
     let state,
       history = [],
       tool = ${JSON.stringify(tools.includes(initial) ? initial : "Filters")},
@@ -150,9 +167,15 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
       Film: "sepia(.44) contrast(.92)",
       Cool: "hue-rotate(16deg) saturate(1.3)",
     };
+    const syncHistory = () => {
+      el("undo").disabled=!history.length;
+      el("redo").disabled=!future.length;
+    };
     const save = () => {
+      future.length=0;
       history.push(JSON.stringify(state));
       if (history.length > 24) history.shift();
+      syncHistory();
     };
     function render(original = false) {
       if (!img.naturalWidth) return;
@@ -162,6 +185,7 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
         H = Math.max(1, Math.round(img.height * h));
       c.width = s.rotation % 2 ? H : W;
       c.height = s.rotation % 2 ? W : H;
+      c.style.width = "min(100%, "+(100*c.width/c.height)+"cqh)";
       g.save();
       g.translate(c.width / 2, c.height / 2);
       g.rotate(((s.rotation * 90 + s.angle) * Math.PI) / 180);
@@ -215,7 +239,9 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
         }
         g.putImageData(pixels, 0, 0);
       }
-      for (const layer of s.layers) {
+      const layers=!original&&draft.trim()
+        ? [...s.layers,{text:draft,colour,size:textSize,x:.5,y:.52}] : s.layers;
+      for (const layer of layers) {
         g.save();
         if (layer.text) {
           g.fillStyle = layer.colour;
@@ -225,7 +251,7 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
           g.shadowColor = "#000a";
           g.fillText(layer.text, layer.x * c.width, layer.y * c.height, c.width * 0.95);
         } else {
-          const size = Math.max(3, c.width * (layer.blur ? 0.07 : 0.012));
+          const size = Math.max(3, c.width * layer.size);
           if (layer.blur) {
             off.width = c.width;
             off.height = c.height;
@@ -245,6 +271,7 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
             g.lineJoin = g.lineCap = "round";
             g.beginPath();
             for (const [x, y] of layer.points) g.lineTo(x * c.width, y * c.height);
+            if (layer.points.length===1) g.lineTo(layer.points[0][0]*c.width+.01,layer.points[0][1]*c.height);
             g.stroke();
           }
         }
@@ -266,18 +293,27 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
     function controls() {
       const box = el("tools");
       box.replaceChildren();
+      const sliders=el("sliders");
+      sliders.replaceChildren();
       const menu = el("menu");
       menu.replaceChildren();
-      for (const name of ${JSON.stringify(tools)})
-        button(
-          menu,
-          name,
-          () => {
-            tool = name;
-            controls();
-          },
-          tool === name,
-        );
+      menu.classList.toggle("expanded",expanded);
+      const mainTools=["Text","Stickers","Draw","Filters","Crop"];
+      if (!mainTools.includes(tool)) mainTools.splice(3,1,tool);
+      for (const name of expanded ? ${JSON.stringify(tools)} : mainTools) {
+        const b=button(menu,name,()=>{
+          tool=name; expanded=false; controls();
+          if(tool==="Text") box.querySelector("input[type=text]").focus();
+        },tool===name);
+        icon(b,name,expanded);
+      }
+      if(expanded) icon(button(menu,"Reset",()=>{
+        save(); state=defaults(); draft=""; expanded=false; controls(); frame();
+      }),"Reset",true);
+      const more=button(menu,"",()=>{ expanded=!expanded; controls(); });
+      more.id="more";
+      more.setAttribute("aria-expanded",String(expanded));
+      icon(more,expanded?"Fewer tools":"More tools",expanded);
       const range = (name, value, min, max, fn) => {
         const l = document.createElement("label"),
           r = document.createElement("input");
@@ -286,14 +322,17 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
         r.min = min;
         r.max = max;
         r.value = value;
-        r.setAttribute("aria-label", name);
-        r.onpointerdown = save;
+        r.setAttribute("aria-label", name || adjust);
+        if (["Intensity","Straighten",""].includes(name)) {
+          r.onpointerdown = save;
+          r.onkeydown = e => { if(e.key.startsWith("Arrow")) save(); };
+        }
         r.oninput = () => {
           fn(+r.value);
           l.textContent = name + " " + r.value;
           frame();
         };
-        box.append(l, r);
+        sliders.append(l, r);
       };
       const layer = (text, size) => {
         if (!text.trim()) return;
@@ -306,9 +345,9 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
           ? "Drag a rectangle on the photo to crop"
           : tool === "Blur"
             ? "Paint to soften details · Blur does not guarantee privacy"
-            : tool === "Draw"
-              ? "Draw directly on the photo"
-              : "Drag text and stickers to move them";
+            : tool === "Text" || tool === "Stickers"
+              ? "Drag to reposition"
+              : "";
       if (tool === "Filters") {
         if (state.filter !== "Original")
           range("Intensity", state.amount, 0, 100, (v) => (state.amount = v));
@@ -324,8 +363,9 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
             },
             state.filter === name,
           );
+          b.className="look";
           const thumb = new Image();
-          thumb.src = img.src;
+          thumb.src = thumbnail; thumb.alt="";
           thumb.style.filter = filters[name];
           b.prepend(thumb);
         }
@@ -347,7 +387,7 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
           adjust = sel.value;
           controls();
         };
-        box.append(sel);
+        sliders.append(sel);
         range(
           "",
           state.tone[adjust] || 0,
@@ -356,16 +396,16 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
           (v) => (state.tone[adjust] = v),
         );
       } else if (tool === "Crop") {
-        button(box, "Rotate", () => {
+        icon(button(box, "Rotate", () => {
           save();
           state.rotation = (state.rotation + 1) % 4;
           frame();
-        });
-        button(box, "Flip", () => {
+        }), "Rotate");
+        icon(button(box, "Flip", () => {
           save();
           state.flip = !state.flip;
           frame();
-        });
+        }), "Flip");
         for (const [name, ratio] of [
           ["Full", img.width / img.height],
           ["1:1", 1],
@@ -384,25 +424,47 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
         range("Straighten", state.angle, -20, 20, (v) => (state.angle = v));
       } else if (tool === "Stickers") {
         for (const emoji of ["❤️", "✨", "🌸", "🥰", "😅", "🔥", "🥹", "🫶", "🌙"])
-          button(box, emoji, () => layer(emoji, 0.16));
-      } else if (tool !== "Blur") {
-        const pick = document.createElement("input");
-        pick.type = "color";
-        pick.value = colour;
-        pick.oninput = () => (colour = pick.value);
+          button(box, emoji, () => layer(emoji, 0.16)).className="sticker";
+      } else if (tool === "Blur") {
+        range("Brush",Math.round(softness*100),2,18,v=>softness=v/100);
+      } else {
+        const text=tool==="Text";
+        const pick=document.createElement("input");
+        pick.type="color"; pick.value=colour;
+        pick.setAttribute("aria-label","Custom colour");
+        pick.oninput=()=>{
+          colour=pick.value; frame();
+          for(const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed","false");
+        };
         box.append(pick);
-        if (tool === "Text") {
-          const input = document.createElement("input");
-          input.type = "text";
-          input.maxLength = 60;
-          input.placeholder = "Add text";
-          box.append(input);
-          button(box, "Add", () => {
-            layer(input.value, 0.075);
-            input.value = "";
+        if(text) {
+          range("Size",Math.round(textSize*400),12,64,v=>textSize=v/400);
+          const input=document.createElement("input");
+          input.type="text"; input.maxLength=60; input.placeholder="Add text";
+          input.value=draft;
+          input.setAttribute("aria-label","Add text");
+          input.oninput=()=>{draft=input.value; frame();};
+          sliders.append(input);
+          const add=button(sliders,"Add",()=>{
+            if (!draft.trim()) return;
+            layer(draft,textSize);
+            input.value=draft="";
+            input.blur();
           });
+          add.id="add"; icon(add,"Add");
+          input.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing) add.click()};
+        } else range("Brush",Math.round(brush*1000),3,55,v=>brush=v/1000);
+        for(const [name,value] of Object.entries({White:"#ffffff",Black:"#161319",Rose:"#ff668e",Gold:"#ffd056",Mint:"#51e6b0",Sky:"#65baff",Lilac:"#c6a0ff"})){
+          const swatch=button(box,"",()=>{
+            colour=value; frame();
+            pick.value=colour;
+            for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed",String(b===swatch));
+          },colour===value);
+          swatch.setAttribute("aria-label",name); swatch.className="swatch";
+          swatch.style.backgroundColor=value;
         }
       }
+      if(tool==="Filters") box.querySelector('[aria-pressed=true]').scrollIntoView({block:"nearest",inline:"nearest"});
     }
     const point = (e) => {
       const r = c.getBoundingClientRect(),
@@ -410,11 +472,13 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
       return [unit((e.clientX - r.left) / r.width), unit((e.clientY - r.top) / r.height)];
     };
     c.onpointerdown = (e) => {
+      if(expanded){expanded=false; controls(); return;}
       const [x, y] = point(e);
       c.setPointerCapture(e.pointerId);
+      document.body.classList.add("clean");
       if (tool === "Draw" || tool === "Blur") {
         save();
-        const l = { points: [[x, y]], colour, blur: tool === "Blur" };
+        const l = { points: [[x, y]], size: tool === "Blur" ? softness : brush, colour, blur: tool === "Blur" };
         state.layers.push(l);
         gesture = { line: l };
       } else if (tool === "Crop") {
@@ -468,26 +532,25 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
             h * Math.abs(y - b),
           ];
       }
+      document.body.classList.remove("clean");
       gesture = null;
       frame();
     };
     c.onpointercancel = () => {
+      document.body.classList.remove("clean");
       gesture = null;
       frame();
     };
-    el("undo").onclick = () => {
-      if (history.length) {
-        state = JSON.parse(history.pop());
-        controls();
-        frame();
-      }
+    const restore=(from,to)=>{
+      if (!from.length) return;
+      to.push(JSON.stringify(state));
+      state=JSON.parse(from.pop());
+      syncHistory(); controls(); frame();
     };
-    el("reset").onclick = () => {
-      save();
-      state = defaults();
-      controls();
-      frame();
-    };
+    el("undo").onclick=()=>restore(history,future);
+    el("redo").onclick=()=>restore(future,history);
+    el("compare").onkeydown=e=>{if(e.key===" "||e.key==="Enter"){previewOnly=true;frame()}};
+    el("compare").onkeyup=el("compare").onblur=()=>{previewOnly=false;frame()};
     el("compare").onpointerdown = (e) => {
       e.target.setPointerCapture(e.pointerId);
       previewOnly = true;
@@ -505,11 +568,15 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
         width: c.width,
         height: c.height,
       });
-      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(value);
-      else parent.postMessage(value, "*");
+      send(value);
     };
+    let thumbnail;
     state = defaults();
     img.onload = () => {
+      off.width=144; off.height=Math.max(1,Math.min(288,Math.round(144*img.height/img.width)));
+      ctx.drawImage(img,0,0,off.width,off.height);
+      thumbnail=off.toDataURL("image/jpeg",.85);
+      el("backdrop").src=thumbnail;
       render();
       controls();
     };

@@ -13,7 +13,42 @@ import {
   useMicrophonePermissions,
 } from "expo-camera";
 import type { ImagePickerAsset } from "expo-image-picker";
-import { Icon } from "./ui";
+import { Icon, type IconName } from "./Icon";
+import { LinearGradient } from "expo-linear-gradient";
+
+function CameraTool({
+  name,
+  label,
+  press,
+  active = false,
+  disabled = false,
+  badge,
+}: {
+  name: IconName;
+  label: string;
+  press: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  badge?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      accessibilityState={{ disabled, selected: active }}
+      onPress={press}
+      style={({ pressed }) => [
+        css.tool,
+        (active || pressed) && css.active,
+        disabled && { opacity: 0.4 },
+      ]}
+    >
+      <Icon name={name} color={active ? "#421629" : "white"} size={24} />
+      {badge && <Text style={css.badge}>{badge}</Text>}
+    </Pressable>
+  );
+}
 
 export function ChatCamera({
   onAsset,
@@ -44,11 +79,24 @@ export function ChatCamera({
   const webRecord = useRef<MediaRecorder | null>(null),
     pinch = useRef(0);
   const [focus, setFocus] = useState(false);
+  const [grid, setGrid] = useState(false),
+    [delay, setDelay] = useState(0),
+    [count, setCount] = useState(0),
+    [expanded, setExpanded] = useState(false);
+  const [canFlash, setCanFlash] = useState(Platform.OS !== "web");
+  const [canZoom, setCanZoom] = useState(Platform.OS !== "web");
+  const countdown = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopCountdown = () => {
+    if (countdown.current) clearInterval(countdown.current);
+    countdown.current = null;
+    setCount(0);
+  };
   useEffect(() => {
     alive.current = true;
     const listener = AppState.addEventListener("change", (v) => {
       setActive(v === "active");
       if (v !== "active") {
+        stopCountdown();
         held.current = false;
         if (webRecord.current?.state === "recording") webRecord.current.stop();
         else if (recording.current) ref.current?.stopRecording();
@@ -57,6 +105,7 @@ export function ChatCamera({
     });
     return () => {
       alive.current = false;
+      if (countdown.current) clearInterval(countdown.current);
       listener.remove();
       if (webRecord.current?.state === "recording") webRecord.current.stop();
     };
@@ -81,23 +130,38 @@ export function ChatCamera({
   }, [permission, ask, selfieOnly]);
   useEffect(() => {
     if (Platform.OS !== "web" || !active || !permission?.granted) return;
+    const player = webVideo.current;
+    if (!player) return;
     let cancelled = false,
       stream: MediaStream | undefined;
     const open = async () => {
-      let media: MediaStream | undefined;
       // Some devices need a short interval to release a camera before reopening.
       for (let attempt = 0; attempt < 3; attempt++) {
         if (cancelled) return;
         try {
-          media = await navigator.mediaDevices.getUserMedia({
+          const media = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: front ? "user" : "environment" },
               width: { min: 320, ideal: 1280 },
               height: { min: 240, ideal: 720 },
             },
           });
-          break;
+          if (cancelled || !player.isConnected) {
+            media.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          stream = media;
+          player.srcObject = media;
+          await player.play();
+          if (!cancelled) {
+            setReady(true);
+            setError("");
+          }
+          return;
         } catch (e: any) {
+          stream?.getTracks().forEach((track) => track.stop());
+          if (cancelled) return;
+          if (player.srcObject === stream) player.srcObject = null;
           if (
             attempt === 2 ||
             !["NotReadableError", "AbortError"].includes(e.name)
@@ -108,29 +172,28 @@ export function ChatCamera({
           );
         }
       }
-      if (!media) return;
-      if (cancelled || !webVideo.current) {
-        media.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      stream = media;
-      webVideo.current.srcObject = media;
-      await webVideo.current.play();
-      if (!cancelled) {
-        setReady(true);
-        setError("");
-      }
     };
-    void open().catch(() => {
-      if (!cancelled)
-        setError(
-          selfieOnly
-            ? "Camera unavailable. Check access and try again."
-            : "Camera unavailable. Try again or choose from your gallery.",
-        );
-    });
+    // Skip transient mounts when someone backs out of the preview and
+    // immediately closes the camera. Starting two streams can lock the lens.
+    const start = setTimeout(
+      () =>
+        void open().catch(() => {
+          if (!cancelled)
+            setError(
+              selfieOnly
+                ? "Camera unavailable. Check access and try again."
+                : "Camera unavailable. Try again or choose from your gallery.",
+            );
+        }),
+      100,
+    );
     return () => {
+      clearTimeout(start);
       cancelled = true;
+      if (player.srcObject === stream) {
+        player.pause();
+        player.srcObject = null;
+      }
       stream?.getTracks().forEach((track) => track.stop());
     };
   }, [front, active, permission?.granted, cameraAttempt, selfieOnly]);
@@ -142,6 +205,8 @@ export function ChatCamera({
       torch?: boolean;
       zoom?: { min: number; max: number };
     };
+    setCanFlash(!!caps?.torch);
+    setCanZoom(!!caps?.zoom);
     const advanced: Record<string, boolean | number> = {};
     if (caps?.torch) advanced.torch = flash;
     if (caps?.zoom)
@@ -162,9 +227,29 @@ export function ChatCamera({
       const el = webVideo.current;
       if (Platform.OS === "web" && el) {
         const canvas = document.createElement("canvas");
-        canvas.width = el.videoWidth;
-        canvas.height = el.videoHeight;
-        canvas.getContext("2d")!.drawImage(el, 0, 0);
+        // Match the visible cover crop without saving anything outside the frame.
+        const aspect = selfieOnly
+          ? el.videoWidth / el.videoHeight
+          : el.clientWidth / el.clientHeight;
+        canvas.width = Math.round(
+          Math.min(el.videoWidth, el.videoHeight * aspect),
+        );
+        canvas.height = Math.round(
+          Math.min(el.videoHeight, el.videoWidth / aspect),
+        );
+        canvas
+          .getContext("2d")!
+          .drawImage(
+            el,
+            (el.videoWidth - canvas.width) / 2,
+            (el.videoHeight - canvas.height) / 2,
+            canvas.width,
+            canvas.height,
+            0,
+            0,
+            canvas.width,
+            canvas.height,
+          );
         onAsset({
           uri: canvas.toDataURL("image/jpeg", 0.92),
           width: canvas.width,
@@ -182,6 +267,17 @@ export function ChatCamera({
     } finally {
       taking.current = false;
     }
+  };
+  const capture = () => {
+    if (countdown.current) return stopCountdown();
+    if (!delay) return void take();
+    let remaining = delay;
+    setCount(remaining);
+    countdown.current = setInterval(() => {
+      if (--remaining > 0) return setCount(remaining);
+      stopCountdown();
+      if (alive.current) void take();
+    }, 1000);
   };
   const release = () => {
     held.current = false;
@@ -292,7 +388,7 @@ export function ChatCamera({
     };
   }, [video, onAsset]);
   return (
-    <View style={{ flex: 1, gap: 12 }}>
+    <View style={{ flex: 1 }}>
       <View
         nativeID="chat-viewfinder"
         style={{
@@ -314,6 +410,8 @@ export function ChatCamera({
                 width: "100%",
                 height: "100%",
                 objectFit: "cover",
+                position: "absolute",
+                inset: 0,
                 transform: front ? "scaleX(-1)" : "none",
               }}
             />
@@ -341,10 +439,12 @@ export function ChatCamera({
               void ask().catch(() => setError("Camera unavailable."))
             }
           >
-            <Text style={css.note}>
+            <Text style={[css.note, { marginHorizontal: 48 }]}>
               {permission?.canAskAgain
                 ? "Allow camera access"
-                : "Enable the camera in Settings or choose from your gallery."}
+                : selfieOnly
+                  ? "Enable camera access in Settings."
+                  : "Enable the camera in Settings or choose from your gallery."}
             </Text>
           </Pressable>
         )}
@@ -365,7 +465,7 @@ export function ChatCamera({
             }}
             onTouchMove={(e) => {
               const [a, b] = e.nativeEvent.touches;
-              if (!b) return;
+              if (!b || !canZoom) return;
               const distance = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
               if (pinch.current)
                 setZoom((z) =>
@@ -378,126 +478,264 @@ export function ChatCamera({
             }}
           />
         )}
-        {video ? (
-          <Text style={css.note}>● 0:{String(seconds).padStart(2, "0")}</Text>
-        ) : (
-          <View style={{ position: "absolute", top: 8, right: 8 }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={flash ? "Disable flash" : "Enable flash"}
-              style={css.tool}
-              onPress={() => setFlash((v) => !v)}
-            >
-              <Icon
-                name={flash ? "flash" : "flash-off-outline"}
-                color="white"
-                size={24}
-              />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Flip camera"
-              style={css.tool}
-              onPress={() => {
-                setReady(false);
-                setFront((v) => !v);
-                setFlash(false);
-              }}
-            >
-              <Icon name="camera-reverse-outline" size={25} color="white" />
-            </Pressable>
+        <LinearGradient
+          pointerEvents="none"
+          colors={["#0a071065", "transparent", "transparent", "#0a0710cf"]}
+          locations={[0, 0.21, 0.6, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        {grid && (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            {(["33.33%", "66.67%"] as const).map((at) => (
+              <React.Fragment key={at}>
+                <View
+                  style={{
+                    position: "absolute",
+                    top: at,
+                    height: 1,
+                    width: "100%",
+                    backgroundColor: "#ffffff66",
+                  }}
+                />
+                <View
+                  style={{
+                    position: "absolute",
+                    left: at,
+                    width: 1,
+                    height: "100%",
+                    backgroundColor: "#ffffff66",
+                  }}
+                />
+              </React.Fragment>
+            ))}
           </View>
         )}
-      </View>
-      <Text style={css.note}>
-        {error ||
-          (selfieOnly
-            ? "Look straight at the camera in good light."
-            : video
-              ? "Release to finish"
-              : "Tap for photo  ·  Hold for video")}
-      </Text>
-      {!!error && permission?.granted && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Retry camera"
-          onPress={() => {
-            setError("");
-            setReady(false);
-            retryCamera((v) => v + 1);
-          }}
-          style={{ alignSelf: "center", padding: 12 }}
-        >
-          <Text style={css.note}>Retry camera</Text>
-        </Pressable>
-      )}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-evenly",
-          paddingBottom: 18,
-        }}
-      >
-        <Pressable
-          accessibilityLabel="Open gallery"
-          accessibilityRole="button"
-          disabled={video || selfieOnly}
-          onPress={gallery}
-          style={[css.tool, selfieOnly && { opacity: 0 }]}
-        >
-          <Icon name="images-outline" color="white" size={26} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Take photo"
-          disabled={!ready}
-          accessibilityHint={
-            selfieOnly ? "Capture your selfie" : "Hold to record video"
-          }
-          onPress={() => void take()}
-          onLongPress={selfieOnly ? undefined : () => void record()}
-          onPressOut={release}
-          delayLongPress={300}
-          style={{
-            borderWidth: 3,
-            padding: 5,
-            borderColor: "#fff",
-            borderRadius: 49,
-          }}
-        >
-          <View
-            style={{
-              height: 58,
-              width: 58,
-              borderRadius: 32,
-              backgroundColor: video ? "#dc5372" : "white",
-            }}
-          />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Change zoom"
-          style={css.tool}
-          onPress={() => setZoom((z) => (z > 0.4 ? 0 : z + 0.25))}
-        >
-          <Text style={css.note}>
-            {zoom ? Math.round(zoom * 100) + "%" : "1×"}
+        {!!count && (
+          <Text accessibilityLiveRegion="polite" style={css.count}>
+            {count}
           </Text>
-        </Pressable>
+        )}
+        {video ? (
+          <Text style={css.recording}>
+            ● 0:{String(seconds).padStart(2, "0")}
+          </Text>
+        ) : (
+          ready &&
+          !count &&
+          !selfieOnly && (
+            <View style={css.rail}>
+              {canFlash && !front && (
+                <CameraTool
+                  label={flash ? "Disable flash" : "Enable flash"}
+                  name={flash ? "flash" : "flash-off-outline"}
+                  active={flash}
+                  press={() => setFlash((v) => !v)}
+                />
+              )}
+              <CameraTool
+                label={"Shutter timer, " + (delay ? delay + " seconds" : "off")}
+                name="timer-outline"
+                badge={delay ? delay + "s" : undefined}
+                active={!!delay}
+                press={() => setDelay((n) => (n === 0 ? 3 : n === 3 ? 10 : 0))}
+              />
+              <CameraTool
+                label={grid ? "Hide grid" : "Show grid"}
+                name="grid-outline"
+                active={grid}
+                press={() => setGrid((v) => !v)}
+              />
+              {canZoom && (
+                <CameraTool
+                  name={expanded ? "chevron-up" : "chevron-down"}
+                  label={expanded ? "Hide zoom" : "Show zoom"}
+                  press={() => setExpanded((v) => !v)}
+                />
+              )}
+              {canZoom && expanded && (
+                <>
+                  <CameraTool
+                    name="add"
+                    label="Zoom in"
+                    disabled={zoom >= 0.8}
+                    press={() => setZoom((z) => Math.min(0.8, z + 0.1))}
+                  />
+                  <CameraTool
+                    name="remove"
+                    label="Zoom out"
+                    disabled={zoom <= 0}
+                    press={() => setZoom((z) => Math.max(0, z - 0.1))}
+                  />
+                </>
+              )}
+            </View>
+          )
+        )}
+        <View style={css.dock} pointerEvents="box-none">
+          {!!error && (
+            <View style={css.alert}>
+              <Text style={css.note} accessibilityRole="alert">
+                {error}
+              </Text>
+              {permission?.granted && (
+                <CameraTool
+                  name="refresh"
+                  label="Retry camera"
+                  press={() => {
+                    setError("");
+                    setReady(false);
+                    retryCamera((v) => v + 1);
+                  }}
+                />
+              )}
+            </View>
+          )}
+          <View style={css.actions}>
+            <View style={{ opacity: selfieOnly || video || count ? 0 : 1 }}>
+              <CameraTool
+                name="images-outline"
+                label="Open gallery"
+                disabled={video || selfieOnly || !!count}
+                press={gallery}
+              />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={count ? "Cancel timer" : "Take photo"}
+              disabled={!ready}
+              accessibilityHint={
+                selfieOnly ? "Capture your selfie" : "Hold to record video"
+              }
+              onPress={capture}
+              onLongPress={
+                selfieOnly || count ? undefined : () => void record()
+              }
+              onPressOut={release}
+              delayLongPress={300}
+              style={({ pressed }) => [
+                css.shutter,
+                !ready && { opacity: 0.5 },
+                (video || pressed) && { borderColor: "#ff99b1" },
+              ]}
+            >
+              <View style={[css.core, (video || !!count) && css.stop]} />
+            </Pressable>
+            <View style={{ opacity: selfieOnly || video || count ? 0 : 1 }}>
+              <CameraTool
+                name="camera-reverse-outline"
+                label="Flip camera"
+                disabled={selfieOnly || video || !!count}
+                press={() => {
+                  setReady(false);
+                  setFront((v) => !v);
+                  setFlash(false);
+                  setZoom(0);
+                }}
+              />
+            </View>
+          </View>
+          <Text style={css.note}>
+            {selfieOnly
+              ? "Look straight at the camera in good light."
+              : video
+                ? "Release to finish"
+                : count
+                  ? "Tap to cancel"
+                  : "Tap for photo  ·  Hold for video"}
+          </Text>
+        </View>
       </View>
     </View>
   );
 }
 const css = StyleSheet.create({
-  note: { color: "white", textAlign: "center", fontSize: 14, lineHeight: 21 },
+  note: {
+    fontFamily: "SangaiDM",
+    color: "white",
+    textAlign: "center",
+    fontSize: 13,
+    lineHeight: 19,
+    textShadowColor: "#000",
+    textShadowRadius: 4,
+  },
+  count: {
+    fontSize: 82,
+    fontWeight: "600",
+    color: "white",
+    textAlign: "center",
+    textShadowColor: "#0008",
+    textShadowRadius: 12,
+  },
+  recording: {
+    position: "absolute",
+    top: 74,
+    alignSelf: "center",
+    backgroundColor: "#be3150",
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    color: "white",
+    fontWeight: "600",
+    overflow: "hidden",
+  },
+  rail: { position: "absolute", top: 72, right: 12, gap: 6 },
   tool: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: "#342c36a0",
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: "#16121cb5",
+    borderColor: "#ffffff38",
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    margin: 4,
+  },
+  badge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    fontWeight: "700",
+    fontSize: 11,
+    backgroundColor: "#ffb4ca",
+    color: "#431325",
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    overflow: "hidden",
+  },
+  active: { backgroundColor: "#ffccdd" },
+  dock: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingBottom: 20,
+    paddingHorizontal: 24,
+    gap: 14,
+  },
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+    maxWidth: 360,
+    alignSelf: "center",
+  },
+  shutter: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    borderColor: "white",
+    borderWidth: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#0c08152b",
+  },
+  core: { width: 66, height: 66, borderRadius: 33, backgroundColor: "white" },
+  stop: { width: 35, height: 35, borderRadius: 10, backgroundColor: "#ff526c" },
+  alert: {
+    backgroundColor: "#17131ded",
+    padding: 12,
+    gap: 8,
+    borderRadius: 22,
+    alignItems: "center",
   },
 });

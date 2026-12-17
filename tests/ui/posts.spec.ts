@@ -8,7 +8,7 @@ import {
 import { randomUUID } from "node:crypto";
 const actor = "10000000-0000-4000-8000-000000000001";
 async function demo(page: Page) {
-  await page.goto("/");
+  await page.goto("/demo");
   await page
     .getByRole("button", { name: "Enter as Aarav", exact: true })
     .click();

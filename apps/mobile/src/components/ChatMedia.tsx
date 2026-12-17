@@ -136,7 +136,8 @@ function VideoTools({
           <Pressable
             key={v}
             accessibilityRole="button"
-            style={css.pill}
+            accessibilityLabel={v}
+            style={[css.pill, { paddingHorizontal: 0, width: 44 }]}
             onPress={() =>
               change(
                 i === 0
@@ -149,7 +150,23 @@ function VideoTools({
               )
             }
           >
-            <Text style={css.text}>{v}</Text>
+            <Icon
+              color="white"
+              name={
+                i === 0
+                  ? "refresh-outline"
+                  : i === 1
+                    ? edit.square
+                      ? "expand-outline"
+                      : "crop-outline"
+                    : i === 2
+                      ? edit.mute
+                        ? "volume-high-outline"
+                        : "volume-mute-outline"
+                      : "reload-outline"
+              }
+              size={21}
+            />
           </Pressable>
         ))}
       </View>
@@ -363,10 +380,7 @@ export function ChatMedia({
           ) : (
             <>
               <View
-                style={[
-                  css.stage,
-                  !asset && { paddingHorizontal: 10, paddingBottom: 12 },
-                ]}
+                style={[css.stage, !asset && { backgroundColor: "#100e13" }]}
               >
                 {asset && !video && (
                   <>
@@ -395,7 +409,19 @@ export function ChatMedia({
                     />
                   </>
                 )}
-                <View style={css.header}>
+                <View
+                  pointerEvents="box-none"
+                  style={[
+                    css.header,
+                    !asset && {
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      zIndex: 5,
+                    },
+                  ]}
+                >
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Close camera"

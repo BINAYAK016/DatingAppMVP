@@ -97,23 +97,81 @@ test("nearby is opt-in and recaps have a readable empty state", async ({
 }) => {
   await demo(page);
   await page.goto("/compose?kind=post");
-  await page
-    .getByRole("textbox", { name: "Prompt answer · optional" })
-    .fill("My day in one photo");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
   await expect(
-    page.getByText("Off · your current area stays private.", { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Choose an approximate area" })
-    .click();
+    page.getByText(/Prompt answer|Today’s prompt|Add to your moment/),
+  ).toHaveCount(0);
+  await expect(button("Post")).toBeDisabled();
+  await expect(button("Choose photos")).toBeVisible();
+  await expect(button("Choose a short video")).toBeVisible();
+  await expect(button("Turn off nearby")).toHaveCount(0);
+  await button("Choose an approximate area").click();
   await expect(
     page.getByText(/Never an address, distance or exact location/),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Keep location private" }).click();
-  await expect(
-    page.getByText("Off · your current area stays private.", { exact: true }),
-  ).toBeVisible();
-  await page.screenshot({ path: "artifacts/admin-compose.png" });
+  await button("Keep location private").click();
+  await expect(button("Turn off nearby")).toHaveCount(0);
+  await expect(page.getByText("Add a location", { exact: true })).toHaveCount(
+    0,
+  );
+  await page.screenshot({ path: "artifacts/moment-empty.png" });
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ latitude: 28.21, longitude: 83.986 });
+  await button("Choose an approximate area").click();
+  await button("Suggest my area").click();
+  await expect(button("Add Pokhara to moment")).toBeEnabled();
+  await page.screenshot({ path: "artifacts/moment-pin.png" });
+  await button("Add Pokhara to moment").click();
+  await expect(page.getByText("Pokhara · 2 hours")).toBeVisible();
+  await expect(page.getByText("Add a location", { exact: true })).toHaveCount(
+    0,
+  );
+  await button("Turn off nearby").click();
+  await button("Choose an approximate area").click();
+  await page.getByText("Café or place", { exact: true }).click();
+  await expect(button("Find cafés in Google Maps")).toBeVisible();
+  await page.getByLabel("Public place name").fill("Synthetic Café");
+  await button("Add name to caption").click();
+  await expect(page.getByText("Add a location", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByLabel("What’s on your mind?")).toHaveValue(
+    "☕ Synthetic Café",
+  );
+  await expect(button("Turn off nearby")).toHaveCount(0);
+  const choose = page.waitForEvent("filechooser");
+  await button("Choose photos").click();
+  await (await choose).setFiles("apps/mobile/assets/portraits/anaya.jpg");
+  await button("Edit photo").click();
+  const editor = page.frameLocator('iframe[title="Photo editor"]');
+  await editor.getByRole("button", { name: "Glow" }).click();
+  await page.screenshot({ path: "artifacts/moment-filters.png" });
+  await editor.getByRole("button", { name: "Text", exact: true }).click();
+  await editor.getByPlaceholder("Add text").fill("Sunday");
+  await editor.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(editor.getByPlaceholder("Add text")).toHaveValue("");
+  await page.screenshot({ path: "artifacts/moment-text.png" });
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(button("Edit photo")).toBeVisible();
+  await expect(editor.getByPlaceholder("Add text")).toHaveCount(0);
+  await page.screenshot({ path: "artifacts/moment-preview.png" });
+  await page.route("**/v1/posts", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    return route.fulfill({
+      status: 503,
+      json: { message: "Synthetic failure" },
+    });
+  });
+  const payload = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/v1/posts"),
+  );
+  await button("Post").click();
+  const data = (await payload).postDataJSON();
+  expect(data.locationConfirmed).toBe(false);
+  expect(data.nearbyArea).toBeNull();
+  expect(data.promptAnswer).toBeUndefined();
+  expect(JSON.stringify(data)).not.toMatch(/latitude|longitude|28\.21|83\.986/);
   await page.goto("/recaps");
   await expect(
     page.getByText(

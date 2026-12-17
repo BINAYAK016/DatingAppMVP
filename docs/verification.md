@@ -1,5 +1,11 @@
 # Verification record
 
+## Camera and Moments composer, 17 December 2026
+
+- API and mobile TypeScript checks, mobile lint, Expo web export and whitespace checks passed. Chrome passed nine targeted cases with the local Docker fixture in 35.8 seconds. They cover the chat camera and editor, video recording, sending, voice notes, selfie consent, admin review, location opt-in, café captions, carousel ordering, retry and small-screen draft protection.
+- The browser tests use synthetic camera and microphone streams and simulated Pokhara coordinates. They check that removing an area leaves location sharing off and that the request contains no coordinates or prompt answer. Google Maps opens separately. A place name is added to the persistent caption only on explicit selection.
+- During development a repeated chat search test once missed the message after closing search. It passed in the final nine-case run. Physical camera hardware and native iOS/Android journeys were not verified by these browser checks.
+
 ## EC2 migration permissions, 17 December 2026
 
 - A Docker context with 0700 directories and 0600 files reproduced the EC2 checkout under `umask 077`. With the previous runtime copy instructions, UID 1000 received `EACCES` on schema.sql, migration 015, admin.js and trail.jpg.

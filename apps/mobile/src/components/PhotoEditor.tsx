@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { removeTemporaryMedia } from "../lib/media";
+import { IconButton } from "./ui";
 import { PixelCanvas } from "./PixelCanvas";
 import { editorDocument, type PhotoTool } from "../lib/editorDocument";
 
@@ -41,23 +42,35 @@ export function PhotoEditor({
   }, [asset, initialTool]);
   return (
     <View style={{ flex: 1 }}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={cancel}
-        style={{ padding: 12 }}
-      >
-        <Text style={{ color: "white" }}>‹ Cancel edits</Text>
-      </Pressable>
       {error || !html ? (
-        <Text style={{ color: "white", textAlign: "center" }}>
-          {error
-            ? "Couldn’t edit this image. Try a different photo."
-            : "Preparing photo…"}
-        </Text>
+        <View
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 12,
+          }}
+        >
+          <View style={{ position: "absolute", top: 12, left: 12 }}>
+            <IconButton
+              name="close"
+              variant="soft"
+              label="Cancel edits"
+              onPress={cancel}
+            />
+          </View>
+          {!error && <ActivityIndicator color="#ffb4ca" />}
+          <Text style={{ color: "white", textAlign: "center" }}>
+            {error
+              ? "Couldn’t edit this image. Try a different photo."
+              : "Preparing photo…"}
+          </Text>
+        </View>
       ) : (
         <PixelCanvas
           html={html}
           receive={(data) => {
+            if (data === "cancel") return cancel();
             try {
               const { uri, width, height } = JSON.parse(data);
               if (

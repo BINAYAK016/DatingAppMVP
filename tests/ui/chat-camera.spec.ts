@@ -36,7 +36,18 @@ test("gallery and photo editor stay in chat and preserve the draft", async ({
       .frameLocator('iframe[title="Photo editor"]')
       .getByPlaceholder("Add text"),
   ).toBeVisible();
-  await page.getByText("Cancel edits", { exact: false }).click();
+  const firstEditor = page.frameLocator('iframe[title="Photo editor"]');
+  await firstEditor.getByPlaceholder("Add text").fill("Hello");
+  await firstEditor.getByRole("button", { name: "Rose", exact: true }).click();
+  await firstEditor.getByRole("button", { name: "Add", exact: true }).click();
+  await firstEditor.getByRole("button", { name: "Undo", exact: true }).click();
+  await firstEditor.getByRole("button", { name: "Redo", exact: true }).click();
+  await firstEditor.getByRole("button", { name: "More tools" }).click();
+  await firstEditor.getByRole("button", { name: "Blur" }).click();
+  await expect(
+    firstEditor.getByRole("slider", { name: "Brush" }),
+  ).toBeVisible();
+  await firstEditor.getByRole("button", { name: "Cancel edits" }).click();
   await page.getByRole("button", { name: "Edit photo" }).click();
   const editor = page.frameLocator('iframe[title="Photo editor"]');
   await editor.getByRole("button", { name: "Noir" }).click();
@@ -185,6 +196,12 @@ test.describe("browser camera and microphone", () => {
           ),
       )
       .toBe(true);
+    await page.getByLabel("Show grid", { exact: true }).click();
+    await page.getByLabel("Shutter timer, off").click();
+    await page.getByLabel("Take photo", { exact: true }).click();
+    await page.getByLabel("Cancel timer", { exact: true }).click();
+    await expect(page.getByLabel("Hide grid", { exact: true })).toBeVisible();
+    await page.screenshot({ path: "artifacts/camera-live.png" });
     await page.getByLabel("Take photo", { exact: true }).click();
     await expect(page.getByRole("button", { name: "Send snap" })).toBeVisible();
     const control = (name: string) =>

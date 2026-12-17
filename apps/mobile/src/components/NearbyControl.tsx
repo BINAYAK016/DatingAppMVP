@@ -1,64 +1,150 @@
-import React, { useEffect, useState } from "react";
-import { Platform, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Linking, Platform, Text, TextInput, View } from "react-native";
 import * as Location from "expo-location";
 import { useTheme } from "../theme";
 import { CITIES } from "../lib/types";
 import { useStore } from "../lib/store";
 import { BottomSheet, Button, Chip, Icon, IconButton } from "./ui";
 
+// Public city centres only. Resolve a suggestion in memory, never in the API.
+const centres: Record<string, [number, number]> = {
+  Kathmandu: [27.717, 85.324],
+  Bhaktapur: [27.672, 85.43],
+  Lalitpur: [27.664, 85.318],
+  Pokhara: [28.21, 83.986],
+  Sydney: [-33.869, 151.209],
+  Melbourne: [-37.814, 144.963],
+  Perth: [-31.95, 115.86],
+  Brisbane: [-27.47, 153.026],
+};
+function nearbyCity({
+  latitude,
+  longitude,
+}: {
+  latitude: number;
+  longitude: number;
+}) {
+  let result = "",
+    distance = 35;
+  for (const city of CITIES) {
+    const centre = centres[city];
+    if (!centre) continue;
+    const km =
+      111 *
+      Math.hypot(
+        latitude - centre[0],
+        (longitude - centre[1]) * Math.cos((latitude * Math.PI) / 180),
+      );
+    if (km < distance) {
+      result = city;
+      distance = km;
+    }
+  }
+  return result;
+}
+async function suggestArea() {
+  if (Platform.OS === "web") {
+    return new Promise<string>((resolve, reject) =>
+      navigator.geolocation.getCurrentPosition(
+        (position) => resolve(nearbyCity(position.coords)),
+        reject,
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+      ),
+    );
+  }
+  if (!(await Location.requestForegroundPermissionsAsync()).granted)
+    throw Error();
+  const position = await Location.getCurrentPositionAsync({
+    accuracy: Location.Accuracy.Low,
+  });
+  return nearbyCity(position.coords);
+}
+
 export function NearbyChooser({
   area,
   change,
   compact = false,
+  pin = false,
+  addPlace,
   disabled = false,
 }: {
   area: string | null;
   compact?: boolean;
+  pin?: boolean;
+  addPlace?: (place: string) => boolean;
   disabled?: boolean;
   change: (area: string | null) => void;
 }) {
   const { C, s } = useTheme();
   const [open, setOpen] = useState(false),
-    [chosen, setChosen] = useState(CITIES[0]),
+    [chosen, setChosen] = useState(""),
     [busy, setBusy] = useState(false),
-    [hint, setHint] = useState("");
+    [hint, setHint] = useState(""),
+    [cafe, setCafe] = useState(false),
+    [place, setPlace] = useState("");
+  const attempt = useRef(0);
+  const close = () => {
+    attempt.current++;
+    setOpen(false);
+    setBusy(false);
+    setHint("");
+    setCafe(false);
+    setPlace("");
+    setChosen("");
+  };
+  const start = () => {
+    setChosen(area || "");
+    setOpen(true);
+  };
   const permission = async () => {
+    const id = ++attempt.current;
     setBusy(true);
+    setHint("");
     try {
-      if (Platform.OS === "web") {
-        if (!navigator.geolocation) throw Error();
-        await new Promise<void>((resolve, reject) =>
-          navigator.geolocation.getCurrentPosition(() => resolve(), reject, {
-            enableHighAccuracy: false,
-            timeout: 10000,
-            maximumAge: 60000,
-          }),
-        );
-      } else {
-        const p = await Location.requestForegroundPermissionsAsync();
-        if (!p.granted) throw Error();
-      }
+      const city = await suggestArea();
+      if (attempt.current !== id) return;
+      setChosen(city);
       setHint(
-        "Access allowed. Confirm a broad area below. Precise coordinates are never sent to Sangai.",
+        city
+          ? "Suggested " + city + ". Confirm or choose another area."
+          : "No supported city nearby. Choose an area yourself.",
       );
     } catch {
-      setHint(
-        "Location access is unavailable. You can still choose and confirm a broad area yourself.",
-      );
+      if (attempt.current === id)
+        setHint("Location unavailable. You can still choose an area yourself.");
     } finally {
-      setBusy(false);
+      if (attempt.current === id) setBusy(false);
+    }
+  };
+  const maps = async () => {
+    const query = place.trim() || "cafés";
+    try {
+      await Linking.openURL(
+        "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(query + (chosen ? " in " + chosen : " near me")),
+      );
+    } catch {
+      setHint("Couldn’t open Google Maps. You can still type a café name.");
     }
   };
   return (
     <>
-      {compact ? (
+      {pin ? (
+        <IconButton
+          name={area ? "location" : "location-outline"}
+          label={area ? "Change location" : "Choose an approximate area"}
+          disabled={disabled}
+          onPress={start}
+          size={25}
+        />
+      ) : compact ? (
         <Button
           title="Check if you’re nearby"
           disabled={disabled}
           compact
           secondary
           icon="location-outline"
-          onPress={() => setOpen(true)}
+          onPress={start}
         />
       ) : (
         <View
@@ -85,60 +171,145 @@ export function NearbyChooser({
             title={area ? "Turn off nearby" : "Choose an approximate area"}
             disabled={disabled}
             secondary
-            onPress={() => (area ? change(null) : setOpen(true))}
+            onPress={() => (area ? change(null) : start())}
           />
         </View>
       )}
       <BottomSheet
         visible={open}
-        onClose={() => setOpen(false)}
-        title="Share a little, safely"
+        onClose={close}
+        title={pin ? "Add a location" : "Nearby right now"}
       >
-        <Text style={[s.body, { marginBottom: 16 }]}>
-          Only current matches can see your confirmed area and a nearby
-          suggestion in chat. Never an address, distance or exact location.
-          Sharing expires after 2 hours.
-        </Text>
-        <Button
-          title="Allow location access"
-          secondary
-          loading={busy}
-          disabled={busy}
-          onPress={() => void permission()}
-        />
-        {!!hint && (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[s.small, { marginVertical: 12 }]}
-          >
-            {hint}
-          </Text>
-        )}
-        <Text style={[s.label, { marginTop: 16, marginBottom: 12 }]}>
-          Confirm your approximate area
-        </Text>
-        <View style={[s.wrap, { marginBottom: 20 }]}>
-          {CITIES.map((a) => (
+        {pin && (
+          <View style={[s.row, { marginBottom: 16 }]}>
             <Chip
-              key={a}
-              label={a}
-              selected={chosen === a}
-              onPress={() => setChosen(a)}
+              label="Area"
+              selected={!cafe}
+              onPress={() => {
+                setCafe(false);
+                setHint("");
+              }}
             />
-          ))}
-        </View>
-        <Button
-          title={"Share " + chosen + " with matches"}
-          onPress={() => {
-            change(chosen);
-            setOpen(false);
-          }}
-        />
-        <Button
-          title="Keep location private"
-          secondary
-          onPress={() => setOpen(false)}
-        />
+            <Chip
+              label="Café or place"
+              selected={cafe}
+              onPress={() => {
+                attempt.current++;
+                setBusy(false);
+                setCafe(true);
+                setHint("");
+              }}
+            />
+          </View>
+        )}
+        {cafe ? (
+          <View style={{ gap: 14 }}>
+            <Text style={s.body}>
+              Find a public spot in Google Maps, then enter its name here. Only
+              the name you add to your caption stays on the post. This won’t
+              turn on Nearby.
+            </Text>
+            <TextInput
+              accessibilityLabel="Public place name"
+              value={place}
+              maxLength={60}
+              onChangeText={setPlace}
+              placeholder="Café or park name"
+              placeholderTextColor={C.muted}
+              style={{
+                ...s.body,
+                color: C.ink,
+                backgroundColor: C.surface,
+                padding: 14,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: C.line,
+              }}
+            />
+            <Button
+              title="Find cafés in Google Maps"
+              icon="open-outline"
+              secondary
+              onPress={() => void maps()}
+            />
+            {!!hint && <Text style={s.small}>{hint}</Text>}
+            <Button
+              title="Add name to caption"
+              disabled={!place.trim() || disabled}
+              onPress={() => {
+                if (addPlace?.(place.trim())) close();
+              }}
+            />
+          </View>
+        ) : (
+          <>
+            <Text style={[s.body, { marginBottom: 16 }]}>
+              Only current matches can see your area for up to 2 hours. Never an
+              address, distance or exact location. Suggestions stay on your
+              device until you confirm.
+            </Text>
+            <Button
+              title="Suggest my area"
+              secondary
+              icon="navigate-outline"
+              loading={busy}
+              disabled={busy}
+              onPress={() => void permission()}
+            />
+            {!!hint && (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[s.small, { marginTop: 10 }]}
+              >
+                {hint}
+              </Text>
+            )}
+            <View style={[s.wrap, { marginVertical: 18 }]}>
+              {CITIES.map((city) => (
+                <Chip
+                  key={city}
+                  label={city}
+                  selected={city === chosen}
+                  onPress={() => {
+                    attempt.current++;
+                    setBusy(false);
+                    setHint("");
+                    setChosen(city);
+                  }}
+                />
+              ))}
+            </View>
+            <Button
+              title={
+                chosen
+                  ? pin
+                    ? "Add " + chosen + " to moment"
+                    : "Share " + chosen + " with matches"
+                  : "Choose an area"
+              }
+              disabled={busy || !chosen || disabled}
+              onPress={() => {
+                change(chosen);
+                close();
+              }}
+            />
+            <View style={{ height: 10 }} />
+            <Button
+              title={
+                area
+                  ? pin
+                    ? "Remove area"
+                    : "Turn off nearby"
+                  : "Keep location private"
+              }
+              secondary
+              onPress={() => {
+                if (area) change(null);
+                close();
+              }}
+            />
+          </>
+        )}
       </BottomSheet>
     </>
   );

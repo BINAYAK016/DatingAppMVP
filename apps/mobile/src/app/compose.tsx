@@ -1,3 +1,5 @@
+import { SafeAreaView } from "react-native-safe-area-context";
+import { PhotoEditor } from "../components/PhotoEditor";
 import { NearbyChooser } from "../components/NearbyControl";
 import { useTheme, themedStyles } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -5,6 +7,9 @@ import {
   ActivityIndicator,
   AppState,
   Image,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,7 +34,6 @@ import {
   Avatar,
   BottomSheet,
   Button,
-  Field,
   Header,
   Icon,
   IconButton,
@@ -54,32 +58,9 @@ export default function Compose() {
   }>();
   const st = useStore(),
     navigation = useNavigation();
-  const daily = [
-    { question: "What made you smile today?", starter: "Today I smiled when " },
-    {
-      question: "Which song is on repeat?",
-      starter: "I can’t stop listening to ",
-    },
-    {
-      question: "Where would you escape for a weekend?",
-      starter: "If we had a free weekend, I’d take you to ",
-    },
-    {
-      question: "Which small ritual feels like home?",
-      starter: "It feels like home when ",
-    },
-    { question: "What are you learning lately?", starter: "I’m learning to " },
-    {
-      question: "What’s your hidden gem in the city?",
-      starter: "A place I’d love to show you is ",
-    },
-    {
-      question: "Who makes the best tea?",
-      starter: "The best cup of tea I’ve ever had was ",
-    },
-  ][new Date().getDay()];
-  const [nearbyArea, setNearbyArea] = useState<string | null>(null),
-    [promptAnswer, setPromptAnswer] = useState("");
+  const [nearbyArea, setNearbyArea] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const post = kind === "post";
   const [body, setBody] = useState("");
   const [assets, setAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const previousAssets = useRef<ImagePicker.ImagePickerAsset[]>([]);
@@ -312,7 +293,6 @@ export default function Compose() {
           body,
           mediaIds,
           clientId,
-          promptAnswer,
           nearbyArea,
           locationConfirmed: !!nearbyArea,
         });
@@ -342,7 +322,7 @@ export default function Compose() {
   const asset = assets[selected];
   const title =
     kind === "post"
-      ? "Create Post"
+      ? "New moment"
       : kind === "snap"
         ? "Send a snap"
         : kind === "story"
@@ -353,105 +333,123 @@ export default function Compose() {
   return (
     <Page
       footer={
-        <View style={{ gap: 10 }}>
-          {busy && (
-            <>
-              <View style={[s.row, { justifyContent: "center" }]}>
-                <ActivityIndicator size="small" color={C.brandTextOnTint} />
-                <Text style={s.small}>
-                  {stage}
-                  {progress > 0 && progress < 1
-                    ? ` · ${Math.round(progress * 100)}%`
-                    : ""}
-                </Text>
-              </View>
-              <View style={styles.progress}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    { width: `${Math.round(progress * 100)}%` },
-                  ]}
-                />
-              </View>
-            </>
-          )}
+        (!post || busy) && (
+          <View style={{ gap: 10 }}>
+            {busy && (
+              <>
+                <View style={[s.row, { justifyContent: "center" }]}>
+                  <ActivityIndicator size="small" color={C.brandTextOnTint} />
+                  <Text style={s.small}>
+                    {stage}
+                    {progress > 0 && progress < 1
+                      ? ` · ${Math.round(progress * 100)}%`
+                      : ""}
+                  </Text>
+                </View>
+                <View style={styles.progress}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${Math.round(progress * 100)}%` },
+                    ]}
+                  />
+                </View>
+              </>
+            )}
+            {!post && (
+              <Button
+                title={
+                  busy
+                    ? "One moment…"
+                    : kind === "snap"
+                      ? "Send snap"
+                      : kind === "message"
+                        ? "Send to this match"
+                        : kind === "story"
+                          ? "Share story"
+                          : kind === "gallery"
+                            ? "Add to profile"
+                            : "Use this photo"
+                }
+                loading={busy}
+                disabled={
+                  !mutable ||
+                  (!body.trim() && !assets.length) ||
+                  (needsMedia && !assets.length)
+                }
+                onPress={() => void publish()}
+              />
+            )}
+          </View>
+        )
+      }
+    >
+      {post ? (
+        <View style={styles.topBar}>
+          <IconButton
+            name="close"
+            label="Go back"
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace("/(tabs)")
+            }
+          />
+          <Text accessibilityRole="header" style={[s.label, { fontSize: 18 }]}>
+            {title}
+          </Text>
           <Button
-            title={
-              busy
-                ? "One moment…"
-                : kind === "post"
-                  ? "Post"
-                  : kind === "snap"
-                    ? "Send snap"
-                    : kind === "message"
-                      ? "Send to this match"
-                      : kind === "story"
-                        ? "Share story"
-                        : kind === "gallery"
-                          ? "Add to profile"
-                          : "Use this photo"
-            }
-            loading={busy}
-            disabled={
-              !mutable ||
-              (!body.trim() && !assets.length) ||
-              (needsMedia && !assets.length)
-            }
+            compact
+            title="Post"
+            disabled={!mutable || (!body.trim() && !assets.length)}
             onPress={() => void publish()}
           />
         </View>
-      }
-    >
-      <Header back title={title} />
-      <View style={[s.row, styles.audience]}>
-        {st.data && <Avatar person={st.data.me} size={36} />}
-        <Icon
-          name={
-            kind === "avatar" || kind === "gallery"
-              ? "person-outline"
-              : "lock-closed-outline"
-          }
-          size={14}
-          color={C.muted}
-        />
-        <Text style={[s.small, { flex: 1 }]}>
-          {kind === "post"
-            ? "Your everyday, shared with your current matches."
-            : kind === "snap"
-              ? "View once · unopened for 24 hours. Screenshots are possible."
-              : kind === "story"
-                ? "24 hours, just for your current matches."
-                : kind === "message"
-                  ? "Just for this conversation."
-                  : "A little more of you, on your profile."}
-        </Text>
-      </View>
-      {kind !== "avatar" && kind !== "gallery" && (
-        <View style={{ marginBottom: 16 }}>
-          <Text style={[s.small, { marginBottom: 8 }]}>
-            {assets.length ? "A little caption" : "Or share a thought"}
+      ) : (
+        <Header back title={title} />
+      )}
+      {post ? (
+        <View style={styles.byline}>
+          {st.data && <Avatar person={st.data.me} size={46} />}
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text numberOfLines={1} style={[s.label, { fontSize: 17 }]}>
+              {st.data?.me.name}
+            </Text>
+            <View style={[s.row, { gap: 5 }]}>
+              <Icon name="lock-closed-outline" size={14} color={C.muted} />
+              <Text style={s.small}>Matches only</Text>
+            </View>
+          </View>
+        </View>
+      ) : (
+        <View style={[s.row, styles.audience]}>
+          {st.data && <Avatar person={st.data.me} size={36} />}
+          <Icon
+            name={
+              kind === "avatar" || kind === "gallery"
+                ? "person-outline"
+                : "lock-closed-outline"
+            }
+            size={14}
+            color={C.muted}
+          />
+          <Text style={[s.small, { flex: 1 }]}>
+            {kind === "post"
+              ? "Your everyday, shared with your current matches."
+              : kind === "snap"
+                ? "View once · unopened for 24 hours. Screenshots are possible."
+                : kind === "story"
+                  ? "24 hours, just for your current matches."
+                  : kind === "message"
+                    ? "Just for this conversation."
+                    : "A little more of you, on your profile."}
           </Text>
-          {kind === "post" && !body && !assets.length && (
-            <Pressable
-              accessibilityRole="button"
-              style={{
-                padding: 14,
-                borderRadius: 16,
-                backgroundColor: C.blush,
-                marginBottom: 12,
-              }}
-              onPress={() => {
-                setBody(daily.starter);
-                updateDraft();
-              }}
-            >
-              <Text style={[s.meta, { color: C.brandTextOnTint }]}>
-                Today’s prompt
-              </Text>
-              <Text style={[s.body, { color: C.ink, marginTop: 4 }]}>
-                {daily.question}
-              </Text>
-            </Pressable>
+        </View>
+      )}
+      {kind !== "avatar" && kind !== "gallery" && (
+        <View style={{ marginBottom: post ? 4 : 16 }}>
+          {!post && (
+            <Text style={[s.small, { marginBottom: 8 }]}>
+              {assets.length ? "A little caption" : "Or share a thought"}
+            </Text>
           )}
           <TextInput
             accessibilityLabel={
@@ -462,11 +460,17 @@ export default function Compose() {
               setBody(value.slice(0, captionLimit));
               updateDraft();
             }}
-            placeholder="What made you smile today?"
+            placeholder={
+              post
+                ? assets.length
+                  ? "Write a caption…"
+                  : "What’s on your mind?"
+                : "What made you smile today?"
+            }
             placeholderTextColor={C.muted}
             multiline
             editable={mutable}
-            style={styles.caption}
+            style={post ? styles.thought : styles.caption}
           />
           {body.length > captionLimit - 100 && (
             <Text style={[s.small, { textAlign: "right" }]}>
@@ -475,34 +479,138 @@ export default function Compose() {
           )}
         </View>
       )}
-      {kind === "post" && (
-        <View>
-          <Field
-            label="Prompt answer · optional"
-            placeholder="My day in one photo…"
-            value={promptAnswer}
-            onChangeText={(v) => setPromptAnswer(v.slice(0, 300))}
-            editable={mutable}
-          />
-          <NearbyChooser
-            disabled={!mutable}
-            area={nearbyArea}
-            change={(area) => {
-              setNearbyArea(area);
-              updateDraft();
-            }}
-          />
-        </View>
+      {post && (
+        <>
+          <View style={styles.toolbar}>
+            <IconButton
+              name="images-outline"
+              label={assets.length ? "Add photos" : "Choose photos"}
+              size={24}
+              disabled={
+                !mutable || asset?.type === "video" || assets.length >= limit
+              }
+              onPress={() => void pick("photos")}
+            />
+            {!assets.length && (
+              <IconButton
+                name="videocam-outline"
+                size={25}
+                label="Choose a short video"
+                disabled={!mutable}
+                onPress={() => void pick("video")}
+              />
+            )}
+            <NearbyChooser
+              pin
+              disabled={!mutable}
+              area={nearbyArea}
+              change={(area) => {
+                setNearbyArea(area);
+                updateDraft();
+              }}
+              addPlace={(place) => {
+                const next =
+                  (body.trim() ? body.trimEnd() + "\n" : "") + "☕ " + place;
+                if (next.length > captionLimit) {
+                  st.toast("Shorten your caption to add a place.");
+                  return false;
+                }
+                setBody(next);
+                updateDraft();
+                return true;
+              }}
+            />
+            <View style={{ flex: 1 }} />
+            {assets.length > 0 && asset?.type !== "video" && (
+              <Text style={s.small}>
+                {assets.length} / {limit}
+              </Text>
+            )}
+          </View>
+          {!!nearbyArea && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Turn off nearby"
+              disabled={!mutable}
+              onPress={() => {
+                setNearbyArea(null);
+                updateDraft();
+              }}
+              style={styles.location}
+            >
+              <Icon name="location" size={17} color={C.brandTextOnTint} />
+              <Text
+                style={[s.small, { color: C.brandTextOnTint, flexShrink: 1 }]}
+              >
+                {nearbyArea} · 2 hours
+              </Text>
+              <Icon name="close" size={17} color={C.brandTextOnTint} />
+            </Pressable>
+          )}
+        </>
       )}
       {asset ? (
         <>
-          <View style={styles.preview}>
+          {post && editing && (
+            <Modal
+              visible
+              animationType="slide"
+              onRequestClose={() => setEditing(false)}
+            >
+              <SafeAreaView style={{ flex: 1, backgroundColor: "#100e13" }}>
+                <KeyboardAvoidingView
+                  behavior={Platform.OS === "ios" ? "padding" : "height"}
+                  style={{
+                    flex: 1,
+                    width: "100%",
+                    maxWidth: 600,
+                    alignSelf: "center",
+                  }}
+                >
+                  <PhotoEditor
+                    asset={asset}
+                    initialTool="Filters"
+                    cancel={() => setEditing(false)}
+                    done={(photo) => {
+                      setAssets((items) =>
+                        items.map((a, i) => (i === selected ? photo : a)),
+                      );
+                      setEditing(false);
+                      updateDraft();
+                    }}
+                  />
+                </KeyboardAvoidingView>
+              </SafeAreaView>
+            </Modal>
+          )}
+          <View
+            style={[
+              styles.preview,
+              post &&
+              asset.type !== "video" &&
+              asset.width > 0 &&
+              asset.height > 0
+                ? {
+                    width: "100%",
+                    aspectRatio: Math.max(
+                      0.68,
+                      Math.min(2, asset.width / asset.height),
+                    ),
+                    maxHeight: 510,
+                  }
+                : null,
+            ]}
+          >
             {asset.type === "video" ? (
               <LocalVideo uri={asset.uri} />
             ) : (
               <Image
                 source={{ uri: asset.uri }}
-                style={styles.photo}
+                style={
+                  post && asset.width > 0 && asset.height > 0
+                    ? StyleSheet.absoluteFill
+                    : styles.photo
+                }
                 resizeMode="contain"
               />
             )}
@@ -559,17 +667,34 @@ export default function Compose() {
               { justifyContent: "space-between", marginVertical: 10 },
             ]}
           >
-            {asset.type !== "video" && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Crop square"
-                disabled={!mutable}
-                onPress={() => void crop()}
-                style={styles.textAction}
-              >
-                <Icon name="crop-outline" size={18} />
-                <Text style={s.link}>Crop square</Text>
-              </Pressable>
+            {post && asset.type !== "video" ? (
+              <View style={s.row}>
+                <IconButton
+                  name="color-wand-outline"
+                  label="Edit photo"
+                  disabled={!mutable}
+                  onPress={() => setEditing(true)}
+                />
+                <IconButton
+                  name="crop-outline"
+                  label="Crop square"
+                  disabled={!mutable}
+                  onPress={() => void crop()}
+                />
+              </View>
+            ) : (
+              asset.type !== "video" && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Crop square"
+                  disabled={!mutable}
+                  onPress={() => void crop()}
+                  style={styles.textAction}
+                >
+                  <Icon name="crop-outline" size={18} />
+                  <Text style={s.link}>Crop square</Text>
+                </Pressable>
+              )
             )}
             {assets.length > 1 && (
               <View style={s.row}>
@@ -588,41 +713,34 @@ export default function Compose() {
               </View>
             )}
           </View>
-          {kind === "post" && asset.type !== "video" && assets.length < 6 && (
+        </>
+      ) : (
+        !post && (
+          <View style={styles.chooser}>
+            <View style={s.row}>
+              <Icon name="images-outline" size={26} color={C.brandTextOnTint} />
+              <Text style={[s.label, { flex: 1 }]}>
+                {needsMedia ? "Choose a moment" : "Add to your moment"}
+              </Text>
+            </View>
             <Button
-              title="Add photos"
+              title="Choose a photo"
               secondary
-              icon="add"
+              icon="images-outline"
               disabled={!mutable}
               onPress={() => void pick("photos")}
             />
-          )}
-        </>
-      ) : (
-        <View style={styles.chooser}>
-          <View style={s.row}>
-            <Icon name="images-outline" size={26} color={C.brandTextOnTint} />
-            <Text style={[s.label, { flex: 1 }]}>
-              {needsMedia ? "Choose a moment" : "Add to your moment"}
-            </Text>
+            {kind !== "avatar" && (
+              <Button
+                title="Choose a short video"
+                secondary
+                icon="videocam-outline"
+                disabled={!mutable}
+                onPress={() => void pick("video")}
+              />
+            )}
           </View>
-          <Button
-            title={kind === "post" ? "Choose photos" : "Choose a photo"}
-            secondary
-            icon="images-outline"
-            disabled={!mutable}
-            onPress={() => void pick("photos")}
-          />
-          {kind !== "avatar" && (
-            <Button
-              title="Choose a short video"
-              secondary
-              icon="videocam-outline"
-              disabled={!mutable}
-              onPress={() => void pick("video")}
-            />
-          )}
-        </View>
+        )
       )}
       {!!cameraHint && (kind === "snap" || kind === "story") && (
         <Text style={[s.small, { marginTop: 12 }]}>{cameraHint}</Text>
@@ -699,6 +817,49 @@ function LocalVideo({ uri }: { uri: string }) {
 }
 const useStyles = themedStyles(({ C, T }) =>
   StyleSheet.create({
+    topBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      paddingBottom: 14,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: C.line,
+      marginBottom: 22,
+    },
+    byline: { flexDirection: "row", alignItems: "center", gap: 12 },
+    thought: {
+      fontFamily: "SangaiDM",
+      fontSize: 19,
+      lineHeight: 28,
+      color: C.ink,
+      textAlignVertical: "top",
+      minHeight: 98,
+      paddingHorizontal: 2,
+      paddingTop: 18,
+      paddingBottom: 8,
+      outlineWidth: 0,
+    },
+    toolbar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderColor: C.line,
+      paddingVertical: 7,
+      marginBottom: 6,
+    },
+    location: {
+      alignSelf: "flex-start",
+      minHeight: 44,
+      paddingHorizontal: 13,
+      marginBottom: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: C.blush,
+      borderRadius: 24,
+    },
     audience: {
       marginBottom: 24,
       padding: 16,
