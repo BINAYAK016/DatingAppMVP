@@ -1,5 +1,13 @@
 # Verification record
 
+## Live updates, discovery and split web delivery
+
+- Tested locally on `feat/performance-optimization` with isolated PostgreSQL and synthetic accounts. The API suite passed 104/104, including single-use socket tickets, revocation, conditional chat reads and private avatar access. The client suite passed 22/22. Mobile type checking and lint passed. A clean API Docker build and production dependency audit passed after the ws and semver updates. The API audit reported zero known production vulnerabilities.
+- Chrome passed 26/26 targeted cases covering live updates, discovery, chat, camera, media, appearance, welcome, verification, Moments and the admin dashboard. An additional 10/10 repetitions of two swipes followed by a profile tap passed. The browser used simulated device inputs. Physical-device gesture latency, camera quality and frame times remain unmeasured.
+- The local read benchmark offered 10 requests per second across four clients, with 20 requests per route and zero errors in 120 requests. Full state averaged 76,475 response bytes with p95 of 216 ms. With an unchanged revision, conditional state averaged 68 bytes with p95 of 86 ms. These numbers describe different response paths on a shared development host. A changed revision can still require a full response.
+- Production Expo exports completed for web, Android and iOS. The four initial web scripts totalled 1,466,301 bytes, or 401,506 bytes summed after offline gzip at level 5. Routes can fetch additional chunks. All 135 exported files matched through the local preview, including five chunks with bracketed route names. Native exports do not establish install or device behavior.
+- A disposable Nginx instance passed configuration validation and served compressed JavaScript and an authenticated WebSocket handshake. The site transformation was idempotent. Workflow YAML, Python and shell syntax were checked locally. GitHub Actions and EC2 activation were not run. See the [release guide](performance-release.md) for the optional deployment and proxy steps.
+
 ## Performance and Story editing, 17 December 2026
 
 - Branch `feat/performance-optimization` starts from `40b4c6a`. The API supports a staged initial state through `X-Sangai-State`. Clients that omit the header still get the complete snapshot. A new client against an older server accepts a single complete response. On the local PostgreSQL fixture the first stage used 6 client queries versus 20 for the full snapshot. The remaining data loads separately. This measures work before displaying Discover, not total queries or elapsed time.

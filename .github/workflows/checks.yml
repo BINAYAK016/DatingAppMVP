@@ -1,5 +1,8 @@
 name: Beta checks
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_call:
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -30,6 +33,7 @@ jobs:
         working-directory: apps/mobile
       - run: npm ci
       - run: npm run test:session
+      - run: node apps/api/node_modules/tsx/dist/cli.mjs --test tests/performance.test.ts
       - run: npx playwright install --with-deps chromium
       - name: Critical browser recovery and game journeys
         env:
@@ -51,4 +55,5 @@ jobs:
             if curl -fsS http://localhost:4100/ready && curl -fsS http://localhost:8081/ > /dev/null; then break; fi
             sleep 1
           done
+          npm run test:ui -- tests/ui/live-performance.spec.ts tests/ui/discovery-queue.spec.ts
           npm run test:ui -- tests/ui/demo-entry.spec.ts tests/ui/recovery.spec.ts tests/ui/games-v2.spec.ts tests/ui/activity-pagination.spec.ts tests/ui/demo-account-choice.spec.ts tests/ui/ui-calm-warm.spec.ts tests/ui/ui-reform-accessibility.spec.ts tests/ui/discovery-gestures.spec.ts tests/ui/billing.spec.ts

@@ -198,6 +198,8 @@ const db = new Pool({connectionString:p.DATABASE_URL});
   if(chat.rowCount !== 3) throw new Error('Conversation migration missing');
   const safety = await db.query("SELECT name FROM schema_migrations WHERE name IN ('migrations/015_safety_moments.sql','migrations/016_verification_indexes.sql','migrations/017_private_comment_threads.sql')");
   if(safety.rowCount !== 3) throw new Error('Safety/Moments migration missing');
+  const live = await db.query("SELECT name FROM schema_migrations WHERE name='migrations/018_live_updates.sql'");
+  if(live.rowCount !== 1) throw new Error('Live updates migration missing');
   const rows = await db.query('SELECT count(*)::int AS total FROM billing_subscriptions');
   if(rows.rows[0].total !== 0) throw new Error('Unexpected existing subscriptions');
   console.log('PASS: billing and conversation migrations; test checkout disabled; no paid subscriptions.');

@@ -36,7 +36,7 @@ Games 2.0 is enabled by server `ENABLE_GAMES_V2=true` in the local configuration
 
 ## Browser beta (local)
 
-The same Expo application now has a browser build with cookie sessions, private media uploads and a responsive desktop shell. Follow the [cross-platform guide](docs/cross-platform-web-beta.md) for platform differences, session security, testing and the prepared Caddy deployment example. EC2 is unchanged.
+The Expo browser build uses cookie sessions, private media uploads and a responsive desktop shell. See the [cross-platform guide](docs/cross-platform-web-beta.md) for platform differences and the [performance release guide](docs/performance-release.md) for the isolated preview, Nginx, live updates and EC2 release options.
 
 With the local backend running, run `npm ci`, `npm run web:build`, then `npm run web:preview` from the repository root. Open `http://localhost:8081`. This local export uses the local API proxy and hides server settings; a previous mobile DuckDNS address is ignored. The Android emulator uses `http://10.0.2.2:4100` in its development connection settings. Local native builds require `SANGAI_ALLOW_LOCAL_HTTP=true`; remote builds default to HTTPS transport rules.
 
@@ -102,6 +102,7 @@ npm ci
 npm run setup
 npm run check
 npm run lint --prefix apps/mobile
+node apps/api/node_modules/tsx/dist/cli.mjs --test tests/*.test.ts
 npm test
 ```
 

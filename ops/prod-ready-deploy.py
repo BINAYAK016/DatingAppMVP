@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 HOST = "sangaidev.duckdns.org"
 
@@ -170,7 +170,9 @@ def https(release, directory):
 
     require(sha(probe("/", 200)) == sha(root / "index.html"), "Wrong web index served.")
     for name, digest in manifest["files"].items():
-        require(sha(probe("/" + name, 200)) == digest, "Served asset checksum mismatch.")
+        # Expo names dynamic route chunks [id]-<hash>.js. Escape path segments
+        # before curl can interpret brackets as a range or # as a fragment.
+        require(sha(probe("/" + quote(name), 200)) == digest, "Served asset checksum mismatch.")
     require(read(probe("/ready", 200)).get("status") == "ready", "API is not ready.")
     headers = ("-H", "X-Sangai-Client: web", "-H", "Origin: https://" + HOST,
                "-H", "Referer: https://" + HOST + "/")

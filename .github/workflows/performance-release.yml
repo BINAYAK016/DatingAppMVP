@@ -1,0 +1,81 @@
+name: Build Sangai performance release
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Activate on the Sangai beta EC2 host after checks
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: sangai-performance-release
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/feat/performance-optimization'
+    uses: ./.github/workflows/checks.yml
+  package:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.16.0
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Build and verify the exact revision off the VM
+        env:
+          EXPO_NO_DOTENV: "1"
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_PUBLIC_API_URL: ""
+          EXPO_PUBLIC_CONNECTION_SETTINGS: "false"
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "sangai-api-prod-ready:${GITHUB_SHA:0:12}" apps/api
+          npm ci --prefix apps/mobile --no-fund
+          (cd apps/mobile && node node_modules/expo/bin/cli export --platform web --max-workers 2)
+          python3 ops/package-prod-ready.py "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bundle" "$GITHUB_SHA"
+          python3 "$RUNNER_TEMP/bundle/prod-ready-deploy.py" bundle "$RUNNER_TEMP/bundle" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sangai-${{ github.sha }}
+          path: ${{ runner.temp }}/bundle/
+          retention-days: 2
+          if-no-files-found: error
+          compression-level: 0
+  activate:
+    needs: package
+    if: inputs.deploy
+    environment: sangai-beta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sangai-${{ github.sha }}
+      - name: Transfer verified bundle and run guarded activation
+        env:
+          KEY: ${{ secrets.SANGAI_DEPLOY_KEY }}
+          PIN: ${{ secrets.SANGAI_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$KEY" && test -n "$PIN" || exit 1
+          sha256sum -c SHA256SUMS
+          keyfile="$RUNNER_TEMP/sangai-key"
+          hosts="$RUNNER_TEMP/sangai-hosts"
+          trap 'rm -f "$keyfile" "$hosts"' EXIT
+          printf '%s\n' "$KEY" > "$keyfile"
+          printf '%s\n' "$PIN" > "$hosts"
+          unset KEY PIN
+          opts=(-i "$keyfile" -o "UserKnownHostsFile=$hosts" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes)
+          host=ubuntu@sangaidev.duckdns.org
+          target=$(ssh "${opts[@]}" "$host" 'umask 077 && mktemp -d /home/ubuntu/sangai-release-XXXXXXXX')
+          [[ $target =~ ^/home/ubuntu/sangai-release-[A-Za-z0-9]{8}$ ]]
+          scp "${opts[@]}" SHA256SUMS api-image.tar.gz web.tar.gz release.json deploy-prod-ready.sh prod-ready-deploy.py "$host:$target/"
+          ssh "${opts[@]}" "$host" "cd '$target' && sha256sum -c SHA256SUMS && git -C /home/ubuntu/DatingAppMVP fetch origin refs/heads/feat/performance-optimization:refs/remotes/origin/feat/performance-optimization && bash ./deploy-prod-ready.sh '$GITHUB_SHA' '$target'"
