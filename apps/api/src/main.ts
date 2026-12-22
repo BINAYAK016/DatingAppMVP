@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { attachLive, liveMetrics, stateRevision, ticket } from "./live";
 import { NestFactory } from "@nestjs/core";
 import {
   Body,
@@ -53,6 +54,7 @@ import {
   queueMediaDeletion,
   drainMediaDeletions,
   sendAuthorizedMedia,
+  prepareAvatar,
 } from "./media";
 import {
   requestScope,
@@ -165,7 +167,16 @@ class ApiController {
       pool,
       "SELECT count(*)::int AS pending,count(*) FILTER(WHERE next_attempt_at<=now())::int AS due,count(*) FILTER(WHERE last_error IS NOT NULL)::int AS retrying FROM media_deletion_jobs",
     );
-    return { ...metricsSnapshot(), mediaDeletionJobs: jobs };
+    const waits = await one(
+      pool,
+      "SELECT count(*)::int AS lockWaiters FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'",
+    );
+    return {
+      ...metricsSnapshot(),
+      live: liveMetrics(),
+      databaseLockWaiters: waits.lockwaiters,
+      mediaDeletionJobs: jobs,
+    };
   }
   @Get("policies") policies(@Res() res: Response) {
     res
@@ -316,12 +327,27 @@ class ApiController {
     });
     return { ok: true };
   }
-  @Get("v1/state") state(@Req() r: AuthRequest) {
+  @Post("v1/live/ticket") liveTicket(@Req() r: AuthRequest, @Body() body: any) {
+    return ticket(
+      r.actor,
+      r.sessionToken,
+      body?.peer === undefined ? undefined : uuid.parse(body.peer),
+    );
+  }
+  @Get("v1/state") async state(
+    @Req() r: AuthRequest,
+    @Query("since") since?: string,
+  ) {
     const scope = r.headers["x-sangai-state"];
-    return social.state(
+    // Capture before opening the snapshot so a concurrent commit cannot be lost.
+    const revision = stateRevision(r.actor);
+    if (revision && since === revision && !scope)
+      return { unchanged: true, revision };
+    const snapshot = await social.state(
       r.actor,
       scope === "start" || scope === "social" ? scope : "full",
     );
+    return revision ? { ...snapshot, revision } : snapshot;
   }
   @Get("v1/discovery") discoveryPage(
     @Req() r: AuthRequest,
@@ -466,6 +492,9 @@ class ApiController {
         ids[0],
       ]);
       return { ok: true };
+    }).then((result) => {
+      void prepareAvatar(ids[0]);
+      return result;
     });
   }
   @Post("v1/profile/photo") photo(@Req() r: AuthRequest, @Body() b: any) {
@@ -493,6 +522,9 @@ class ApiController {
         [r.actor, id],
       );
       return { ok: true };
+    }).then((result) => {
+      void prepareAvatar(b.mediaId);
+      return result;
     });
   }
   @Post("v1/profile/media") addProfileMedia(
@@ -721,10 +753,17 @@ class ApiController {
     @Param("target") t: string,
     @Query("before") before?: string,
     @Query("beforeId") beforeId?: string,
+    @Query("since") since?: string,
   ) {
     if (before) z.iso.datetime({ offset: true }).parse(before);
     if (beforeId) uuid.parse(beforeId);
-    return interactions.conversation(r.actor, uuid.parse(t), before, beforeId);
+    return interactions.conversation(
+      r.actor,
+      uuid.parse(t),
+      before,
+      beforeId,
+      since ? uuid.parse(since) : undefined,
+    );
   }
   @Post("v1/chat/:target") message(
     @Req() r: AuthRequest,
@@ -765,7 +804,7 @@ class ApiController {
     @Req() r: AuthRequest,
     @Param("target") t: string,
   ) {
-    return tx((db) => games.readiness(db, r.actor, uuid.parse(t)));
+    return readTx((db) => games.readiness(db, r.actor, uuid.parse(t)));
   }
   @Post("v1/game/:id/respond") gameResponse(
     @Req() r: AuthRequest,
@@ -938,9 +977,16 @@ class ApiController {
     @Req() r: AuthRequest,
     @Param("id") id: string,
     @Query("thumbnail") thumbnail: string,
+    @Query("size") size: string,
     @Res() res: Response,
   ) {
-    return sendAuthorizedMedia(r.actor, uuid.parse(id), thumbnail === "1", res);
+    return sendAuthorizedMedia(
+      r.actor,
+      uuid.parse(id),
+      thumbnail === "1",
+      res,
+      size === "card",
+    );
   }
   @Get("v1/admin/overview") overview() {
     return adminDashboard.overview();
@@ -1283,6 +1329,7 @@ export async function bootstrap() {
       });
     },
   });
+  const endLive = attachLive(app.getHttpServer());
   await app.listen(Number(process.env.PORT || 4100), "0.0.0.0");
   let completedWeek = -1;
   async function ensureRecaps() {
@@ -1321,6 +1368,7 @@ export async function bootstrap() {
   const shutdown = async () => {
     clearInterval(timer);
     clearInterval(pushTimer);
+    endLive();
     await app.close();
     await pool.end();
   };

@@ -332,6 +332,17 @@ test("email verification, resumable adult onboarding, isolation and reset replay
       headers: { Authorization: "Bearer " + tokens[who] },
     });
   assert.equal((await thumb(0)).status, 404);
+  const card = (who: number) =>
+    fetch(api + "/media/" + secondPhoto + "?size=card", {
+      headers: { Authorization: "Bearer " + tokens[who] },
+    });
+  const preview = await card(5);
+  assert.equal(preview.status, 200);
+  assert.match(preview.headers.get("cache-control") ?? "", /no-store/);
+  const meta = await sharp(Buffer.from(await preview.arrayBuffer())).metadata();
+  assert.equal(meta.format, "jpeg");
+  assert.ok(meta.width <= 960 && meta.height <= 960);
+  assert.equal((await card(0)).status, 404);
   const mine = await thumb(5);
   assert.equal(mine.status, 200);
   assert.match(mine.headers.get("cache-control") ?? "", /no-store/);

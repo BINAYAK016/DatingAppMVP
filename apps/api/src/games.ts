@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { z } from "zod";
-import { DB, one, requireMatch, rows, tx } from "./db";
+import { DB, one, requireMatch, rows, tx, pairTx } from "./db";
 import { gameCatalog, text } from "./validation";
 import { notify } from "./social";
 import { projectGameV2 } from "./game-v2";
@@ -28,7 +28,7 @@ export async function setReady(
   target: string,
   enabled: boolean,
 ) {
-  return tx(async (db) => {
+  return pairTx(actor, target, async (db) => {
     await requireMatch(db, actor, target);
     if (enabled)
       await db.query(

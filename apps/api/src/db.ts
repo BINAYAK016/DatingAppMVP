@@ -73,6 +73,14 @@ export async function migrate() {
 export function tx<T>(fn: (db: PoolClient) => Promise<T>) {
   return transaction(fn, "exclusive");
 }
+// Personal writes serialize with decisions involving this account, while
+// blocks, deletion and moderator changes keep the exclusive safety barrier.
+export function accountTx<T>(
+  actor: string,
+  fn: (db: PoolClient) => Promise<T>,
+) {
+  return transaction(fn, [actor]);
+}
 export function pairTx<T>(
   a: string,
   b: string,
@@ -85,7 +93,7 @@ export function readTx<T>(fn: (db: PoolClient) => Promise<T>) {
 }
 async function transaction<T>(
   fn: (db: PoolClient) => Promise<T>,
-  mode: "read" | "exclusive" | [string, string],
+  mode: "read" | "exclusive" | [string] | [string, string],
 ): Promise<T> {
   const db = await pool.connect();
   try {

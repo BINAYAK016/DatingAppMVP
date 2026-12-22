@@ -52,6 +52,29 @@ function wake(c: Channel, contentChanged = true) {
   if (contentChanged) c.cursor = randomUUID();
   for (const notify of c.listeners) notify();
 }
+export function subscribeChat(
+  actor: string,
+  target: string,
+  callback: () => void,
+) {
+  const c = channel(actor, target);
+  c.listeners.add(callback);
+  return () => {
+    c.listeners.delete(callback);
+  };
+}
+export async function chatSignal(actor: string, target: string) {
+  const c = channel(actor, target);
+  const active = (c.typing.get(target) ?? 0) > Date.now();
+  const result = await one(
+    pool,
+    `SELECT $3::boolean AND bool_and(typing_visible AND messages_enabled) AS typing FROM users
+ WHERE id=ANY($1::uuid[]) AND ${matchVisibilitySql("$2::uuid", "$4::uuid")} HAVING count(*)=2`,
+    [[actor, target], actor, active, target],
+  );
+  if (!result) throw new ForbiddenException();
+  return { cursor: c.cursor, typing: result.typing };
+}
 export async function awaitChanges(
   actor: string,
   target: string,
@@ -173,11 +196,22 @@ export async function react(actor: string, target: string, body: unknown) {
   wake(channel(actor, target));
   return { ok: true };
 }
+// A page token is a bandwidth hint only. Keep version stamps, never message
+// content. On restart, eviction or a consent change we send a normal page.
+type Head = {
+  actor: string;
+  target: string;
+  receipts: boolean;
+  versions: Map<string, string>;
+  expires: number;
+};
+const heads = new Map<string, Head>();
 export async function conversation(
   actor: string,
   target: string,
   before?: string,
   beforeId?: string,
+  since?: string,
 ) {
   let signalReceipt = false;
   const result = await pairTx(actor, target, async (db) => {
@@ -192,24 +226,45 @@ export async function conversation(
     const items = await rows(
       db,
       `SELECT t.*,to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at FROM (
-      SELECT id,created_at,'message' AS type FROM messages WHERE (sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)
-      UNION ALL SELECT id,created_at,'snap' FROM snaps WHERE ((sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)) AND expires_at>now()-interval '7 days'
-      UNION ALL SELECT id,created_at,'game' FROM games WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)
-      UNION ALL SELECT id,created_at,'plan' FROM plans WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)
+      SELECT id,created_at,'message' AS type,
+        CASE WHEN post_id IS NULL AND reply_to IS NULL THEN xmin::text END AS stamp
+        FROM messages WHERE (sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)
+      UNION ALL SELECT id,created_at,'snap',NULL FROM snaps WHERE ((sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)) AND expires_at>now()-interval '7 days'
+      UNION ALL SELECT id,created_at,'game',NULL FROM games WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)
+      UNION ALL SELECT id,created_at,'plan',NULL FROM plans WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)
     ) t WHERE ($3::timestamptz IS NULL OR (created_at,id)<($3::timestamptz,COALESCE($4::uuid,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))) ORDER BY created_at DESC,id DESC LIMIT 50`,
       [actor, target, before || null, beforeId || null],
     );
+    // Always re-project shares, reply previews, expiries, games and plans.
+    // The head query also determines removals and exact pagination order.
+    const prior = !before && since ? heads.get(since) : undefined;
+    const delta =
+      prior &&
+      prior.actor === actor &&
+      prior.target === target &&
+      prior.receipts === consent.receipts &&
+      prior.expires > Date.now()
+        ? prior
+        : undefined;
+    const versions = new Map<string, string>();
+    const changed = items.filter((item) => {
+      if (!item.stamp) return true;
+      versions.set(item.id, item.stamp);
+      return delta?.versions.get(item.id) !== item.stamp;
+    });
     const timeline = [];
-    const messages = await rows(
-      db,
-      `SELECT m.*,media.kind,media.waveform, CASE WHEN original.unsent_at IS NOT NULL THEN 'Message removed' ELSE left(original.body,120) END AS reply_body
+    const messages = !changed.some((item) => item.type === "message")
+      ? []
+      : await rows(
+          db,
+          `SELECT m.*,media.kind,media.waveform, CASE WHEN original.unsent_at IS NOT NULL THEN 'Message removed' ELSE left(original.body,120) END AS reply_body
        FROM messages m LEFT JOIN media ON media.id=m.media_id
        LEFT JOIN messages original ON original.id=m.reply_to AND
        ((original.sender=m.sender AND original.recipient=m.recipient) OR
        (original.sender=m.recipient AND original.recipient=m.sender))
        WHERE m.id=ANY($1::uuid[])`,
-      [items.filter((i) => i.type === "message").map((i) => i.id)],
-    );
+          [changed.filter((i) => i.type === "message").map((i) => i.id)],
+        );
     // Read each kind at most once per page, then replay the exact union order.
     const batches = new Map<string, Map<string, any>>();
     batches.set("message", new Map(messages.map((m) => [m.id, m])));
@@ -250,7 +305,7 @@ export async function conversation(
       ]),
     );
     const unread: string[] = [];
-    for (const item of items) {
+    for (const item of changed) {
       let value = batches.get(item.type)?.get(item.id);
       if (!value) continue;
       if (item.type === "message") {
@@ -287,7 +342,20 @@ export async function conversation(
       AND ((actor=$1 AND target=$2) OR (actor=$2 AND target=$1))`,
       [actor, target],
     );
+    const pageToken = randomUUID();
+    if (!before) {
+      if (heads.size >= 1024) heads.delete(heads.keys().next().value!);
+      heads.set(pageToken, {
+        actor,
+        target,
+        receipts: consent.receipts,
+        versions,
+        expires: Date.now() + 120000,
+      });
+    }
     return {
+      ...(!before ? { pageToken } : {}),
+      ...(delta ? { order: items.map((i) => i.id).reverse() } : {}),
       muted: !!(
         await one(
           db,
@@ -520,7 +588,7 @@ export async function proposeDate(
       message: "Choose a future time.",
     })
     .parse(body);
-  return tx(async (db) => {
+  return pairTx(actor, target, async (db) => {
     await requireMatch(db, actor, target);
     const id = randomUUID();
     await db.query(

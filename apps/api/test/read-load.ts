@@ -53,6 +53,7 @@ if (
   );
 const endpoints = [
   "/state",
+  "/state?since",
   "/feed",
   "/matches?limit=10",
   "/stories?limit=10",
@@ -115,6 +116,8 @@ async function run() {
       PORT: String(port),
       DATABASE_URL: databaseUrl.toString(),
       ENABLE_DEMO: "true",
+      DEMO_MODE: "true",
+      OTP_HASH_SECRET: randomUUID(),
       ENABLE_PUSH: "false",
       SMTP_HOST: "",
       UPLOAD_DIR: uploads,
@@ -166,8 +169,13 @@ async function run() {
   const token = (await login.json()).token;
   if (typeof token !== "string")
     throw new Error("Synthetic setup returned no session.");
+  let revision = "";
+  const route = (endpoint: string) =>
+    endpoint === "/state?since"
+      ? endpoint + "=" + encodeURIComponent(revision)
+      : endpoint;
   for (const endpoint of endpoints) {
-    const response = await fetch(baseUrl + "/v1" + endpoint, {
+    const response = await fetch(baseUrl + "/v1" + route(endpoint), {
       headers: { Authorization: "Bearer " + token },
       signal: AbortSignal.timeout(10000),
     });
@@ -175,7 +183,13 @@ async function run() {
       throw new Error(
         "Warm-up failed; rebuild the API with the page routes before running.",
       );
-    await response.arrayBuffer();
+    if (endpoint === "/state") {
+      revision = (await response.json()).revision;
+      if (!revision) throw new Error("Live state revisions unavailable.");
+    } else if (endpoint === "/state?since") {
+      if (!(await response.json()).unchanged)
+        throw new Error("Conditional read unavailable.");
+    } else await response.arrayBuffer();
   }
   const manifest = (
     await fixtures.query(
@@ -196,7 +210,7 @@ async function run() {
       const endpoint = endpoints[sequence % endpoints.length];
       const requestStart = performance.now();
       try {
-        const response = await fetch(baseUrl + "/v1" + endpoint, {
+        const response = await fetch(baseUrl + "/v1" + route(endpoint), {
           headers: { Authorization: "Bearer " + token },
           signal: AbortSignal.timeout(
             Math.max(1, Math.floor(Math.min(10000, deadline - requestStart))),

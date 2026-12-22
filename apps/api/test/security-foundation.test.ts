@@ -556,3 +556,105 @@ test("push claims are shared, retry boundedly and respect current consent", asyn
     process.env.ENABLE_PUSH = "false";
   }
 });
+
+test("live tickets are single use, deltas recheck visibility and a block closes chat", async () => {
+  const a = randomUUID(),
+    b = randomUUID();
+  for (const id of [a, b])
+    await db.pool.query(
+      "INSERT INTO users(id,email,password_hash,name,birth_date,city,email_verified_at,adult_declared_at,onboarded_at,onboarding_step) VALUES($1,$2,'synthetic','Synthetic Live','1995-01-01','Kathmandu',now(),now(),now(),5)",
+      [id, id + "@example.test"],
+    );
+  await db.pool.query(
+    "INSERT INTO connections(a,b,sender,state) VALUES(LEAST($1::uuid,$2::uuid),GREATEST($1::uuid,$2::uuid),$1,'matched')",
+    [a, b],
+  );
+  const auth = (await require(resolve("dist/auth.js")).session(db.pool, a))
+    .token;
+  const call = (path: string, body?: unknown) =>
+    fetch(api + "/v1/" + path, {
+      method: body ? "POST" : "GET",
+      headers: {
+        authorization: "Bearer " + auth,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  const data = async (path: string, body?: unknown) => {
+    const r = await call(path, body);
+    assert.ok(r.ok, path + " status " + r.status);
+    return r.json() as Promise<any>;
+  };
+  const chat = "chat/" + b;
+  const wsUrl = api.replace("http:", "ws:") + "/v1/live";
+  const connect = (ticket: string) => {
+    const socket = new (require("ws"))(wsUrl);
+    socket.on("open", () => socket.send(ticket));
+    return socket;
+  };
+  const wait = (socket: any, event: string) =>
+    new Promise<any>((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(new Error("missing socket " + event)),
+        5000,
+      );
+      socket.once(event, (arg: any) => {
+        clearTimeout(timeout);
+        resolve(event === "message" ? JSON.parse(String(arg)) : arg);
+      });
+    });
+  const state = await data("state");
+  assert.ok(state.revision);
+  assert.equal((await data("state?since=" + state.revision)).unchanged, true);
+  const { ticket } = await data("live/ticket", { peer: b });
+  const ws = connect(ticket);
+  try {
+    const ready = await wait(ws, "message");
+    assert.equal(ready.mode, "ready");
+    assert.deepEqual(Object.keys(ready).sort(), ["cursor", "mode", "typing"]);
+    const duplicate = connect(ticket);
+    try {
+      assert.equal(await wait(duplicate, "close"), 1006);
+    } finally {
+      duplicate.terminate();
+    }
+    const changed = wait(ws, "message");
+    await data(chat, { body: "one", clientId: randomUUID() });
+    assert.notEqual((await changed).cursor, ready.cursor);
+    const first = await data(chat);
+    assert.equal(first.timeline.length, 1);
+    assert.notEqual(
+      (await data("state?since=" + state.revision)).revision,
+      state.revision,
+    );
+    await data(chat, { body: "two", clientId: randomUUID() });
+    const delta = await data(chat + "?since=" + first.pageToken);
+    assert.deepEqual(
+      delta.timeline.map((m: any) => m.body),
+      ["two"],
+    );
+    assert.equal(delta.order[0], first.timeline[0].id);
+    assert.equal(
+      (await data(chat + "?since=" + randomUUID())).timeline.length,
+      2,
+    );
+    await db.pool.query("UPDATE messages SET body='edited' WHERE id=$1", [
+      first.timeline[0].id,
+    ]);
+    const edited = await data(chat + "?since=" + delta.pageToken);
+    assert.deepEqual(
+      edited.timeline.map((m: any) => m.body),
+      ["edited"],
+    );
+    const closed = wait(ws, "close");
+    await db.pool.query("INSERT INTO blocks(actor,target) VALUES($1,$2)", [
+      b,
+      a,
+    ]);
+    assert.equal(await closed, 4003);
+    assert.equal((await call(chat + "?since=" + edited.pageToken)).status, 403);
+    assert.equal((await call("live/ticket", { peer: b })).status, 403);
+  } finally {
+    ws.terminate();
+  }
+});

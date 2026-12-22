@@ -11,6 +11,7 @@ const totals = new Map<
 // Only known resource names and HTTP verbs enter metrics. IDs, queries, headers,
 // IPs, credentials, media paths and submitted content are never recorded here.
 const resources = new Set([
+  "live",
   "billing",
   "auth",
   "verification",
@@ -92,6 +93,8 @@ export function metricsSnapshot() {
   return {
     instanceOnly: true,
     uptimeSeconds: Math.floor(process.uptime()),
+    cpuMicros: process.cpuUsage(),
+    availableMemoryBytes: process.availableMemory(),
     memory: {
       rssBytes: process.memoryUsage().rss,
       heapUsedBytes: process.memoryUsage().heapUsed,

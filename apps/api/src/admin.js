@@ -397,6 +397,32 @@ async function load() {
       wrap.append(table);
       el("content").append(wrap);
     } else {
+      const stats = node("div", undefined, "grid");
+      const mib = (bytes) => Math.round(bytes / 1048576) + " MiB";
+      stats.append(
+        metric(
+          "API memory",
+          mib(data.memory.rssBytes),
+          mib(data.availableMemoryBytes) + " available",
+        ),
+        metric(
+          "CPU time",
+          Math.round((data.cpuMicros.user + data.cpuMicros.system) / 1000000) +
+            " s",
+          "Since the last restart",
+        ),
+        metric(
+          "Database queue",
+          data.databasePool.waiting,
+          data.databaseLockWaiters + " sessions waiting for locks",
+        ),
+        metric(
+          "Live connections",
+          data.live.connections,
+          data.live.online ? "Listening for updates" : "Using polling",
+        ),
+      );
+      el("content").append(stats);
       const p = panel("API and background jobs");
       p.append(node("p", "Request metrics reset when the API restarts."));
       const pre = node("pre", JSON.stringify(data, null, 2));

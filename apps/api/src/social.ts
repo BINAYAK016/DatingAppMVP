@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import {
   DB,
+  accountTx,
   matched,
   matchVisibilitySql,
   one,
@@ -407,7 +408,7 @@ export async function createPost(actor: string, body: unknown) {
   const ids = p.mediaIds || (p.mediaId ? [p.mediaId] : []);
   if (new Set(ids).size !== ids.length)
     throw new BadRequestException("Choose each photo only once.");
-  return tx(async (db) => {
+  return accountTx(actor, async (db) => {
     if (p.clientId) {
       const prior = await one(
         db,
@@ -466,7 +467,7 @@ export async function createPost(actor: string, body: unknown) {
   });
 }
 export async function react(actor: string, id: string) {
-  return tx(async (db) => {
+  return accountTx(actor, async (db) => {
     const post = await allowedPost(db, actor, id);
     if (
       post.author !== actor &&
@@ -492,7 +493,7 @@ export async function comment(
   body: string,
   parentId?: string,
 ) {
-  return tx(async (db) => {
+  return accountTx(actor, async (db) => {
     const p = await allowedPost(db, actor, id);
     if (
       p.author !== actor &&
@@ -545,7 +546,7 @@ export async function createStory(actor: string, body: unknown) {
     .object({ body: z.string().max(300), mediaId: uuid.nullish() })
     .refine((v) => v.body || v.mediaId)
     .parse(body);
-  return tx(async (db) => {
+  return accountTx(actor, async (db) => {
     await ownMedia(db, actor, p.mediaId, "story");
     const id = randomUUID();
     await db.query(

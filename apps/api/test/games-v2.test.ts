@@ -154,8 +154,11 @@ test("seven immutable definitions and async invitation require guest consent, no
   assert.equal(session.state, "invited");
   assert.equal(session.version, 2);
   assert.equal(session.definition_version, 1);
-  assert.ok(
-    Math.abs(Date.parse(session.expires_at) - Date.now() - 86400000) < 5000,
+  // The database creates invitations, while the API timestamps acceptance.
+  // Verify each exact lifetime without mixing host clocks or request latency.
+  assert.equal(
+    Date.parse(session.expires_at) - Date.parse(session.created_at),
+    86400000,
   );
   const premature = await call(`/game/${session.id}/action`, p.host, {
     clientId: randomUUID(),
@@ -192,9 +195,9 @@ test("seven immutable definitions and async invitation require guest consent, no
   );
   const accepted = await act(p.guest, session.id, "accept");
   assert.equal(accepted.state, "active");
-  assert.ok(
-    Math.abs(Date.parse(accepted.expires_at) - Date.now() - 7 * 86400000) <
-      5000,
+  assert.equal(
+    Date.parse(accepted.expires_at) - Date.parse(accepted.accepted_at),
+    7 * 86400000,
   );
   assert.equal(
     (

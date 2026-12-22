@@ -71,8 +71,78 @@ const reserveProcessing = semaphore(
   boundedConfig("MAX_MEDIA_PROCESSING", 2),
   boundedConfig("MAX_MEDIA_PROCESSING_PER_ACCOUNT", 1),
 );
-// Process-local, capped at 6 MiB. Clear on physical deletion or demo reset.
+// Process-local thumbnail and card caches, capped at 6 MiB each.
 const avatarThumbs = new Map<string, Buffer>();
+const avatarCards = new Map<string, Buffer>();
+const pendingSizes = new Map<string, Promise<Buffer>>();
+async function resized(
+  file: Awaited<ReturnType<typeof open>>,
+  path: string,
+  cacheable: boolean,
+  card: boolean,
+) {
+  const info = await file.stat();
+  const edge = card ? 960 : 192;
+  const key = `${path}:${info.ino}:${info.mtimeMs}:${info.size}:${edge}`;
+  const cache = card ? avatarCards : avatarThumbs;
+  if (cacheable) {
+    const hit = cache.get(key) ?? pendingSizes.get(key);
+    if (hit) return hit;
+  }
+  const work = (async () => {
+    const bytes = await sharp(await file.readFile(), {
+      limitInputPixels: 40000000,
+    })
+      .rotate()
+      .resize(edge, edge, { fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: card ? 84 : 80 })
+      .toBuffer();
+    if (
+      cacheable &&
+      bytes.length <= (card ? 262144 : 65536) &&
+      pendingSizes.has(key)
+    ) {
+      if (cache.size >= (card ? 24 : 96))
+        cache.delete(cache.keys().next().value!);
+      cache.set(key, bytes);
+    }
+    return bytes;
+  })();
+  if (cacheable) pendingSizes.set(key, work);
+  try {
+    return await work;
+  } finally {
+    if (pendingSizes.get(key) === work) pendingSizes.delete(key);
+  }
+}
+let warming = 0;
+// Warm only linked profile photos, after the transaction. Under pressure
+// skip speculative work and let the first authorized request fill the cache.
+export async function prepareAvatar(id: string) {
+  if (warming >= 2) return;
+  warming++;
+  try {
+    const avatar = await one(
+      pool,
+      "SELECT m.path FROM media m JOIN users u ON u.avatar_id=m.id WHERE m.id=$1 AND m.kind='image'",
+      [id],
+    );
+    if (!avatar) return;
+    // readFile advances the handle offset. Each size needs a fresh handle.
+    for (const card of [false, true]) {
+      const file = await open(privatePath(avatar.path), "r");
+      try {
+        await resized(file, avatar.path, true, card);
+      } finally {
+        await file.close();
+      }
+    }
+  } catch {
+    /* Optional warm-up. The authenticated route handles missing files. */
+  } finally {
+    warming--;
+  }
+}
 function privatePath(path: string) {
   const absolute = resolve(path);
   const within = relative(uploadDir, absolute);
@@ -87,8 +157,9 @@ function privatePath(path: string) {
 }
 async function unlinkIfPresent(path: string) {
   try {
-    for (const key of avatarThumbs.keys())
-      if (key.startsWith(path + ":")) avatarThumbs.delete(key);
+    for (const cache of [avatarThumbs, avatarCards, pendingSizes])
+      for (const key of cache.keys())
+        if (key.startsWith(path + ":")) cache.delete(key);
     await unlink(privatePath(path));
   } catch (error: any) {
     if (error.code !== "ENOENT") throw error;
@@ -338,11 +409,12 @@ export async function authorizedMedia(
   actor: string,
   id: string,
   thumbnail = false,
+  card = false,
 ) {
   const media = await readTx(async (db) => {
     const m = await one(
       db,
-      thumbnail
+      thumbnail || card
         ? "SELECT m.*,EXISTS(SELECT 1 FROM users WHERE id=m.owner AND avatar_id=m.id) AS is_avatar FROM media m WHERE m.id=$1"
         : "SELECT * FROM media WHERE id=$1",
       [id],
@@ -453,8 +525,9 @@ export async function sendAuthorizedMedia(
   id: string,
   thumbnail: boolean,
   res: Response,
+  card = false,
 ) {
-  const media = await authorizedMedia(actor, id, thumbnail);
+  const media = await authorizedMedia(actor, id, thumbnail, card);
   let file;
   try {
     file = await open(media.path, "r");
@@ -466,28 +539,19 @@ export async function sendAuthorizedMedia(
     );
   }
   try {
-    if (thumbnail && media.kind === "image" && !res.req.headers.range) {
+    if (
+      (thumbnail || (card && media.is_avatar)) &&
+      media.kind === "image" &&
+      !res.req.headers.range
+    ) {
       // Authorization and a successful file open always precede lookup.
       // Only immutable avatar paths qualify. Never retain snap or story bytes.
-      const info = await file.stat();
-      const key = media.is_avatar
-        ? `${media.path}:${info.ino}:${info.mtimeMs}:${info.size}`
-        : null;
-      let bytes = key ? avatarThumbs.get(key) : undefined;
-      if (!bytes) {
-        bytes = await sharp(await file.readFile(), {
-          limitInputPixels: 40000000,
-        })
-          .rotate()
-          .resize(192, 192, { fit: "inside", withoutEnlargement: true })
-          .jpeg({ quality: 80 })
-          .toBuffer();
-        if (key && bytes.length <= 65536) {
-          if (avatarThumbs.size >= 96)
-            avatarThumbs.delete(avatarThumbs.keys().next().value!);
-          avatarThumbs.set(key, bytes);
-        }
-      }
+      const bytes = await resized(
+        file,
+        media.path,
+        !!media.is_avatar,
+        card && !thumbnail,
+      );
       res
         .set({
           "Content-Type": "image/jpeg",
