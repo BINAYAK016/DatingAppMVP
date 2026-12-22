@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { BottomSheet, Button, Icon, Media, PrivateImage } from "./ui";
-import { useStore } from "../lib/store";
+import { useConversationStore } from "../lib/store";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { randomUUID } from "expo-crypto";
 import { GameSessionV2 } from "../lib/gameV2";
@@ -46,7 +46,7 @@ export function ConversationItem({
   const { C, s, T } = useTheme();
   const styles = useStyles();
 
-  const st = useStore(),
+  const st = useConversationStore(),
     mine = m.sender === st.data?.me.id;
   const reducedMotion = useReducedMotion();
   const [appearance] = useState(() => new Animated.Value(1));

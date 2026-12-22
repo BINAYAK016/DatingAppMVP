@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { router } from "expo-router";
-import { useStore } from "../lib/store";
+import { useSocialStore } from "../lib/store";
 import { Avatar, Icon } from "./ui";
 
 // The conversation remains the same mounted screen. Desktop adds navigation
@@ -26,7 +26,7 @@ export function ConversationLayout({
   const styles = useStyles();
 
   const wide = useWindowDimensions().width >= 1280 && Platform.OS === "web";
-  const st = useStore();
+  const st = useSocialStore();
   return (
     <View style={styles.layout}>
       {wide && (

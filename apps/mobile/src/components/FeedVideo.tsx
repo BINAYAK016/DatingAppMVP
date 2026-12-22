@@ -5,9 +5,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { useVideoPlayer, VideoView, VideoSource } from "expo-video";
 import { useEvent, useEventListener } from "expo";
-import { useStore, useMediaSession } from "../lib/store";
+import { useActions, useMediaSession } from "../lib/store";
 import { useMediaVisible } from "../lib/useMediaVisible";
-import { Button, IconButton, Skeleton } from "./ui";
+import { Button, IconButton, Skeleton, PrivateImage } from "./ui";
 export function FeedVideo({ id }: { id: string }) {
   const { url, token } = useMediaSession();
   const visible = useMediaVisible();
@@ -21,6 +21,7 @@ export function FeedVideo({ id }: { id: string }) {
     />
   ) : (
     <Player
+      id={id}
       key={`${id}:${token}:${attempt}`}
       onRetry={() => setAttempt((n) => n + 1)}
       source={{
@@ -35,7 +36,7 @@ function BrowserVideo({ id, onRetry }: { id: string; onRetry: () => void }) {
 
   const { uri: source, error } = usePrivateMedia(id, 0, false, false, true);
   return source ? (
-    <Player source={source} onRetry={onRetry} />
+    <Player id={id} source={source} onRetry={onRetry} />
   ) : (
     <View
       style={[
@@ -54,15 +55,17 @@ function BrowserVideo({ id, onRetry }: { id: string; onRetry: () => void }) {
           <Button title="Retry video" secondary onPress={onRetry} />
         </View>
       ) : (
-        <Skeleton height={420} radius={18} />
+        <PrivateImage id={id} thumbnail style={StyleSheet.absoluteFill} />
       )}
     </View>
   );
 }
 function Player({
+  id,
   source,
   onRetry,
 }: {
+  id: string;
   source: VideoSource;
   onRetry: () => void;
 }) {
@@ -71,7 +74,7 @@ function Player({
 
   const [muted, setMuted] = useState(true);
   const video = useRef<VideoView>(null);
-  const { toast } = useStore();
+  const { toast } = useActions();
   const player = useVideoPlayer(source, (p) => {
     p.muted = true;
     p.loop = true;
@@ -112,7 +115,7 @@ function Player({
       />
       {status === "loading" && (
         <View style={[StyleSheet.absoluteFill, { justifyContent: "center" }]}>
-          <Skeleton height={420} />
+          <PrivateImage id={id} thumbnail style={StyleSheet.absoluteFill} />
         </View>
       )}
       {status === "error" ? (

@@ -55,7 +55,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           "Optionally confirm an approximate area for Nearby matches. Sangai never stores your precise location.",
       },
     ],
-    "expo-router",
+    ["expo-router", { asyncRoutes: { web: "production", default: false } }],
     "expo-secure-store",
     "expo-video",
     "expo-asset",

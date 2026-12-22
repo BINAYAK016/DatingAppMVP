@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import Constants from "expo-constants";
-import { useStore } from "../../lib/store";
+import { useAccount } from "../../lib/store";
 import { enableDeviceNotifications } from "../../lib/notifications";
 import {
   Avatar,
@@ -48,7 +48,7 @@ export default function Profile() {
   const { C, T, s } = useTheme();
   const styles = useStyles();
 
-  const st = useStore();
+  const st = useAccount();
   const [resetOpen, setResetOpen] = useState(false),
     [resetting, setResetting] = useState(false),
     [resetError, setResetError] = useState("");

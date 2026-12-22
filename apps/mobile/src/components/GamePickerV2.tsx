@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect, useIsFocused } from "expo-router";
 import * as Crypto from "expo-crypto";
-import { useStore } from "../lib/store";
+import { useSocialStore } from "../lib/store";
 import { useGameReady } from "../lib/useGameReady";
 import { GameCatalogV2, GameDefinitionV2, GameSessionV2 } from "../lib/gameV2";
 import {
@@ -31,7 +31,7 @@ export function GamePickerV2({
   const { C, s, T } = useTheme();
   const styles = useStyles();
 
-  const st = useStore(),
+  const st = useSocialStore(),
     focused = useIsFocused();
   const request = st.request;
   const account = st.data?.me.id || "",

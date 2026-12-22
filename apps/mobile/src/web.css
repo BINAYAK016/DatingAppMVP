@@ -23,6 +23,14 @@ body {
   color: var(--sangai-ink);
   -webkit-font-smoothing: antialiased;
 }
+/* Keep horizontal card drags out of browser history navigation. Vertical
+   scrolling and pinch zoom stay available on the profile. */
+[data-testid="discovery-surface"] {
+  touch-action: pan-y pinch-zoom;
+}
+html:has([data-testid="discovery-surface"]) {
+  overscroll-behavior-x: none;
+}
 ::selection {
   color: var(--sangai-ink);
   background: var(--sangai-selection);

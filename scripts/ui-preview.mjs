@@ -29,7 +29,7 @@ const mime = {
   ".webp": "image/webp",
   ".svg": "image/svg+xml",
 };
-http
+const preview = http
   .createServer((req, res) => {
     const pathname = new URL(req.url, "http://localhost").pathname;
     if (/^\/(admin(?:\.js)?(?:\/|$)|v1\/admin(?:\/|$))/i.test(pathname)) {
@@ -116,3 +116,45 @@ http
       `Sangai UI preview: http://localhost:${previewPort}\n`,
     ),
   );
+
+// Forward only the fixed live endpoint. Never forward cookies, bearer tokens,
+// arbitrary hosts or subprotocols to a WebSocket upstream.
+preview.on("upgrade", (req, client, head) => {
+  if (
+    req.url !== "/v1/live" ||
+    req.headers.upgrade?.toLowerCase() !== "websocket"
+  )
+    return client.destroy();
+  const upstream = http.request(new URL("/v1/live", api), {
+    headers: {
+      Connection: "Upgrade",
+      Upgrade: "websocket",
+      "Sec-WebSocket-Key": req.headers["sec-websocket-key"] || "",
+      "Sec-WebSocket-Version": "13",
+    },
+  });
+  upstream.on("error", () => client.destroy());
+  upstream.on("response", (response) => {
+    response.resume();
+    client.destroy();
+  });
+  upstream.on("upgrade", (response, remote, rest) => {
+    client.write(
+      "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: " +
+        response.headers["sec-websocket-accept"] +
+        "\r\n\r\n",
+    );
+    if (head.length) remote.write(head);
+    if (rest.length) client.write(rest);
+    for (const [from, to] of [
+      [client, remote],
+      [remote, client],
+    ]) {
+      from.on("error", () => to.destroy());
+      from.on("close", () => to.destroy());
+      from.pipe(to);
+    }
+  });
+  client.on("error", () => upstream.destroy());
+  upstream.end();
+});

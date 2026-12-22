@@ -22,6 +22,7 @@ import {
   saveServer,
 } from "./storage";
 import { defaultServer, connectionSettingsEnabled } from "./connection";
+import { watchLive } from "./live";
 import { isForeground, listenForResume } from "./lifecycle";
 import { Person, State, Post } from "./types";
 import { randomUUID } from "expo-crypto";
@@ -84,6 +85,61 @@ const MediaSession = createContext<Pick<Store, "url" | "token" | "sessionKey">>(
 export const useMediaSession = () => useContext(MediaSession);
 const Context = createContext<Store>(null as unknown as Store);
 export const useStore = () => useContext(Context);
+type Actions = Pick<
+  Store,
+  | "request"
+  | "url"
+  | "token"
+  | "sessionKey"
+  | "refresh"
+  | "toast"
+  | "patchPost"
+  | "loadMoreMatches"
+  | "loadMoreStories"
+>;
+const ActionsContext = createContext<Actions>(null as unknown as Actions);
+export const useActions = () => useContext(ActionsContext);
+type Slice<K extends keyof State> = Actions & { data: Pick<State, K> | null };
+type Account = Slice<"me" | "features"> &
+  Pick<Store, "ready" | "demoMode" | "signOut" | "resetDemo"> & {
+    unread: number;
+  };
+const AccountContext = createContext<Account>(null as unknown as Account);
+export const useAccount = () => useContext(AccountContext);
+type Conversation = Slice<"me" | "features" | "games"> & { live: boolean };
+const ConversationContext = createContext<Conversation>(
+  null as unknown as Conversation,
+);
+export const useConversationStore = () => useContext(ConversationContext);
+type Feed = Slice<"me" | "matches" | "feed" | "partial">;
+const FeedContext = createContext<Feed>(null as unknown as Feed);
+export const useFeed = () => useContext(FeedContext);
+type Social = Slice<
+  | "me"
+  | "matches"
+  | "partial"
+  | "stories"
+  | "storiesNextCursor"
+  | "matchesNextCursor"
+>;
+const SocialContext = createContext<Social>(null as unknown as Social);
+export const useSocialStore = () => useContext(SocialContext);
+type Deck = Slice<"discover" | "me" | "undoId" | "features"> &
+  Pick<
+    Store,
+    | "demoMode"
+    | "swipeQueue"
+    | "swipeError"
+    | "clearSwipeError"
+    | "decideDiscovery"
+    | "retryDiscovery"
+    | "refillDiscovery"
+    | "discoveryMatches"
+    | "dismissDiscoveryMatch"
+    | "forgetDiscoveryDecision"
+  >;
+const DeckContext = createContext<Deck>(null as unknown as Deck);
+export const useDeck = () => useContext(DeckContext);
 export function Provider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null),
     [url, setUrlValue] = useState(DEFAULT_URL),
@@ -370,7 +426,10 @@ export function Provider({ children }: { children: React.ReactNode }) {
     [saveToken],
   );
   const syncState = useCallback(
-    (onDiscover?: () => void): Promise<void> => {
+    (
+      onDiscover?: () => void,
+      mode: "full" | "check" | "social" = "full",
+    ): Promise<void> => {
       if (!tokenRef.current) return Promise.resolve();
       if (refreshFlight.current) {
         refreshQueued.current = true;
@@ -382,15 +441,31 @@ export function Provider({ children }: { children: React.ReactNode }) {
           const started = epoch.current;
           const sequence = ++refreshSequence.current;
           const initial = !dataRef.current;
+          const revision = dataRef.current?.revision;
+          const check = mode === "check" && revision;
+          const social = mode === "social" && !initial;
+          mode = "full";
           if (initial) setSessionLoading(true);
           try {
-            type Snapshot = State & { socialOnly?: boolean };
+            type Snapshot = State & {
+              socialOnly?: boolean;
+              unchanged?: boolean;
+            };
             let next = await request<Snapshot>(
-              "/state",
+              check ? "/state?since=" + encodeURIComponent(check) : "/state",
               undefined,
               "GET",
-              initial ? "start" : undefined,
+              initial ? "start" : social ? "social" : undefined,
             );
+            if (next.unchanged && check) continue;
+            if (
+              social &&
+              next.socialOnly &&
+              dataRef.current?.me.id === next.me.id
+            ) {
+              next.discover = dataRef.current.discover;
+              next.undoId = dataRef.current.undoId;
+            }
             // Older servers have thirty fixtures and an eight-card first page.
             // Only request additional eligible candidates if the first page
             // contains no featured profile. Never invent or unhide a candidate.
@@ -422,6 +497,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
                 sequence !== refreshSequence.current
               )
                 continue;
+              const firstRevision = next.revision;
               const first = projectDemo(next);
               accountRef.current = first.me.id;
               dataRef.current = first;
@@ -440,6 +516,8 @@ export function Provider({ children }: { children: React.ReactNode }) {
                 sequence !== refreshSequence.current
               )
                 continue;
+              if (firstRevision && next.revision !== firstRevision)
+                refreshQueued.current = true;
               if (next.socialOnly && dataRef.current?.me.id === next.me.id) {
                 next.discover = dataRef.current.discover;
                 next.undoId = dataRef.current.undoId;
@@ -743,16 +821,58 @@ export function Provider({ children }: { children: React.ReactNode }) {
     const first = setTimeout(() => {
       if (!refreshFlight.current && !dataRef.current) void refresh();
     }, 0);
-    const t = setInterval(() => {
-      if (isForeground() && !refreshFlight.current) void refresh();
-    }, 12000);
     const unsubscribe = listenForResume(() => void refresh());
     return () => {
       clearTimeout(first);
-      clearInterval(t);
       unsubscribe();
     };
   }, [token, refresh]);
+  const hasLive = !!data?.revision && !!(data.me.demo || data.me.onboarded_at);
+  useEffect(() => {
+    if (!token) return;
+    let online = false,
+      lastFull = Date.now(),
+      force = false;
+    let debounce: ReturnType<typeof setTimeout> | undefined;
+    const close = hasLive
+      ? watchLive(
+          url,
+          request,
+          undefined,
+          (event) => {
+            online = true;
+            if (!event.revision || event.revision === dataRef.current?.revision)
+              return;
+            if (event.mode !== "social") force = true;
+            if (!debounce)
+              debounce = setTimeout(() => {
+                debounce = undefined;
+                if (isForeground())
+                  void syncState(undefined, force ? "check" : "social");
+                force = false;
+              }, 300);
+          },
+          (status) => {
+            online = false;
+            if (status === 401 || status === 403) void refresh();
+          },
+        )
+      : undefined;
+    const timer = setInterval(() => {
+      if (!isForeground() || refreshFlight.current) return;
+      // Wall-clock expiry, changed eligibility and lost events need a periodic
+      // authoritative reconciliation even on an otherwise silent connection.
+      if (Date.now() - lastFull >= 60000) {
+        lastFull = Date.now();
+        void refresh();
+      } else if (!online) void syncState(undefined, "check");
+    }, 12000);
+    return () => {
+      clearTimeout(debounce);
+      clearInterval(timer);
+      close?.();
+    };
+  }, [token, sessionKey, url, refresh, request, syncState, hasLive]);
   const signIn = async (path: string, body: unknown) => {
     setLoading(true);
     try {
@@ -770,7 +890,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
   };
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     if (browserAuth) {
       // A failed request cannot clear an HttpOnly cookie. Keep the account
       // visible and let the user retry instead of claiming persistent logout.
@@ -789,11 +909,12 @@ export function Provider({ children }: { children: React.ReactNode }) {
       await saveToken(null);
       setData(null);
     }
-  };
-  const resetDemo = async () => {
-    if (!demoMode || !data?.me.demo)
+  }, [request, saveToken, toast]);
+  const currentUser = data?.me;
+  const resetDemo = useCallback(async () => {
+    if (!demoMode || !currentUser?.demo)
       throw new Error("Enter a demo profile first.");
-    const account = data.me.id;
+    const account = currentUser.id;
     await request("/demo/reset", { confirm: true });
     clearGameConversations(account);
     void clearGameDrafts(account).catch(() =>
@@ -816,80 +937,210 @@ export function Provider({ children }: { children: React.ReactNode }) {
     setData(null);
     await refresh();
     toast("Demo restored. Your sample profiles are ready.");
-  };
+  }, [demoMode, currentUser, refresh, request, toast]);
   const media = useMemo(
     () => ({ url, token, sessionKey }),
     [url, token, sessionKey],
   );
+  const {
+    me,
+    features,
+    games,
+    matches,
+    stories,
+    storiesNextCursor,
+    matchesNextCursor,
+    partial,
+    discover,
+    undoId,
+  } = data ?? {};
+  const owner = me?.id;
+  const actions = useMemo<Actions>(
+    () => ({
+      url,
+      token,
+      sessionKey,
+      request,
+      refresh,
+      toast,
+      loadMoreMatches: () => loadMorePage("matches"),
+      loadMoreStories: () => loadMorePage("stories"),
+      patchPost: (id, value) => {
+        if (token !== tokenRef.current || owner !== accountRef.current) return;
+        setData((current) => {
+          if (!current || !current.feed.some((p) => p.id === id))
+            return current;
+          const next = {
+            ...current,
+            feed: value
+              ? current.feed.map((p) => (p.id === id ? value : p))
+              : current.feed.filter((p) => p.id !== id),
+          };
+          dataRef.current = next;
+          return next;
+        });
+        // A request started before the write could still return its old snapshot.
+        if (refreshFlight.current) refreshQueued.current = true;
+      },
+    }),
+    [url, token, sessionKey, request, refresh, toast, loadMorePage, owner],
+  );
+  const unread = useMemo(
+    () =>
+      matches?.reduce((count, match) => count + (match.unread || 0), 0) ?? 0,
+    [matches],
+  );
+  const account = useMemo<Account>(
+    () => ({
+      ...actions,
+      signOut,
+      resetDemo,
+      demoMode,
+      ready,
+      unread,
+      data: me ? { me, features } : null,
+    }),
+    [actions, signOut, resetDemo, demoMode, ready, unread, me, features],
+  );
+  const conversation = useMemo<Conversation>(
+    () => ({
+      ...actions,
+      live: hasLive,
+      data: me && games ? { me, features, games } : null,
+    }),
+    [actions, hasLive, me, features, games],
+  );
+  const feed = data?.feed;
+  const moments = useMemo<Feed>(
+    () => ({
+      ...actions,
+      data: me && matches && feed ? { me, matches, feed, partial } : null,
+    }),
+    [actions, me, matches, feed, partial],
+  );
+  const social = useMemo<Social>(
+    () => ({
+      ...actions,
+      data:
+        me && matches && stories
+          ? {
+              me,
+              matches,
+              stories,
+              storiesNextCursor,
+              matchesNextCursor,
+              partial,
+            }
+          : null,
+    }),
+    [
+      actions,
+      me,
+      matches,
+      stories,
+      storiesNextCursor,
+      matchesNextCursor,
+      partial,
+    ],
+  );
+  const deckActions = useMemo<
+    Pick<
+      Deck,
+      | "swipeQueue"
+      | "swipeError"
+      | "clearSwipeError"
+      | "decideDiscovery"
+      | "retryDiscovery"
+      | "refillDiscovery"
+      | "discoveryMatches"
+      | "dismissDiscoveryMatch"
+      | "forgetDiscoveryDecision"
+    >
+  >(
+    () => ({
+      swipeQueue,
+      swipeError,
+      clearSwipeError: () => setSwipeError(""),
+      decideDiscovery,
+      retryDiscovery: () => swipeWorker.current?.retry(),
+      refillDiscovery,
+      discoveryMatches,
+      dismissDiscoveryMatch: () =>
+        setDiscoveryMatches((current) => current.slice(1)),
+      forgetDiscoveryDecision: (target) => {
+        refreshSequence.current++;
+        if (target) decisions.current.delete(target);
+        else decisions.current.clear();
+      },
+    }),
+    [
+      swipeQueue,
+      swipeError,
+      decideDiscovery,
+      refillDiscovery,
+      discoveryMatches,
+    ],
+  );
+  const deck = useMemo<Deck>(
+    () => ({
+      ...actions,
+      ...deckActions,
+      demoMode,
+      data:
+        me && discover
+          ? { me, features, discover, undoId: undoId ?? null }
+          : null,
+    }),
+    [actions, deckActions, demoMode, me, features, discover, undoId],
+  );
   return (
-    <MediaSession.Provider value={media}>
-      <Context.Provider
-        value={{
-          data,
-          token,
-          url,
-          ready,
-          bootstrapError,
-          retryBootstrap,
-          loading,
-          notice,
-          sessionError,
-          sessionLoading,
-          sessionKey,
-          storageWarning,
-          demoMode,
-          demoConfig,
-          demoConfigError,
-          loadDemoConfig,
-          resetDemo,
-          loadMoreMatches: () => loadMorePage("matches"),
-          loadMoreStories: () => loadMorePage("stories"),
-          clearSavedSignIn: () => saveToken(null),
-          setUrl,
-          toast,
-          request,
-          refresh,
-          patchPost: (id, value) => {
-            if (
-              token !== tokenRef.current ||
-              data?.me.id !== accountRef.current
-            )
-              return;
-            setData((current) => {
-              if (!current || !current.feed.some((p) => p.id === id))
-                return current;
-              const next = {
-                ...current,
-                feed: value
-                  ? current.feed.map((p) => (p.id === id ? value : p))
-                  : current.feed.filter((p) => p.id !== id),
-              };
-              dataRef.current = next;
-              return next;
-            });
-            // A request started before the write could still return its old snapshot.
-            if (refreshFlight.current) refreshQueued.current = true;
-          },
-          swipeQueue,
-          swipeError,
-          clearSwipeError: () => setSwipeError(""),
-          decideDiscovery,
-          retryDiscovery: () => swipeWorker.current?.retry(),
-          refillDiscovery,
-          discoveryMatches,
-          dismissDiscoveryMatch: () =>
-            setDiscoveryMatches((current) => current.slice(1)),
-          forgetDiscoveryDecision: (target) => {
-            refreshSequence.current++;
-            if (target) decisions.current.delete(target);
-            else decisions.current.clear();
-          },
-          signIn,
-          signOut,
-        }}
-      >
-        {children}
-      </Context.Provider>
-    </MediaSession.Provider>
+    <ActionsContext.Provider value={actions}>
+      <AccountContext.Provider value={account}>
+        <ConversationContext.Provider value={conversation}>
+          <FeedContext.Provider value={moments}>
+            <SocialContext.Provider value={social}>
+              <DeckContext.Provider value={deck}>
+                <MediaSession.Provider value={media}>
+                  <Context.Provider
+                    value={{
+                      data,
+                      token,
+                      url,
+                      ready,
+                      bootstrapError,
+                      retryBootstrap,
+                      loading,
+                      notice,
+                      sessionError,
+                      sessionLoading,
+                      sessionKey,
+                      storageWarning,
+                      demoMode,
+                      demoConfig,
+                      demoConfigError,
+                      loadDemoConfig,
+                      resetDemo,
+                      loadMoreMatches: () => loadMorePage("matches"),
+                      loadMoreStories: () => loadMorePage("stories"),
+                      clearSavedSignIn: () => saveToken(null),
+                      setUrl,
+                      toast,
+                      request,
+                      refresh,
+                      patchPost: actions.patchPost,
+                      ...deckActions,
+                      signIn,
+                      signOut,
+                    }}
+                  >
+                    {children}
+                  </Context.Provider>
+                </MediaSession.Provider>
+              </DeckContext.Provider>
+            </SocialContext.Provider>
+          </FeedContext.Provider>
+        </ConversationContext.Provider>
+      </AccountContext.Provider>
+    </ActionsContext.Provider>
   );
 }

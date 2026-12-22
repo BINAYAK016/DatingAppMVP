@@ -2,10 +2,10 @@ import React, { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useTheme } from "../theme";
-import { useStore } from "../lib/store";
+import { useConversationStore } from "../lib/store";
 import { Button, Icon } from "./ui";
 export function RecapCard({ owner }: { owner?: string }) {
-  const st = useStore(),
+  const st = useConversationStore(),
     { C, s } = useTheme();
   const [recap, setRecap] = useState<any>(null);
   const request = st.request;

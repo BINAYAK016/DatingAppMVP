@@ -3,7 +3,7 @@ import React from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useStoryViews } from "../lib/storyViews";
-import { useStore } from "../lib/store";
+import { useSocialStore } from "../lib/store";
 import type { Person } from "../lib/types";
 import { Avatar, Button, Icon } from "./ui";
 
@@ -12,7 +12,7 @@ export function MatchStrip({ inbox = false }: { inbox?: boolean }) {
   const { C, s } = useTheme();
   const styles = useStyles();
 
-  const st = useStore(),
+  const st = useSocialStore(),
     data = st.data;
   const viewed = useStoryViews(st.sessionKey);
   if (!data) return null;

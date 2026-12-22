@@ -15,7 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEventListener } from "expo";
-import { useStore } from "../lib/store";
+import { useActions } from "../lib/store";
 import { pickMedia, releasePickedMedia } from "../lib/media";
 import { uploadMedia } from "../lib/uploadMedia";
 import { ChatCamera } from "./ChatCamera";
@@ -244,7 +244,7 @@ export function ChatMedia({
   onCancel: () => void;
   onSent: (id: string) => void;
 }) {
-  const st = useStore();
+  const st = useActions();
   const compact = useWindowDimensions().width < 365;
   const [asset, setAsset] = useState<ImagePickerAsset | null>(
     initial === "camera" ? null : initial,

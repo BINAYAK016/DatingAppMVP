@@ -28,16 +28,18 @@ export function DiscoverySurface({
 }) {
   return (
     <GestureDetector gesture={motion.gesture}>
-      <Animated.View style={motion.cardStyle}>{children}</Animated.View>
+      <Animated.View>{children}</Animated.View>
     </GestureDetector>
   );
 }
 export function useDiscoveryMotion({
+  personId,
   disabled,
   scrollable,
   reduced,
   onDecide,
 }: {
+  personId: string;
   disabled: boolean;
   scrollable: boolean;
   reduced: boolean;
@@ -56,7 +58,10 @@ export function useDiscoveryMotion({
     },
     [x, y],
   );
-  const [animating, setAnimating] = useState(false);
+  const [movingId, setMovingId] = useState("");
+  const animating = movingId === personId;
+  const setAnimating = (moving: boolean) => setMovingId(moving ? personId : "");
+  if (movingId && !animating) setMovingId("");
   const dragged = useRef(false);
   const callbacks = useRef(onDecide);
   // Only interaction callbacks read this ref.
@@ -67,10 +72,21 @@ export function useDiscoveryMotion({
     "worklet";
     x.set(reduced ? 0 : withSpring(0, { damping: 19, stiffness: 230 }));
     y.set(reduced ? 0 : withSpring(0, { damping: 19, stiffness: 230 }));
-    locked.value = false;
+    locked.set(false);
     scheduleOnRN(setAnimating, false);
   };
-  const complete = (action: SwipeAction) => {
+  const currentId = useRef(personId);
+  React.useLayoutEffect(() => {
+    currentId.current = personId;
+    cancelAnimation(x);
+    cancelAnimation(y);
+    x.set(0);
+    y.set(0);
+    locked.set(false);
+    dragged.current = false;
+  }, [personId, x, y, locked]);
+  const complete = (action: SwipeAction, expected: string) => {
+    if (expected !== currentId.current) return;
     if (!callbacks.current(action)) reset();
   };
   const markDragged = () => {
@@ -85,7 +101,7 @@ export function useDiscoveryMotion({
   const exit = (action: SwipeAction) => {
     "worklet";
     if (locked.value || disabled) return;
-    locked.value = true;
+    locked.set(true);
     scheduleOnRN(setAnimating, true);
     scheduleOnRN(haptic);
     const config = { duration: reduced ? 0 : 210 };
@@ -94,7 +110,7 @@ export function useDiscoveryMotion({
     if (action === "super") {
       y.set(
         withTiming(-height - 160, config, (finished) => {
-          if (finished) scheduleOnRN(complete, action);
+          if (finished) scheduleOnRN(complete, action, personId);
         }),
       );
     } else {
@@ -103,7 +119,7 @@ export function useDiscoveryMotion({
           (action === "like" ? 1 : -1) * (width + 160),
           config,
           (finished) => {
-            if (finished) scheduleOnRN(complete, action);
+            if (finished) scheduleOnRN(complete, action, personId);
           },
         ),
       );

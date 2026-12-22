@@ -20,14 +20,14 @@ import {
   Skeleton,
 } from "../../components/ui";
 import { MatchStrip } from "../../components/MatchStrip";
-import { useStore } from "../../lib/store";
+import { useSocialStore } from "../../lib/store";
 
 export default function ChatList() {
   const { t } = useAppearance();
   const { C, s, T } = useTheme();
   const styles = useStyles();
 
-  const { data, refresh, loadMoreMatches, toast, request } = useStore();
+  const { data, refresh, loadMoreMatches, toast, request } = useSocialStore();
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);

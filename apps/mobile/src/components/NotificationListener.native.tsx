@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
-import { useStore } from "../lib/store";
+import { useActions } from "../lib/store";
 export function NotificationListener() {
-  const { token } = useStore();
+  const { token } = useActions();
   useEffect(() => {
     if (!token) return;
     const redirect = (response: Notifications.NotificationResponse) => {

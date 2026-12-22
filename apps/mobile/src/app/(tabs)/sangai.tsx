@@ -16,19 +16,19 @@ import {
 } from "../../components/ui";
 import { PostCard } from "../../components/PostCard";
 import { MatchStrip } from "../../components/MatchStrip";
-import { useStore } from "../../lib/store";
+import { useActions, useFeed } from "../../lib/store";
 import { Post } from "../../lib/types";
 import { useMediaVisible } from "../../lib/useMediaVisible";
 
 export default function Sangai() {
-  const { token } = useStore();
-  return <SangaiFeed key={token || "signed-out"} />;
+  const { sessionKey } = useActions();
+  return <SangaiFeed key={sessionKey} />;
 }
 function SangaiFeed() {
   const { t } = useAppearance();
   const { C, T, s } = useTheme();
 
-  const st = useStore();
+  const st = useFeed();
   const visible = useMediaVisible();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [viewabilityConfig] = useState(() => ({

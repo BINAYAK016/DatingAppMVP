@@ -18,7 +18,7 @@ import {
 import { useIsFocused } from "expo-router";
 import { useEvent, useEventListener } from "expo";
 import { useVideoPlayer, VideoSource, VideoView } from "expo-video";
-import { useStore } from "../lib/store";
+import { useActions } from "../lib/store";
 import { Story } from "../lib/types";
 import { Button, Icon, IconButton, Skeleton } from "./ui";
 
@@ -55,7 +55,7 @@ export function StoryPlayer({
 }) {
   const styles = useStyles();
 
-  const { token, url } = useStore();
+  const { token, url } = useActions();
   const focused = useIsFocused();
   const [foreground, setForeground] = useState(
     AppState.currentState === "active",
@@ -125,7 +125,7 @@ function MomentSlot({
   const { C } = useTheme();
   const styles = useStyles();
 
-  const { url, token } = useStore();
+  const { url, token } = useActions();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const fail = useCallback(() => setFailed(true), []);
@@ -198,7 +198,7 @@ function FetchedMoment({
 }) {
   const styles = useStyles();
 
-  const { url, token } = useStore();
+  const { url, token } = useActions();
   const [uri, setUri] = useState<string | null>(null);
   const [photoReady, setPhotoReady] = useState(false);
   useEffect(() => {

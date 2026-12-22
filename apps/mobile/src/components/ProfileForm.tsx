@@ -14,7 +14,7 @@ import {
   PrivateImage,
   SelectionTile,
 } from "./ui";
-import { useStore } from "../lib/store";
+import { useConversationStore } from "../lib/store";
 import { CITIES, INTERESTS, State } from "../lib/types";
 
 export const INTENTS = [
@@ -66,7 +66,7 @@ export function ProfileForm({
   const { C, T, s } = useTheme();
   const styles = useStyles();
 
-  const st = useStore();
+  const st = useConversationStore();
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const removalPending = useRef(false);

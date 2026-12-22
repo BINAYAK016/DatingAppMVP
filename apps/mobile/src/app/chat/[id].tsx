@@ -1,3 +1,5 @@
+import { watchLive } from "../../lib/live";
+import { mergeHead } from "../../lib/chatPage";
 import { NearbyControl } from "../../components/NearbyControl";
 import * as Clipboard from "expo-clipboard";
 import { ChatMedia } from "../../components/ChatMedia";
@@ -27,7 +29,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ConversationItem } from "../../components/ConversationItem";
 import { StoryPlayer } from "../../components/StoryPlayer";
 import { ConversationLayout } from "../../components/ConversationLayout";
-import { useStore } from "../../lib/store";
+import { useConversationStore } from "../../lib/store";
 import { useReducedMotion } from "../../lib/useReducedMotion";
 import { consumeGameConversation } from "../../lib/gameChatBridge";
 import {
@@ -42,7 +44,7 @@ import {
 } from "../../components/ui";
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const st = useStore();
+  const st = useConversationStore();
   return (
     <ConversationLayout target={id}>
       <ChatScreen key={`${id}:${st.sessionKey}`} id={id} />
@@ -54,7 +56,7 @@ function ChatScreen({ id }: { id: string }) {
   const { C, s } = useTheme();
   const styles = useStyles();
 
-  const st = useStore();
+  const st = useConversationStore();
   const reducedMotion = useReducedMotion();
   const { request } = st;
   const [memories, setMemories] = useState(false);
@@ -84,6 +86,7 @@ function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const tools = !!st.data?.features?.conversationTools;
+  const liveEnabled = st.live;
   const cursor = useRef<string | null>(null),
     typingAt = useRef(0);
   const [reply, setReply] = useState<{ id: string; body: string } | null>(null);
@@ -187,6 +190,7 @@ function ChatScreen({ id }: { id: string }) {
   const pending = useRef<{ text: string; id: string; replyTo?: string } | null>(
     null,
   );
+  const head = useRef<{ pageToken: string; timeline: any[] } | null>(null);
   const loadSequence = useRef(0);
   const loadFailures = useRef(0);
   const initialLoad = useRef(true);
@@ -205,6 +209,7 @@ function ChatScreen({ id }: { id: string }) {
         return;
       accessGeneration.current++;
       cancelSentFollow();
+      head.current = null;
       cursor.current = null;
       setReply(null);
       setReaction(null);
@@ -227,7 +232,19 @@ function ChatScreen({ id }: { id: string }) {
     const sequence = ++loadSequence.current;
     const generation = accessGeneration.current;
     try {
-      const next = await request(`/chat/${id}`);
+      const base = head.current;
+      let next = await request(
+        `/chat/${id}` +
+          (base?.pageToken
+            ? "?since=" + encodeURIComponent(base.pageToken)
+            : ""),
+      );
+      if (next.order) {
+        const timeline =
+          base && mergeHead(base.timeline, next.timeline, next.order);
+        if (timeline) next = { ...next, timeline };
+        else next = await request(`/chat/${id}`);
+      }
       if (
         !mounted.current ||
         sequence !== loadSequence.current ||
@@ -259,6 +276,7 @@ function ChatScreen({ id }: { id: string }) {
       )
         setNewItems(true);
       latest.current = last?.id || "";
+      head.current = next.pageToken ? next : null;
       cursor.current = next.cursor ?? null;
       setChat(next);
       setError("");
@@ -311,6 +329,8 @@ function ChatScreen({ id }: { id: string }) {
         generation = 0;
       let timer: ReturnType<typeof setTimeout>;
       let lastSnapshot = 0;
+      let connected = false;
+      let queued: ReturnType<typeof setTimeout> | undefined;
       const poll = async (current: number, dirty = true) => {
         if (!alive || current !== generation) return;
         if (AppState.currentState === "active") {
@@ -326,6 +346,10 @@ function ChatScreen({ id }: { id: string }) {
             cursor.current &&
             tools
           ) {
+            if (connected) {
+              timer = setTimeout(() => void poll(current, true), 24000);
+              return;
+            }
             try {
               const watched = cursor.current;
               const update = await request<{
@@ -368,6 +392,41 @@ function ChatScreen({ id }: { id: string }) {
             Math.min(30000, 3000 * 2 ** Math.min(loadFailures.current, 3)),
           );
       };
+      const close =
+        liveEnabled && tools
+          ? watchLive(
+              st.url,
+              request,
+              id,
+              (signal) => {
+                connected = true;
+                if (!alive || !signal.cursor) return;
+                if (cursor.current === signal.cursor) {
+                  setChat((prev: any) =>
+                    prev && !!prev.typing !== !!signal.typing
+                      ? { ...prev, typing: !!signal.typing }
+                      : prev,
+                  );
+                  return;
+                }
+                if (!cursor.current || queued) return;
+                queued = setTimeout(() => {
+                  queued = undefined;
+                  if (!alive || AppState.currentState !== "active") return;
+                  clearTimeout(timer);
+                  void poll(++generation);
+                }, 80);
+              },
+              (status) => {
+                connected = false;
+                if (!alive || AppState.currentState !== "active") return;
+                if (status === 401 || status === 403)
+                  invalidateAccess({ status });
+                clearTimeout(timer);
+                void poll(++generation);
+              },
+            )
+          : undefined;
       timer = setTimeout(() => void poll(generation), 0);
       const listener = AppState.addEventListener("change", (state) => {
         if (state === "active") {
@@ -388,9 +447,12 @@ function ChatScreen({ id }: { id: string }) {
         generation++;
         clearTimeout(timer);
         listener.remove();
+        close?.();
+        clearTimeout(queued);
       };
     }, [
       load,
+      liveEnabled,
       account,
       id,
       st.url,

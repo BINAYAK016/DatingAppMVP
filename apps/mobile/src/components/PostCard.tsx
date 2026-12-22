@@ -15,7 +15,7 @@ import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { Post } from "../lib/types";
-import { useStore } from "../lib/store";
+import { useSocialStore } from "../lib/store";
 import {
   Avatar,
   BottomSheet,
@@ -42,7 +42,7 @@ export function PostCard({
   const { C, s } = useTheme();
   const styles = useStyles();
 
-  const st = useStore();
+  const st = useSocialStore();
   const [updated, setUpdated] = useState<{ source: Post; value: Post } | null>(
     null,
   );

@@ -11,7 +11,7 @@ import {
 } from "expo-audio";
 import { apiHeaders, apiCredentials } from "../lib/auth";
 import { sendMedia, removeTemporaryMedia } from "../lib/media";
-import { useStore } from "../lib/store";
+import { useActions } from "../lib/store";
 import { BottomSheet, Button, IconButton } from "./ui";
 import { useTheme } from "../theme";
 
@@ -24,7 +24,7 @@ export function VoicePlayer({
   uri?: string;
   peaks?: number[];
 }) {
-  const { url, token } = useStore(),
+  const { url, token } = useActions(),
     { s, C } = useTheme();
   const [src, setSrc] = useState(
       Platform.OS !== "web" && mediaId ? `${url}/v1/media/${mediaId}` : uri,
@@ -147,7 +147,7 @@ export function VoiceNote({
   onCancel: () => void;
   onSent: (id: string) => void;
 }) {
-  const st = useStore(),
+  const st = useActions(),
     { s } = useTheme();
   const rec = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,

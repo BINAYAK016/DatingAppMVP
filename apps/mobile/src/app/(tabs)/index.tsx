@@ -2,6 +2,8 @@ import { useAppearance } from "../../components/AppearanceProvider";
 import { useTheme, themedStyles } from "../../theme";
 import React, { useCallback, useRef, useState } from "react";
 import {
+  Platform,
+  type GestureResponderEvent,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -33,7 +35,8 @@ import {
 } from "../../components/ProfileForm";
 import { MatchMoment } from "../../components/MatchMoment";
 import { Person } from "../../lib/types";
-import { useStore } from "../../lib/store";
+import { deckDepth } from "../../lib/deckBudget";
+import { useDeck } from "../../lib/store";
 import {
   DiscoverySurface,
   MotionView,
@@ -42,7 +45,7 @@ import {
 import { useReducedMotion } from "../../lib/useReducedMotion";
 
 function DiscoveryPreferences({ close }: { close: () => void }) {
-  const st = useStore(),
+  const st = useDeck(),
     me = st.data!.me,
     { s, C } = useTheme();
   const [draft, setDraft] = useState(() => draftFrom(me));
@@ -91,7 +94,7 @@ export default function Discover() {
   const { t } = useAppearance();
   const { C, s } = useTheme();
 
-  const st = useStore();
+  const st = useDeck();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -206,8 +209,9 @@ export default function Discover() {
         </View>
         {p ? (
           <MemoSwipeCard
-            key={p.id}
+            key={sessionKey}
             person={p}
+            thirdPerson={st.data?.discover[2]}
             nextPerson={st.data?.discover[1]}
             interests={st.data?.me.interests ?? []}
             dataSaver={!!st.data?.me.data_saver}
@@ -347,6 +351,7 @@ export default function Discover() {
 function SwipeCard({
   person: p,
   nextPerson,
+  thirdPerson,
   interests,
   dataSaver,
   busy,
@@ -356,6 +361,7 @@ function SwipeCard({
 }: {
   person: Person;
   nextPerson?: Person;
+  thirdPerson?: Person;
   interests: string[];
   dataSaver: boolean;
   busy: boolean;
@@ -367,99 +373,181 @@ function SwipeCard({
   const styles = useStyles();
 
   const { t } = useAppearance();
-  const [photo, setPhoto] = useState(0);
+  const [selection, select] = useState({ id: p.id, photo: 0 });
+  const photo = selection.id === p.id ? selection.photo : 0;
+  const setPhoto: React.Dispatch<React.SetStateAction<number>> = (value) =>
+    select((prev) => ({
+      id: p.id,
+      photo:
+        typeof value === "number"
+          ? value
+          : value(prev.id === p.id ? prev.photo : 0),
+    }));
   const reduced = useReducedMotion();
+  const depth = deckDepth(
+    dataSaver,
+    reduced,
+    (
+      globalThis.navigator as
+        | { connection?: { saveData?: boolean; effectiveType?: string } }
+        | undefined
+    )?.connection,
+  );
   const motion = useDiscoveryMotion({
+    personId: p.id,
     disabled: busy,
     scrollable,
     reduced,
     onDecide,
   });
   const { animating, choose, dragged } = motion;
+  // Mobile browsers can suppress the synthetic click immediately after a pan.
+  // Accept a fresh, stationary tap only on the front card, never its controls.
+  const tap = useRef<{ id: string; x: number; y: number; at: number } | null>(
+    null,
+  );
+  const lastTap = useRef(0);
+  const openProfile = () => {
+    if (!busy && !dragged.current && !animating)
+      router.push(`/profile/${p.id}`);
+  };
   return (
     <>
       <View>
-        {!reduced && nextPerson && !dataSaver && (
-          <MotionView
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            aria-hidden
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                borderRadius: 26,
-                overflow: "hidden",
-              },
-              motion.underStyle,
-            ]}
-          >
-            <View style={styles.card}>
-              <DiscoveryFace
-                person={nextPerson}
-                height={height}
-                interests={interests}
-                photo={0}
-                busy
-              />
-            </View>
-          </MotionView>
-        )}
         <DiscoverySurface motion={motion}>
-          <Pressable
-            accessibilityRole="button"
-            testID="discovery-profile"
-            accessibilityHint="Opens the full profile."
-            disabled={busy}
-            onPress={() => {
-              if (!dragged.current && !animating)
-                router.push(`/profile/${p.id}`);
-            }}
-            style={styles.card}
-          >
-            <DiscoveryFace
-              person={p}
-              height={height}
-              interests={interests}
-              photo={photo}
-              setPhoto={setPhoto}
-              busy={busy}
-            />
-            {(
-              [
-                ["LIKE", motion.likeStyle, -12],
-                ["PASS", motion.passStyle, 12],
-                ["SUPER LIKE", motion.superStyle, 0],
-              ] as const
-            ).map(([label, opacity, tilt]) => (
-              <MotionView
-                key={label}
-                pointerEvents="none"
-                aria-hidden
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={[
-                  {
-                    position: "absolute",
-                    top: 90,
-                    alignSelf: "center",
-                    borderWidth: 3,
-                    borderColor: C.white,
-                    padding: 12,
-                    borderRadius: 8,
-                    transform: [{ rotate: `${tilt}deg` }],
-                  },
-                  opacity,
-                ]}
-              >
-                <Text
-                  style={{ color: C.white, fontSize: 28, fontWeight: "800" }}
+          {[p, nextPerson, thirdPerson]
+            .slice(0, depth)
+            .map((person, index) => {
+              if (!person) return null;
+              const front = index === 0;
+              return (
+                <MotionView
+                  key={person.id}
+                  pointerEvents={front ? "auto" : "none"}
+                  accessibilityElementsHidden={!front}
+                  importantForAccessibility={
+                    front ? "auto" : "no-hide-descendants"
+                  }
+                  aria-hidden={!front}
+                  style={
+                    front
+                      ? motion.cardStyle
+                      : [
+                          StyleSheet.absoluteFill,
+                          index === 1 ? motion.underStyle : { opacity: 0 },
+                        ]
+                  }
                 >
-                  {label}
-                </Text>
-              </MotionView>
-            ))}
-          </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    testID={front ? "discovery-profile" : undefined}
+                    accessibilityHint="Opens the full profile."
+                    disabled={!front || busy}
+                    {...(Platform.OS === "web" && front
+                      ? {
+                          onTouchStart: (e: GestureResponderEvent) => {
+                            tap.current = null;
+                            if (
+                              e.nativeEvent.touches.length !== 1 ||
+                              (e.target as unknown as Element).closest(
+                                '[role="button"]',
+                              ) !== (e.currentTarget as unknown as Element)
+                            )
+                              return;
+                            const point = e.nativeEvent.touches[0];
+                            tap.current = {
+                              id: p.id,
+                              x: point.pageX,
+                              y: point.pageY,
+                              at: Date.now(),
+                            };
+                          },
+                          onTouchMove: (e: GestureResponderEvent) => {
+                            const start = tap.current,
+                              point = e.nativeEvent.touches[0];
+                            if (
+                              !point ||
+                              !start ||
+                              Math.hypot(
+                                point.pageX - start.x,
+                                point.pageY - start.y,
+                              ) > 8
+                            )
+                              tap.current = null;
+                          },
+                          onTouchCancel: () => {
+                            tap.current = null;
+                          },
+                          onTouchEnd: () => {
+                            const start = tap.current;
+                            tap.current = null;
+                            if (
+                              start?.id !== p.id ||
+                              Date.now() - start.at > 500
+                            )
+                              return;
+                            lastTap.current = Date.now();
+                            openProfile();
+                          },
+                        }
+                      : {})}
+                    onPress={() => {
+                      if (Date.now() - lastTap.current > 500) openProfile();
+                    }}
+                    style={styles.card}
+                  >
+                    <DiscoveryFace
+                      person={person}
+                      height={height}
+                      interests={interests}
+                      photo={front ? photo : 0}
+                      setPhoto={front ? setPhoto : undefined}
+                      busy={!front || busy}
+                    />
+                    {front &&
+                      (
+                        [
+                          ["LIKE", motion.likeStyle, -12],
+                          ["PASS", motion.passStyle, 12],
+                          ["SUPER LIKE", motion.superStyle, 0],
+                        ] as const
+                      ).map(([label, opacity, tilt]) => (
+                        <MotionView
+                          key={label}
+                          pointerEvents="none"
+                          aria-hidden
+                          accessibilityElementsHidden
+                          importantForAccessibility="no-hide-descendants"
+                          style={[
+                            {
+                              position: "absolute",
+                              top: 90,
+                              alignSelf: "center",
+                              borderWidth: 3,
+                              borderColor: C.white,
+                              padding: 12,
+                              borderRadius: 8,
+                              transform: [{ rotate: `${tilt}deg` }],
+                            },
+                            opacity,
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              color: C.white,
+                              fontSize: 28,
+                              fontWeight: "800",
+                            }}
+                          >
+                            {label}
+                          </Text>
+                        </MotionView>
+                      ))}
+                  </Pressable>
+                </MotionView>
+              );
+            })
+            .reverse()}
         </DiscoverySurface>
       </View>
       <View
@@ -568,7 +656,7 @@ function DiscoveryFace({
             style={StyleSheet.absoluteFill}
           />
         ) : (
-          <PersonImage person={p} style={StyleSheet.absoluteFill} />
+          <PersonImage card person={p} style={StyleSheet.absoluteFill} />
         )}
         <LinearGradient
           pointerEvents="none"

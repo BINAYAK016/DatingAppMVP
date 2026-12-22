@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useStore } from "../lib/store";
+import { useSocialStore } from "../lib/store";
 import { blankGameForm, useGameSessionV2 } from "../lib/useGameSessionV2";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { prepareGameConversation } from "../lib/gameChatBridge";
@@ -33,7 +33,7 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
   const { C, s } = useTheme();
   const styles = useStyles();
 
-  const st = useStore(),
+  const st = useSocialStore(),
     account = st.data?.me.id || "";
   const game = useGameSessionV2(id),
     session = game.session;

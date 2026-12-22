@@ -3,11 +3,11 @@ import { Text, View, Pressable } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useTheme } from "../theme";
 import { isForeground, listenForResume } from "../lib/lifecycle";
-import { useStore } from "../lib/store";
+import { useSocialStore } from "../lib/store";
 import { Post } from "../lib/types";
 import { Icon } from "./ui";
 export function NearbyMoments() {
-  const st = useStore(),
+  const st = useSocialStore(),
     { C, s } = useTheme(),
     [posts, setPosts] = useState<Post[]>([]);
   const request = st.request;

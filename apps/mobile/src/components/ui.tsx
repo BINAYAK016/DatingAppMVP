@@ -323,9 +323,11 @@ export function Avatar({
   );
 }
 export function PersonImage({
+  card = false,
   person,
   style,
 }: {
+  card?: boolean;
   person: Partial<Person>;
   style: StyleProp<ImageStyle>;
 }) {
@@ -352,6 +354,7 @@ export function PersonImage({
     return (
       <PrivateImage
         id={person.avatar_id}
+        card={card}
         portrait
         thumbnail={typeof width === "number" && width <= 96}
         style={frame}
@@ -475,6 +478,7 @@ export function PrivateImage({
   style,
   resizeMode = "cover",
   thumbnail = false,
+  card = false,
   portrait = false,
   onLoad,
 }: {
@@ -483,13 +487,21 @@ export function PrivateImage({
   style: StyleProp<ImageStyle>;
   resizeMode?: React.ComponentProps<typeof Image>["resizeMode"];
   thumbnail?: boolean;
+  card?: boolean;
   portrait?: boolean;
 }) {
   const { C, s } = useTheme();
 
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const { key, uri, error } = usePrivateMedia(id, attempt, thumbnail, portrait);
+  const { key, uri, error } = usePrivateMedia(
+    id,
+    attempt,
+    thumbnail,
+    portrait,
+    false,
+    card,
+  );
   const failed = error || failedKey === key;
   return uri && !failed ? (
     <Image

@@ -10,7 +10,7 @@ export function DiscoverySurface({
   children: React.ReactNode;
 }) {
   return (
-    <Animated.View {...motion.handlers} style={motion.cardStyle}>
+    <Animated.View testID="discovery-surface" {...motion.handlers}>
       {children}
     </Animated.View>
   );
@@ -18,11 +18,13 @@ export function DiscoverySurface({
 // Browser responder preserves vertical page scrolling. Native uses the separate
 // .native module, where both dragging and exit animations run on the UI thread.
 export function useDiscoveryMotion({
+  personId,
   disabled,
   scrollable,
   reduced,
   onDecide,
 }: {
+  personId: string;
   disabled: boolean;
   scrollable: boolean;
   reduced: boolean;
@@ -30,7 +32,10 @@ export function useDiscoveryMotion({
 }) {
   const { width, height } = useWindowDimensions();
   const [position] = useState(() => new Animated.ValueXY());
-  const [animating, setAnimating] = useState(false);
+  const [movingId, setMovingId] = useState("");
+  const animating = movingId === personId;
+  const setAnimating = (moving: boolean) => setMovingId(moving ? personId : "");
+  if (movingId && !animating) setMovingId("");
   const locked = useRef(false),
     dragged = useRef(false);
   React.useEffect(
@@ -39,6 +44,12 @@ export function useDiscoveryMotion({
     },
     [position],
   );
+  React.useLayoutEffect(() => {
+    position.stopAnimation();
+    position.setValue({ x: 0, y: 0 });
+    locked.current = false;
+    dragged.current = false;
+  }, [position, personId]);
   const reset = () => {
     locked.current = false;
     if (reduced) {

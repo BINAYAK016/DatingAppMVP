@@ -1,3 +1,4 @@
+import { notePortraitTime } from "./deckBudget";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { apiHeaders, apiCredentials, checkSession } from "./auth";
@@ -58,9 +59,10 @@ export function usePrivateMedia(
   thumbnail = false,
   portrait = false,
   video = false,
+  card = false,
 ) {
   const session = useMediaSession();
-  const key = `${session.sessionKey}:${id}:${attempt}:${thumbnail}:${video}:${portrait}`;
+  const key = `${session.sessionKey}:${id}:${attempt}:${thumbnail}:${video}:${portrait}:${card}`;
   const [result, setResult] = useState<{
     key: string;
     session: typeof session;
@@ -72,10 +74,11 @@ export function usePrivateMedia(
       ? (portraits.get(session) ?? new Map<string, Resource>())
       : undefined;
     if (pool) portraits.set(session, pool);
+    const began = Date.now();
     const item =
       pool?.get(key) ??
       openMedia(
-        `${session.url}/v1/media/${id}${thumbnail ? "?thumbnail=1" : ""}`,
+        `${session.url}/v1/media/${id}${thumbnail ? "?thumbnail=1" : card ? "?size=card" : ""}`,
         session.token,
         video,
       );
@@ -84,10 +87,17 @@ export function usePrivateMedia(
     const finish = (uri: string | null) => {
       if (alive) setResult({ key, session, uri });
     };
-    item.promise.then(finish, () => {
-      if (pool?.get(key) === item) pool.delete(key);
-      finish(null);
-    });
+    item.promise.then(
+      (uri) => {
+        if (alive && portrait && !thumbnail)
+          notePortraitTime(Date.now() - began);
+        finish(uri);
+      },
+      () => {
+        if (pool?.get(key) === item) pool.delete(key);
+        finish(null);
+      },
+    );
     return () => {
       alive = false;
       if (--item.users) return;
@@ -101,7 +111,7 @@ export function usePrivateMedia(
         item.release();
       }, 0);
     };
-  }, [session, key, id, thumbnail, portrait, video]);
+  }, [session, key, id, thumbnail, portrait, video, card]);
   const current = result?.session === session && result.key === key;
   return {
     key,

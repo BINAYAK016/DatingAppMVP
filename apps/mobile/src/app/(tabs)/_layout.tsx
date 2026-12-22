@@ -3,7 +3,7 @@ import { useTheme } from "../../theme";
 import React from "react";
 import { Platform, Text, View, useWindowDimensions } from "react-native";
 import { Tabs, Redirect } from "expo-router";
-import { useStore } from "../../lib/store";
+import { useAccount } from "../../lib/store";
 import { Icon, Loading } from "../../components/ui";
 import { DemoBar } from "../../components/DemoBar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,7 +11,7 @@ export default function Layout() {
   const { t } = useAppearance();
   const { C } = useTheme();
 
-  const { ready, token, data, demoMode, sessionKey } = useStore();
+  const { ready, token, data, demoMode, sessionKey, unread } = useAccount();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const wideWeb = Platform.OS === "web" && width >= 1024;
@@ -90,9 +90,7 @@ export default function Layout() {
           name="chat"
           options={{
             title: t("Chat"),
-            tabBarBadge:
-              data.matches.reduce((n, m) => n + (m.unread || 0), 0) ||
-              undefined,
+            tabBarBadge: unread || undefined,
             tabBarBadgeStyle: {
               backgroundColor: C.primary,
               color: C.white,
