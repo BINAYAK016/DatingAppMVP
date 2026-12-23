@@ -29,3 +29,17 @@ configure `CALLS_TURN_URLS` and `CALLS_TURN_SECRET` with a TURN service and
 open its listener and relay ports. The API issues short-lived credentials.
 Keep secrets in private server configuration. Set `CALLS_ENABLED=false` to
 disable new calls. Native builds require a custom build with WebRTC.
+
+## EC2 beta relay
+
+`ops/setup-sangai-turn.sh` installs a separate authenticated Coturn container
+and adds short-lived TURN credentials to the existing private API configuration.
+Run it once as the Ubuntu operator on the Sangai VM. It checks the instance IP
+and DNS, retains a private rollback copy, and restarts only the Sangai API.
+The instance security group must allow inbound TCP and UDP 3478 and UDP
+49160–49259 for relay traffic. Configure these rules in AWS before testing
+across networks. Relay traffic may incur EC2 data-transfer charges.
+
+This beta uses TURN over UDP/TCP on 3478. TURN over TLS on 443 is not configured,
+so networks that permit only HTTPS can still block calls. Use a dedicated
+hostname and a valid certificate for a future TURN/TLS deployment.

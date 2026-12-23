@@ -9,6 +9,8 @@ import {
   callDescription,
   createCallPeer,
   getCallMedia,
+  releaseCallAudio,
+  streamFromTrack,
 } from "../lib/callRtc";
 
 export type Call = {
@@ -129,6 +131,8 @@ export function CallControls({
     let after = 0,
       remoteSet = false;
     const pending: any[] = [];
+    let fallbackStream: any;
+    let connectionTimer: ReturnType<typeof setTimeout> | undefined;
     const signal = (type: string, value: any) =>
       request("/calls/" + id, { action: "signal", type, value });
     const fail = (message: string) => {
@@ -167,6 +171,7 @@ export function CallControls({
           stream = await getCallMedia(video);
           if (!live) {
             stream.getTracks().forEach((t: any) => t.stop());
+            void releaseCallAudio().catch(() => {});
             return;
           }
           media.current = stream;
@@ -174,21 +179,62 @@ export function CallControls({
           pc = createCallPeer(next.iceServers || []);
           stream.getTracks().forEach((t: any) => pc.addTrack(t, stream));
           pc.onicecandidate = (event: any) => {
-            if (event.candidate && live)
-              void signal(
-                "ice",
-                event.candidate.toJSON?.() || event.candidate,
-              ).catch(() => {});
+            if (!event.candidate || !live) return;
+            const candidate = event.candidate.toJSON?.() || event.candidate;
+            void (async () => {
+              for (let attempt = 0; attempt < 3 && live; attempt++) {
+                try {
+                  await signal("ice", candidate);
+                  return;
+                } catch {
+                  if (attempt < 2)
+                    await new Promise<void>((resolve) =>
+                      setTimeout(resolve, 400 * (attempt + 1)),
+                    );
+                }
+              }
+              if (live)
+                fail(
+                  "Could not exchange call connection data. Please try again.",
+                );
+            })();
           };
           pc.ontrack = (event: any) => {
-            if (live && event.streams?.[0]) setRemote(event.streams[0]);
-          };
-          pc.onconnectionstatechange = () => {
             if (!live) return;
-            if (pc.connectionState === "connected") setConnected(true);
-            if (pc.connectionState === "failed")
-              fail("Call connection failed. Try again on another network.");
+            if (event.streams?.[0]) setRemote(event.streams[0]);
+            else if (event.track) {
+              if (!fallbackStream)
+                fallbackStream = streamFromTrack(event.track);
+              else fallbackStream.addTrack(event.track);
+              setRemote(fallbackStream);
+            }
           };
+          const updateConnection = () => {
+            if (!live) return;
+            if (
+              pc.connectionState === "connected" ||
+              ["connected", "completed"].includes(pc.iceConnectionState)
+            ) {
+              clearTimeout(connectionTimer);
+              setConnected(true);
+            }
+            if (
+              pc.connectionState === "failed" ||
+              pc.iceConnectionState === "failed"
+            )
+              fail(
+                "Could not connect the call. Check your network and try again.",
+              );
+          };
+          pc.onconnectionstatechange = updateConnection;
+          pc.oniceconnectionstatechange = updateConnection;
+          connectionTimer = setTimeout(
+            () =>
+              fail(
+                "Media connection timed out. Check your network and try again.",
+              ),
+            25000,
+          );
           if (caller) {
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
@@ -209,12 +255,16 @@ export function CallControls({
     return () => {
       live = false;
       clearTimeout(timer);
+      clearTimeout(connectionTimer);
       if (pc) {
         pc.onicecandidate = null;
         pc.ontrack = null;
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
         pc.close();
       }
       stream?.getTracks().forEach((t: any) => t.stop());
+      void releaseCallAudio().catch(() => {});
       media.current = null;
     };
   }, [call, me, request, close, toast]);
@@ -324,6 +374,18 @@ export function CallControls({
             >
               <CallVideo stream={remote} />
             </View>
+          )}
+          {!connected && call?.state === "active" && (
+            <Text
+              style={{
+                position: "absolute",
+                top: 54,
+                left: 24,
+                color: "white",
+              }}
+            >
+              Connecting media…
+            </Text>
           )}
           {local && call?.mode === "video" && camera && (
             <View

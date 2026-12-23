@@ -1,5 +1,7 @@
 import { PermissionsAndroid, Platform } from "react-native";
+import { setAudioModeAsync } from "expo-audio";
 import {
+  MediaStream,
   mediaDevices,
   RTCPeerConnection,
   RTCSessionDescription,
@@ -20,8 +22,19 @@ export async function getCallMedia(video: boolean): Promise<any> {
         "Microphone and camera permission is required for this call.",
       );
   }
+  await setAudioModeAsync({
+    allowsRecording: true,
+    playsInSilentMode: true,
+    shouldRouteThroughEarpiece: false,
+  });
   return mediaDevices.getUserMedia({ audio: true, video });
 }
+export const releaseCallAudio = () =>
+  setAudioModeAsync({
+    allowsRecording: false,
+    shouldRouteThroughEarpiece: false,
+  });
+export const streamFromTrack = (track: any) => new MediaStream([track]);
 export const createCallPeer = (iceServers: any[]): any =>
   new RTCPeerConnection({ iceServers });
 export const callDescription = (value: any) => new RTCSessionDescription(value);

@@ -8,3 +8,6 @@ export function createCallPeer(iceServers: any[]): any {
 }
 export const callDescription = (value: any) => new RTCSessionDescription(value);
 export const callCandidate = (value: any) => new RTCIceCandidate(value);
+export const releaseCallAudio = async () => {};
+export const streamFromTrack = (track: MediaStreamTrack) =>
+  new MediaStream([track]);
