@@ -71,6 +71,7 @@ import { dispatchPush } from "./push";
 import { text, uuid } from "./validation";
 import { metricsSnapshot, requestMetrics } from "./observability";
 import * as billing from "./billing";
+import * as calls from "./calls";
 import * as planAccess from "./plan-access";
 import {
   browserToken,
@@ -91,6 +92,18 @@ type AuthRequest = Request & {
 class ApiController {
   @Get("v1/billing") billingStatus(@Req() r: AuthRequest) {
     return billing.billingStatus(r.actor);
+  }
+  @Post("v1/calls") startCall(@Req() r: AuthRequest, @Body() b: unknown) {
+    return calls.startCall(r.actor, b);
+  }
+  @Get("v1/calls/incoming") incomingCall(@Req() r: AuthRequest, @Query("peer") peer: string) {
+    return calls.incomingCall(r.actor, peer);
+  }
+  @Get("v1/calls/:id") readCall(@Req() r: AuthRequest, @Param("id") id: string, @Query("after") after: string) {
+    return calls.readCall(r.actor, id, Number(after));
+  }
+  @Post("v1/calls/:id") callAction(@Req() r: AuthRequest, @Param("id") id: string, @Body() b: unknown) {
+    return calls.callAction(r.actor, id, b);
   }
   @Post("v1/billing/checkout") billingCheckout(
     @Req() r: AuthRequest,

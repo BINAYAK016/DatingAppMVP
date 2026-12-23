@@ -384,6 +384,7 @@ const features = {
     ["heart-outline", "No daily Like limit"],
     ["arrow-undo-outline", "No Pass-undo limit"],
     ["bookmark-outline", "Unlimited saved filters"],
+    ["videocam-outline", "Voice and video calls · Beta"],
   ],
 } as const;
 

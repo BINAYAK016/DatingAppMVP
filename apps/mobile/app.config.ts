@@ -33,6 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   web: { favicon: "./assets/sangai-icon.png", output: "single" },
   plugins: [
+    "@config-plugins/react-native-webrtc",
     ...(process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID
       ? [
           [
