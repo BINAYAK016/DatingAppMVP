@@ -101,7 +101,10 @@ function SangaiFeed() {
         )}
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
-        contentContainerStyle={s.page}
+        contentContainerStyle={[
+          s.page,
+          { paddingHorizontal: 0, paddingTop: 8, maxWidth: 540 },
+        ]}
         showsVerticalScrollIndicator={false}
         initialNumToRender={4}
         maxToRenderPerBatch={3}
@@ -111,7 +114,7 @@ function SangaiFeed() {
         refreshing={refreshing}
         onRefresh={() => void refresh()}
         ListHeaderComponent={
-          <View style={{ marginBottom: 8 }}>
+          <View style={{ paddingHorizontal: 14 }}>
             <Header
               title={t("Sangai")}
 
@@ -138,7 +141,7 @@ function SangaiFeed() {
             <NearbyMoments />
             <Text
               accessibilityRole="header"
-              style={[T.type.section, { marginTop: 4, marginBottom: 12 }]}
+              style={[T.type.section, { marginTop: 4, marginBottom: 6 }]}
             >
               {t("Recent moments")}
             </Text>
@@ -151,7 +154,7 @@ function SangaiFeed() {
               <Skeleton height={180} />
             </View>
           ) : (
-            <>
+            <View style={{ paddingHorizontal: 14 }}>
               <Empty
                 icon="flower-outline"
                 title="Your moments start here"
@@ -166,7 +169,7 @@ function SangaiFeed() {
                   })
                 }
               />
-            </>
+            </View>
           )
         }
         ListFooterComponent={

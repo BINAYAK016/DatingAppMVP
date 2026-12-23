@@ -1,5 +1,11 @@
 # Verification record
 
+## Moments sizing, typography and account loading, 23 December 2026
+
+- The client uses system fonts, 14 px feed captions and 12 px metadata with system text scaling. The composer and feed share photo aspect limits. The feed fits the whole image and bounds the frame for very tall screenshots or wide panoramas. The Sangai progress ring respects reduced motion. Connection failures still provide recovery actions.
+- Mobile type checking, lint, 22 client tests and the production web export passed. Chrome passed 21 targeted browser cases plus seven chat recovery cases on the local synthetic API. The recovery fixture now waits for the response containing matches. A throttled browser case timed out during a concurrent web rebuild and passed on the completed export.
+- Tested a mixed six-image carousel with per-image aspect checks, rotation and attachment replacement. Inspected a 390 × 844 browser preview using a synthetic portrait and a delayed account response. This does not measure native device behavior.
+
 ## Live updates, discovery and split web delivery
 
 - Tested locally on `feat/performance-optimization` with isolated PostgreSQL and synthetic accounts. The API suite passed 104/104, including single-use socket tickets, revocation, conditional chat reads and private avatar access. The client suite passed 22/22. Mobile type checking and lint passed. A clean API Docker build and production dependency audit passed after the ws and semver updates. The API audit reported zero known production vulnerabilities.

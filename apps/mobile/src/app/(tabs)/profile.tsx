@@ -133,10 +133,10 @@ export default function Profile() {
               style={[
                 s.h2,
                 {
-                  fontFamily: T.font.editorial,
-                  fontSize: 26,
-                  lineHeight: 32,
-                  fontWeight: "400",
+                  fontFamily: T.font.body,
+                  fontSize: 21,
+                  lineHeight: 27,
+                  fontWeight: "600",
                 },
               ]}
             >

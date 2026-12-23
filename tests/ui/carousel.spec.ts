@@ -101,7 +101,19 @@ test("carousel keeps the fifth photo aligned through rotation and resets changed
     notifications: [],
     games: [],
   };
+  const shapes = [
+    [80, 100],
+    [160, 90],
+    [100, 100],
+    [90, 160],
+    [80, 100],
+    [200, 100],
+  ];
   const unexpected: string[] = [];
+  let release!: () => void;
+  const waitForState = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await page.route("**/v1/**", async (route) => {
     if (new URL(route.request().url()).pathname === "/v1/auth/session")
       return route.fulfill({
@@ -150,13 +162,17 @@ test("carousel keeps the fifth photo aligned through rotation and resets changed
       });
     if (path === "/v1/auth/config")
       return route.fulfill({ json: { google: false } });
-    if (path === "/v1/state") return route.fulfill({ json: state });
+    if (path === "/v1/state") {
+      await waitForState;
+      return route.fulfill({ json: state });
+    }
     if (path.startsWith("/v1/media/")) {
       const id = path.split("/").pop();
       const position = post.media?.findIndex((item) => item.id === id) ?? 0;
+      const [w, h] = shapes[position];
       return route.fulfill({
         contentType: "image/svg+xml",
-        body: `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="100"><rect width="80" height="100" fill="hsl(${position * 55},55%,70%)"/><text x="20" y="50">${position + 1}</text></svg>`,
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="hsl(${position * 55},55%,70%)"/><text x="20" y="50">${position + 1}</text></svg>`,
       });
     }
     if (path === `/v1/posts/${post.id}/react`)
@@ -175,18 +191,39 @@ test("carousel keeps the fifth photo aligned through rotation and resets changed
       exact: true,
     })
     .click();
+  try {
+    await expect(
+      page.getByRole("progressbar", { name: "Loading Sangai" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Opening your account|connecting to your profile/i),
+    ).toHaveCount(0);
+  } finally {
+    release();
+  }
   await page.getByRole("tab", { name: "Sangai", exact: false }).click();
+  const expectShape = async (number: number) => {
+    const photo = page.getByRole("button", {
+      name: "View full photo " + number,
+      exact: true,
+    });
+    await expectAligned(photo);
+    const [w, h] = shapes[number - 1];
+    await expect
+      .poll(async () => {
+        const box = (await photo.boundingBox())!;
+        return Math.abs(box.height - Math.min(720, (box.width * h) / w));
+      })
+      .toBeLessThan(2);
+  };
+  await expectShape(1);
+  await expect(page.getByText(post.body)).toHaveCSS("font-size", "14px");
   for (let number = 2; number <= 5; number++) {
     await page.getByRole("button", { name: "Next photo", exact: true }).click();
     await expect(
       page.getByText(`${number} / 6`, { exact: true }),
     ).toBeVisible();
-    await expectAligned(
-      page.getByRole("button", {
-        name: `View full photo ${number}`,
-        exact: true,
-      }),
-    );
+    await expectShape(number);
   }
   const fifth = page.getByRole("button", {
     name: "View full photo 5",
@@ -196,7 +233,7 @@ test("carousel keeps the fifth photo aligned through rotation and resets changed
   await page.screenshot({ path: testInfo.outputPath("fifth-portrait.png") });
   await page.setViewportSize({ width: 915, height: 412 });
   await expect(page.getByText("5 / 6", { exact: true })).toBeVisible();
-  await expectAligned(fifth);
+  await expectShape(5);
   expect((await fifth.boundingBox())!.width).toBeGreaterThan(portraitWidth);
   await page.screenshot({ path: testInfo.outputPath("fifth-landscape.png") });
 
@@ -211,6 +248,7 @@ test("carousel keeps the fifth photo aligned through rotation and resets changed
     page.getByRole("button", { name: "Next photo", exact: true }),
   ).toBeDisabled();
 
+  await expectShape(6);
   const replacement = Array.from({ length: 2 }, (_, position) => ({
     id: randomUUID(),
     kind: "image",

@@ -650,7 +650,6 @@ export function ChatCamera({
 }
 const css = StyleSheet.create({
   note: {
-    fontFamily: "SangaiDM",
     color: "white",
     textAlign: "center",
     fontSize: 13,

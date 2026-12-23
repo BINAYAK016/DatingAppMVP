@@ -1,3 +1,4 @@
+import { maxMomentPhotoHeight, momentPhotoRatio } from "../lib/momentPhoto";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChatCamera } from "../components/ChatCamera";
 import { PhotoEditor } from "../components/PhotoEditor";
@@ -655,11 +656,8 @@ export default function Compose() {
               asset.height > 0
                 ? {
                     width: "100%",
-                    aspectRatio: Math.max(
-                      0.68,
-                      Math.min(2, asset.width / asset.height),
-                    ),
-                    maxHeight: 510,
+                    aspectRatio: momentPhotoRatio(asset.width, asset.height),
+                    maxHeight: maxMomentPhotoHeight,
                   }
                 : null,
             ]}
@@ -921,9 +919,8 @@ const useStyles = themedStyles(({ C, T }) =>
     },
     byline: { flexDirection: "row", alignItems: "center", gap: 12 },
     thought: {
-      fontFamily: "SangaiDM",
-      fontSize: 19,
-      lineHeight: 28,
+      fontSize: 16,
+      lineHeight: 22,
       color: C.ink,
       textAlignVertical: "top",
       minHeight: 98,

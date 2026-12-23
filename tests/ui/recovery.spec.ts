@@ -3,7 +3,11 @@ import { expect, test, type Page } from "@playwright/test";
 async function openDemoChat(page: Page) {
   await page.goto("/");
   const state = page.waitForResponse(
-    (r) => r.url().endsWith("/v1/state") && r.ok(),
+    // The discovery-first response intentionally omits chat partners.
+    (r) =>
+      r.url().endsWith("/v1/state") &&
+      r.ok() &&
+      r.request().headers()["x-sangai-state"] !== "start",
   );
   await page
     .getByRole("button", { name: "Enter as Aarav", exact: true })

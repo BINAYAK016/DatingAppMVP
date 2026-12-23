@@ -14,7 +14,7 @@ import {
   Header,
   IconButton,
   Page,
-  Skeleton,
+  Loading,
 } from "../../components/ui";
 import {
   ProfileHero,
@@ -108,10 +108,8 @@ export default function Profile() {
           }
         />
         {loading ? (
-          <View style={{ gap: 24 }}>
-            <Skeleton height={430} radius={22} />
-            <Skeleton width="45%" height={24} />
-            <Skeleton height={80} />
+          <View style={{ minHeight: 360 }}>
+            <Loading />
           </View>
         ) : !p ? (
           <>

@@ -1,9 +1,11 @@
+import { BrandMark } from "./WelcomeBrand";
 import { useTheme } from "../theme";
 import { usePrivateMedia } from "../lib/usePrivateMedia";
 import { apiHeaders } from "../lib/auth";
 import React, { useEffect, useId, useRef, useState } from "react";
 import {
   Animated,
+  Easing,
   Image,
   Pressable,
   ScrollView,
@@ -93,25 +95,31 @@ export function Button({
             backgroundColor: secondary ? C.blush : C.primaryPressed,
             borderColor: secondary ? C.controlBorder : C.primaryPressed,
           },
-        inactive && { opacity: 0.5 },
+        inactive && !loading && { opacity: 0.5 },
       ]}
     >
-      {(loading || icon) && (
-        <Icon
-          name={loading ? "hourglass-outline" : icon!}
-          color={secondary ? C.brandTextOnTint : C.white}
-          size={18}
-        />
+      {loading && secondary ? (
+        <BrandMark width={36} />
+      ) : (
+        <>
+          {(loading || icon) && (
+            <Icon
+              name={loading ? "hourglass-outline" : icon!}
+              color={secondary ? C.brandTextOnTint : C.white}
+              size={18}
+            />
+          )}
+          <Text
+            style={[
+              s.buttonText,
+              compact && { fontSize: 14 },
+              secondary && { color: C.ink },
+            ]}
+          >
+            {title}
+          </Text>
+        </>
       )}
-      <Text
-        style={[
-          s.buttonText,
-          compact && { fontSize: 14 },
-          secondary && { color: C.ink },
-        ]}
-      >
-        {title}
-      </Text>
     </Pressable>
   );
 }
@@ -482,7 +490,7 @@ export function PrivateImage({
   portrait = false,
   onLoad,
 }: {
-  onLoad?: () => void;
+  onLoad?: React.ComponentProps<typeof Image>["onLoad"];
   id: string;
   style: StyleProp<ImageStyle>;
   resizeMode?: React.ComponentProps<typeof Image>["resizeMode"];
@@ -740,20 +748,67 @@ export function Empty({
 }
 export function Loading() {
   const { C } = useTheme();
-
+  const reduced = useReducedMotion();
+  const [progress] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduced) return;
+    const animation = Animated.loop(
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 1500,
+        easing: Easing.linear,
+        useNativeDriver: Platform.OS !== "web",
+        isInteraction: false,
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [progress, reduced]);
   return (
     <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading Sangai"
+      accessibilityState={{ busy: true }}
       style={{
         flex: 1,
+        minHeight: 160,
+        alignItems: "center",
+        justifyContent: "center",
         backgroundColor: C.bg,
-        padding: 24,
-        gap: 20,
       }}
     >
-      <Skeleton width={140} height={32} />
-      <Skeleton height={380} radius={24} />
-      <Skeleton width="75%" height={20} />
-      <Skeleton width="50%" height={20} />
+      <View
+        style={{
+          width: 100,
+          height: 100,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Animated.View
+          style={{
+            position: "absolute",
+            width: 100,
+            height: 100,
+            borderRadius: 50,
+            borderWidth: 2,
+            borderColor: C.blush,
+            borderTopColor: C.primary,
+            transform: [
+              {
+                rotate: reduced
+                  ? "0deg"
+                  : progress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ["0deg", "360deg"],
+                    }),
+              },
+            ],
+          }}
+        />
+        <BrandMark width={68} />
+      </View>
     </View>
   );
 }

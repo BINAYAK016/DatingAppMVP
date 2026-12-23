@@ -164,6 +164,7 @@ function DemoSelector() {
                     : "Use my own account"
               }
               secondary
+              loading={leaving}
               disabled={busy || (!!st.token && !st.data)}
               onPress={() => void openOwnAccount()}
             />

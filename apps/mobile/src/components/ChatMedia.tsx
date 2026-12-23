@@ -633,7 +633,6 @@ const css = StyleSheet.create({
   },
   name: {
     flexShrink: 1,
-    fontFamily: "SangaiDM",
     color: "white",
     fontSize: 14,
     fontWeight: "600",
@@ -651,7 +650,6 @@ const css = StyleSheet.create({
     backgroundColor: "#17101ab5",
   },
   captionInput: {
-    fontFamily: "SangaiDM",
     fontSize: 16,
     color: "white",
     flex: 1,
@@ -668,7 +666,6 @@ const css = StyleSheet.create({
   },
   footer: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8, gap: 10 },
   mode: {
-    fontFamily: "SangaiDM",
     fontSize: 15,
     fontWeight: "600",
     color: "#fff2f7",
@@ -685,13 +682,11 @@ const css = StyleSheet.create({
     backgroundColor: "#ffb4ca",
   },
   sendLabel: {
-    fontFamily: "SangaiDM",
     fontSize: 16,
     fontWeight: "700",
     color: "#3c1322",
   },
   notice: {
-    fontFamily: "SangaiDM",
     fontSize: 12,
     lineHeight: 17,
     color: "#d0c2cc",

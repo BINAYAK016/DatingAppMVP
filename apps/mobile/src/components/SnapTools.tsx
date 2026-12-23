@@ -301,7 +301,6 @@ const styles = StyleSheet.create({
   },
   heading: { flexDirection: "row", alignItems: "center", paddingLeft: 10 },
   title: {
-    fontFamily: "SangaiDM",
     color: "white",
     fontSize: 16,
     fontWeight: "700",
@@ -318,13 +317,11 @@ const styles = StyleSheet.create({
   },
   selected: { backgroundColor: "#523040" },
   choice: {
-    fontFamily: "SangaiDM",
     fontSize: 15,
     color: "white",
     fontWeight: "600",
   },
   hint: {
-    fontFamily: "SangaiDM",
     fontSize: 12,
     color: "#e2d3dc",
     marginTop: 3,

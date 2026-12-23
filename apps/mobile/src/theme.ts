@@ -1,5 +1,10 @@
 import { createContext, useContext } from "react";
-import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native";
 
 const lightColors = {
   bg: "#FFFBF8",
@@ -59,50 +64,56 @@ const darkColors: Palette = {
 export type ColorMode = "light" | "dark";
 export const ModeContext = createContext<ColorMode>("light");
 
-const font = { editorial: "SangaiLora", body: "SangaiDM" };
+// Use the device's text face and native weights, including system font scaling.
+const systemFont = Platform.select({
+  web: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+  ios: "System",
+  default: "sans-serif",
+});
+const font = { editorial: systemFont, body: systemFont };
 function buildTheme(C: Palette) {
   const type = {
     display: {
-      fontFamily: font.editorial,
-      fontSize: 38,
-      lineHeight: 44,
-      fontWeight: "400",
-      letterSpacing: -1,
+      fontFamily: font.body,
+      fontSize: 28,
+      lineHeight: 34,
+      fontWeight: "700",
+      letterSpacing: -0.55,
       color: C.ink,
     },
     title: {
-      fontFamily: font.editorial,
-      fontSize: 30,
-      lineHeight: 36,
-      fontWeight: "400",
-      letterSpacing: -0.6,
+      fontFamily: font.body,
+      fontSize: 22,
+      lineHeight: 28,
+      fontWeight: "700",
+      letterSpacing: -0.35,
       color: C.ink,
     },
     section: {
-      fontFamily: font.editorial,
-      fontSize: 23,
-      lineHeight: 30,
-      fontWeight: "400",
-      letterSpacing: -0.3,
+      fontFamily: font.body,
+      fontSize: 17,
+      lineHeight: 22,
+      fontWeight: "600",
+      letterSpacing: -0.2,
       color: C.ink,
     },
-    body: { fontFamily: font.body, fontSize: 16, lineHeight: 24, color: C.ink },
+    body: { fontFamily: font.body, fontSize: 14, lineHeight: 20, color: C.ink },
     small: {
       fontFamily: font.body,
-      fontSize: 14,
-      lineHeight: 21,
+      fontSize: 13,
+      lineHeight: 18,
       color: C.textOnTint,
     },
     meta: {
       fontFamily: font.body,
       fontSize: 12,
-      lineHeight: 18,
+      lineHeight: 16,
       color: C.textOnTint,
     },
     label: {
       fontFamily: font.body,
       fontSize: 14,
-      lineHeight: 21,
+      lineHeight: 19,
       fontWeight: "600",
       color: C.ink,
     },
@@ -207,8 +218,8 @@ function buildTheme(C: Palette) {
     },
     buttonText: {
       fontFamily: T.font.body,
-      fontSize: 15,
-      lineHeight: 22,
+      fontSize: 14,
+      lineHeight: 20,
       fontWeight: "600",
       color: C.white,
       flexShrink: 1,

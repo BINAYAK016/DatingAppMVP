@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Text, View } from "react-native";
 import { useStore } from "../lib/store";
 import { connectionSettingsEnabled } from "../lib/connection";
-import { BottomSheet, Button, Field, Header, Icon, Page } from "./ui";
+import { BottomSheet, Button, Field, Header, Icon, Loading, Page } from "./ui";
 
 export function DemoConnectionSettings({
   visible,
@@ -48,6 +48,7 @@ export function DemoConfigRecovery() {
 
   const st = useStore();
   const [settings, setSettings] = useState(false);
+  if (!st.demoConfigError && !settings) return <Loading />;
   return (
     <>
       <Page>
@@ -58,13 +59,10 @@ export function DemoConfigRecovery() {
             color={C.brandTextOnTint}
             size={40}
           />
-          <Text style={[s.h2, { textAlign: "center" }]}>
-            {st.demoConfigError ? "Let’s reconnect" : "Opening Sangai"}
-          </Text>
+          <Text style={[s.h2, { textAlign: "center" }]}>Let’s reconnect</Text>
           <Text style={[s.body, { textAlign: "center" }]}>
-            {st.demoConfigError
-              ? "We couldn’t reach the beta server. Check the connection and try again."
-              : "Checking which experience is available on this server."}
+            We couldn’t reach the beta server. Check the connection and try
+            again.
           </Text>
         </View>
         <Button

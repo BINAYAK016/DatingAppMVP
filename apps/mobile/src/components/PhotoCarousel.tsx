@@ -1,3 +1,4 @@
+import { maxMomentPhotoHeight, momentPhotoRatio } from "../lib/momentPhoto";
 import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import {
@@ -35,6 +36,11 @@ function CarouselFrames({ items, onOpen, onDoubleTap }: Props) {
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(340),
     [index, setIndex] = useState(0);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const height = Math.min(
+    maxMomentPhotoHeight,
+    width / (ratios[items[index].id] ?? ratios[items[0].id] ?? 1),
+  );
   const tap = useRef<{
     id: string;
     timer: ReturnType<typeof setTimeout>;
@@ -68,6 +74,7 @@ function CarouselFrames({ items, onOpen, onDoubleTap }: Props) {
   const measuredWidth = useRef(340),
     selection = useRef(0),
     target = useRef<number | null>(0);
+  const laidOutWidth = useRef(0);
   const move = (next: number) => {
     const selected = Math.max(0, Math.min(items.length - 1, next));
     selection.current = selected;
@@ -100,6 +107,7 @@ function CarouselFrames({ items, onOpen, onDoubleTap }: Props) {
         const next = event.nativeEvent.layout.width;
         if (next > 0 && next !== measuredWidth.current) {
           measuredWidth.current = next;
+          laidOutWidth.current = 0;
           target.current = selection.current;
           setWidth(next);
         }
@@ -112,8 +120,15 @@ function CarouselFrames({ items, onOpen, onDoubleTap }: Props) {
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onContentSizeChange={() => {
-          if (width !== measuredWidth.current) return;
+        style={{ height, flexGrow: 0 }}
+        onContentSizeChange={(contentWidth) => {
+          // Learning a photo's height must not interrupt a horizontal swipe.
+          if (
+            width !== measuredWidth.current ||
+            laidOutWidth.current === contentWidth
+          )
+            return;
+          laidOutWidth.current = contentWidth;
           target.current = selection.current;
           // Resnap after the resized photo frames have actually been laid out.
           scroll.current?.scrollTo({
@@ -139,13 +154,34 @@ function CarouselFrames({ items, onOpen, onDoubleTap }: Props) {
             onPress={() => open(item.id)}
             style={{
               width,
-              height: Math.min(420, width * 1.18),
+              height,
               flexShrink: 0,
             }}
           >
             {Math.abs(i - index) <= 1 ? (
               <PrivateImage
                 id={item.id}
+                resizeMode="contain"
+                onLoad={({ nativeEvent }) => {
+                  // RN supplies decoded dimensions in source. RN Web forwards
+                  // the browser's load event from its image element.
+                  const browser =
+                    Platform.OS === "web" &&
+                    "target" in nativeEvent &&
+                    nativeEvent.target instanceof HTMLImageElement
+                      ? nativeEvent.target
+                      : null;
+                  const w = nativeEvent.source?.width ?? browser?.naturalWidth;
+                  const h =
+                    nativeEvent.source?.height ?? browser?.naturalHeight;
+                  if (!w || !h) return;
+                  const ratio = momentPhotoRatio(w, h);
+                  setRatios((previous) =>
+                    previous[item.id] === ratio
+                      ? previous
+                      : { ...previous, [item.id]: ratio },
+                  );
+                }}
                 style={{ width: "100%", height: "100%" }}
               />
             ) : (
@@ -193,7 +229,7 @@ function CarouselFrames({ items, onOpen, onDoubleTap }: Props) {
 }
 const useStyles = themedStyles(({ C }) =>
   StyleSheet.create({
-    frame: { borderRadius: 18, overflow: "hidden", backgroundColor: C.blush },
+    frame: { overflow: "hidden", backgroundColor: C.surfaceSubtle },
     count: {
       position: "absolute",
       top: 12,
@@ -210,7 +246,7 @@ const useStyles = themedStyles(({ C }) =>
       alignItems: "center",
       justifyContent: "space-between",
       backgroundColor: C.bg,
-      paddingVertical: 2,
+      paddingHorizontal: 6,
     },
     dots: { flexDirection: "row", gap: 6 },
     dot: { width: 5, height: 5, borderRadius: 3 },

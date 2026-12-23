@@ -163,14 +163,14 @@ export function PostCard({
           onPress={() => router.push(`/profile/${post.author.id}`)}
           style={{ minWidth: 44, minHeight: 44, justifyContent: "center" }}
         >
-          <Avatar person={post.author} size={44} />
+          <Avatar person={post.author} size={36} />
         </Pressable>
-        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text style={styles.name}>
             {post.author.name}
             {post.author.demo ? " · demo" : ""}
           </Text>
-          <Text style={s.small}>
+          <Text style={s.meta}>
             {post.author.city} ·{" "}
             {new Date(post.created_at).toLocaleDateString([], {
               month: "short",
@@ -208,25 +208,22 @@ export function PostCard({
             </View>
           )
         ) : (
-          <PhotoCarousel
-            items={attachments}
-            onDoubleTap={() => {
-              if (!post.liked) reactToMoment();
-            }}
-            onOpen={(id) => {
-              setPhotoId(id);
-              setPhoto(true);
-            }}
-          />
+          <View style={{ marginHorizontal: -14 }}>
+            <PhotoCarousel
+              items={attachments}
+              onDoubleTap={() => {
+                if (!post.liked) reactToMoment();
+              }}
+              onOpen={(id) => {
+                setPhotoId(id);
+                setPhoto(true);
+              }}
+            />
+          </View>
         )
       ) : null}
       {(post.real_photo || post.nearby_area) && (
-        <View
-          style={[
-            s.row,
-            { paddingHorizontal: 16, gap: 10, marginTop: 14, flexWrap: "wrap" },
-          ]}
-        >
+        <View style={[s.row, { gap: 8, marginTop: 8, flexWrap: "wrap" }]}>
           {post.real_photo && (
             <Chip icon="shield-checkmark-outline" label="Real photo" />
           )}
@@ -239,12 +236,7 @@ export function PostCard({
         </View>
       )}
       {!!post.prompt_answer && (
-        <Text
-          style={[
-            s.body,
-            { paddingHorizontal: 16, marginTop: 14, color: C.brandTextOnTint },
-          ]}
-        >
+        <Text style={[s.body, { marginTop: 8, color: C.brandTextOnTint }]}>
           {post.prompt_answer}
         </Text>
       )}
@@ -703,19 +695,11 @@ export function PostCard({
 const useStyles = themedStyles(({ C, T }) =>
   StyleSheet.create({
     post: {
-      padding: 18,
-      marginBottom: 20,
-      borderRadius: T.radius.card,
-      ...T.shadow.card,
-      borderWidth: 1,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderColor: C.line,
-      backgroundColor: C.surface,
-    },
-    photo: {
-      width: "100%",
-      height: 400,
-      borderRadius: 18,
-      backgroundColor: C.blush,
+      backgroundColor: C.bg,
     },
     videoPlaceholder: {
       height: 400,
@@ -729,20 +713,17 @@ const useStyles = themedStyles(({ C, T }) =>
     author: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
-      marginTop: 0,
-      marginBottom: 12,
+      gap: 4,
+      marginBottom: 6,
     },
-    name: { fontSize: 16, lineHeight: 23, color: C.ink, fontWeight: "600" },
-    caption: { color: C.ink, fontSize: 16, lineHeight: 24, marginTop: 14 },
+    name: T.type.label,
+    caption: { ...T.type.body, marginTop: 8 },
     question: {
       backgroundColor: C.peach,
-      padding: 20,
-      borderRadius: 18,
-      marginVertical: 8,
-      fontFamily: T.font.editorial,
-      fontSize: 24,
-      lineHeight: 33,
+      padding: 16,
+      borderRadius: 14,
+      marginVertical: 6,
+      ...T.type.section,
     },
     videoPrompt: {
       gap: 12,
@@ -752,23 +733,17 @@ const useStyles = themedStyles(({ C, T }) =>
       alignItems: "center",
     },
     textMoment: {
-      color: C.ink,
-      fontSize: 18,
-      lineHeight: 28,
-      fontWeight: "400",
-      paddingTop: 8,
-      paddingBottom: 12,
+      ...T.type.body,
+      fontSize: 15,
+      lineHeight: 21,
+      paddingVertical: 4,
     },
     actions: {
       flexDirection: "row",
+      flexWrap: "wrap",
       alignItems: "center",
-      gap: 6,
-      marginTop: 12,
-      paddingTop: 8,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: C.line,
-      marginLeft: -6,
-      marginRight: -6,
+      marginTop: 4,
+      marginHorizontal: -6,
     },
     action: {
       minWidth: 44,
