@@ -8,7 +8,7 @@ export function NotificationListener() {
     if (!token) return;
     const redirect = (response: Notifications.NotificationResponse) => {
       const target = response.notification.request.content.data?.url;
-      if (target === "/activity" || target === "/(tabs)/chat")
+      if (target === "/activity" || target === "/(tabs)/chat" || target === "/calls")
         router.push(target);
     };
     const last = Notifications.getLastNotificationResponse();

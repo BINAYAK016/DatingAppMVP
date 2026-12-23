@@ -72,8 +72,8 @@ export async function dispatchPush() {
           body: JSON.stringify({
             to: recipient.push_token,
             title: "Sangai",
-            body: "You have a new update.",
-            data: { url: "/activity" },
+            body: n.kind === "call" ? "You have a call update." : "You have a new update.",
+            data: { url: n.kind === "call" ? "/calls" : "/activity" },
             sound: null,
           }),
           signal: AbortSignal.timeout(8000),

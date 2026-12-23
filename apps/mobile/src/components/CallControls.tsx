@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Modal, Pressable, Text, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { Modal, Pressable, Text, View } from "react-native";
 import { useConversationStore } from "../lib/store";
 import { useTheme } from "../theme";
 import { BottomSheet, Button, Icon, IconButton } from "./ui";
@@ -12,27 +11,37 @@ import {
   getCallMedia,
 } from "../lib/callRtc";
 
-type Call = {
+export type Call = {
   id: string;
   peer: string;
   caller: string;
   mode: "voice" | "video";
   state: "ringing" | "active" | "declined" | "ended";
+  deadline?: number | null;
+  unavailable?: string;
+  name?: string;
   seq: number;
   events?: { seq: number; type: "offer" | "answer" | "ice"; value: any }[];
   iceServers?: any[];
 };
 
-// Calls are offered from a mutual match's chat. Incoming beta calls are shown
-// while that chat is open. Media is acquired only after the recipient accepts.
-export function CallControls({ peer }: { peer: string }) {
+// Incoming calls are hosted above navigation. Media starts only after acceptance.
+export function CallControls({
+  peer,
+  incomingCall,
+  onDone,
+}: {
+  peer: string;
+  incomingCall?: Call | null;
+  onDone?: () => void;
+}) {
   const st = useConversationStore(),
     { s } = useTheme();
   const request = st.request,
     toast = st.toast,
     me = st.data?.me.id;
   const [menu, setMenu] = useState(false),
-    [call, setCall] = useState<Call | null>(null);
+    [call, setCall] = useState<Call | null>(incomingCall ?? null);
   const [busy, setBusy] = useState(false),
     [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState(true),
@@ -62,34 +71,17 @@ export function CallControls({ peer }: { peer: string }) {
       setConnected(false);
       setLocal(null);
       setRemote(null);
+      onDone?.();
     },
-    [action],
+    [action, onDone],
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      let live = true,
-        timer: ReturnType<typeof setTimeout>;
-      const poll = async () => {
-        if (live && !current.current && AppState.currentState === "active") {
-          try {
-            const result = await request<{ call: Call | null }>(
-              "/calls/incoming?peer=" + encodeURIComponent(peer),
-            );
-            if (live && !current.current && result.call) setCall(result.call);
-          } catch {
-            /* A block or a disconnected chat can make calls unavailable. */
-          }
-        }
-        if (live) timer = setTimeout(poll, 3000);
-      };
-      void poll();
-      return () => {
-        live = false;
-        clearTimeout(timer);
-        if (current.current) close();
-      };
-    }, [peer, request, close]),
+  useEffect(
+    () => () => {
+      const c = current.current;
+      if (c) void action(c.id, "end").catch(() => {});
+    },
+    [action],
   );
 
   const begin = async (mode: "voice" | "video") => {
@@ -110,7 +102,10 @@ export function CallControls({ peer }: { peer: string }) {
     setBusy(true);
     try {
       const next = await action(call.id, accept ? "accept" : "decline");
-      if (accept) setCall(next);
+      if (next.unavailable) {
+        st.toast(next.unavailable);
+        close(false);
+      } else if (accept) setCall(next);
       else close(false);
     } catch (e: any) {
       st.toast(e.message);
@@ -163,6 +158,8 @@ export function CallControls({ peer }: { peer: string }) {
         const next = await request<Call>("/calls/" + id + "?after=" + after);
         if (!live) return;
         if (next.state === "ended" || next.state === "declined") {
+          if (next.deadline && Date.now() >= next.deadline)
+            toast("Free call allowance used for today.");
           close(false);
           return;
         }
@@ -270,11 +267,13 @@ export function CallControls({ peer }: { peer: string }) {
   const incoming = call?.state === "ringing" && call.caller !== me;
   return (
     <>
-      <IconButton
-        name="call-outline"
-        label="Voice and video calls"
-        onPress={() => setMenu(true)}
-      />
+      {!incomingCall && (
+        <IconButton
+          name="call-outline"
+          label="Voice and video calls"
+          onPress={() => setMenu(true)}
+        />
+      )}
       <BottomSheet
         visible={menu}
         title="Call together"
@@ -352,7 +351,10 @@ export function CallControls({ peer }: { peer: string }) {
               />
               <Text style={{ color: "white", fontSize: 24, fontWeight: "600" }}>
                 {incoming
-                  ? "Incoming " + call?.mode + " call"
+                  ? (call?.name || "Match") +
+                    " · Incoming " +
+                    call?.mode +
+                    " call"
                   : call?.state === "ringing"
                     ? "Calling…"
                     : connected

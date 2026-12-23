@@ -92,6 +92,12 @@ export default function ChatList() {
         ListHeaderComponent={
           <>
             <Header title={t("Chat")} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Call history"
+              onPress={() => router.push("/calls")}
+              style={[s.row, { alignSelf: "flex-start", gap: 8, paddingVertical: 10, marginBottom: 8 }]}>
+              <Icon name="time-outline" size={20} color={C.primary} />
+              <Text style={[s.label, { color: C.primary }]}>Call history</Text>
+            </Pressable>
             <View style={[s.row, { marginBottom: 16, gap: 8 }]}>
               <View
                 style={[

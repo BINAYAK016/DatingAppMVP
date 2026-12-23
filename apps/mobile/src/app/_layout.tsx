@@ -17,6 +17,7 @@ import { StatusBar } from "expo-status-bar";
 import { Text, View } from "react-native";
 import { AppFrame } from "../components/AppFrame";
 import { NotificationListener } from "../components/NotificationListener";
+import { IncomingCalls } from "../components/IncomingCalls";
 import { AuthRecovery } from "../components/AuthRecovery";
 import {
   SafeAreaProvider,
@@ -60,6 +61,7 @@ function Shell() {
     <>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
       <NotificationListener />
+      {token && <IncomingCalls key={token} />}
       <View
         style={{ flex: 1 }}
         aria-hidden={covered}

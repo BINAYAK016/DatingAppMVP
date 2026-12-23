@@ -99,6 +99,9 @@ class ApiController {
   @Get("v1/calls/incoming") incomingCall(@Req() r: AuthRequest, @Query("peer") peer: string) {
     return calls.incomingCall(r.actor, peer);
   }
+  @Get("v1/calls/history") callHistory(@Req() r: AuthRequest) {
+    return calls.callHistory(r.actor);
+  }
   @Get("v1/calls/:id") readCall(@Req() r: AuthRequest, @Param("id") id: string, @Query("after") after: string) {
     return calls.readCall(r.actor, id, Number(after));
   }
@@ -1358,6 +1361,7 @@ export async function bootstrap() {
     },
   });
   const endLive = attachLive(app.getHttpServer());
+  await calls.initializeCalls();
   await app.listen(Number(process.env.PORT || 4100), "0.0.0.0");
   let completedWeek = -1;
   async function ensureRecaps() {
@@ -1393,9 +1397,12 @@ export async function bootstrap() {
     15000,
   );
   pushTimer.unref();
+  const callTimer = setInterval(() => calls.sweepCalls().catch(() => console.error("Call maintenance failed")), 1000);
+  callTimer.unref();
   const shutdown = async () => {
     clearInterval(timer);
     clearInterval(pushTimer);
+    clearInterval(callTimer);
     endLive();
     await app.close();
     await pool.end();

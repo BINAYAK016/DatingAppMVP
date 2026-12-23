@@ -165,14 +165,62 @@ test("blocking revokes signaling access", async () => {
     403,
   );
 });
-test("ordinary free accounts cannot use the demo allowance", async () => {
+test("free accounts can call, discover incoming calls globally, and see private history", async () => {
   const { a, b } = await match();
   await db.query(
     "UPDATE users SET demo=false,email_verified_at=now(),onboarded_at=now(),adult_declared_at=now() WHERE id=ANY($1::uuid[])",
     [[a.id, b.id]],
   );
+  const start = await api(a, "/calls", { peer: b.id, mode: "voice" });
+  assert.equal(start.status, 201);
+  assert.equal((await api(b, "/calls/incoming")).data.call.id, start.data.id);
+  const accepted = await api(b, "/calls/" + start.data.id, {
+    action: "accept",
+  });
+  assert.ok(accepted.data.deadline > Date.now());
+  assert.ok(accepted.data.deadline <= Date.now() + 300000);
+  await api(a, "/calls/" + start.data.id, { action: "end" });
+  const history = (await api(b, "/calls/history")).data;
+  assert.equal(history.items[0].status, "completed");
+  assert.equal(history.items[0].direction, "incoming");
+  assert.ok(history.remainingSeconds <= 300);
+  const outsider = await user();
+  assert.equal((await api(outsider, "/calls/history")).data.items.length, 0);
+});
+
+test("free allowance is shared across modes and enforced after expiry", async () => {
+  const { a, b } = await match();
+  await db.query(
+    "INSERT INTO call_history(id,caller,callee,mode,status,created_at,accepted_at,ended_at) VALUES($1,$2,$3,'video','completed',now(),now()-interval '301 seconds',now())",
+    [randomUUID(), a.id, b.id],
+  );
+  assert.equal((await api(a, "/calls/history")).data.remainingSeconds, 0);
   assert.equal(
     (await api(a, "/calls", { peer: b.id, mode: "voice" })).status,
-    403,
+    429,
   );
+});
+
+test("Plus and Premium callers have unlimited plan time", async () => {
+  const { a, b } = await match();
+  for (const [u, plan] of [
+    [a, "plus"],
+    [b, "premium"],
+  ] as const) {
+    await db.query(
+      "INSERT INTO billing_customers(user_id,stripe_customer_id,mode) VALUES($1,$2,'test')",
+      [u.id, "cus_" + u.id],
+    );
+    await db.query(
+      "INSERT INTO billing_subscriptions(user_id,stripe_subscription_id,country,plan,period,currency,amount,status,paid_until) VALUES($1,$2,'NP',$3,'monthly','NPR',100,'active',now()+interval '1 day')",
+      [u.id, "sub_" + u.id, plan],
+    );
+    assert.equal((await api(u, "/calls/history")).data.remainingSeconds, null);
+  }
+  const start = await api(a, "/calls", { peer: b.id, mode: "video" });
+  const accepted = await api(b, "/calls/" + start.data.id, {
+    action: "accept",
+  });
+  assert.equal(accepted.data.deadline, null);
+  await api(b, "/calls/" + start.data.id, { action: "end" });
 });
