@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -24,6 +24,8 @@ type TruthTurn = {
 type GuessTurn = { author: string; answer?: string; guess?: string };
 type QuestionTurn = { asker: string; question?: string; answer?: string };
 export type GameDataV2 = {
+  questionIds?: string[];
+  suggestedQuestions?: string[];
   choices: Record<string, Record<string, string>>;
   finished: Record<string, boolean>;
   timers: Record<string, string>;
@@ -107,14 +109,50 @@ const definition = (g: any) => {
   const d = definitionFor(g.kind, g.definition_version);
   if (!d)
     throw new ConflictException("This game needs a supported app version.");
-  return d;
+  if (d.definitionVersion === 1) return d;
+  const data = g.state_data as GameDataV2;
+  const questions = (data.questionIds ?? []).map((id) =>
+    d.questions.find((q) => q.id === id),
+  );
+  if (questions.some((q) => !q))
+    throw new ConflictException("Question deck unavailable.");
+  return {
+    ...d,
+    questions: questions as GameQuestion[],
+    suggestions: data.suggestedQuestions,
+  };
 };
+function shuffled<T>(items: readonly T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+function selectDeck(d: GameDefinitionV2, last: GameDefinitionV2 | undefined) {
+  const count = definitionFor(d.id, 1)!.questions.length;
+  const used = new Set(last?.questions.map((q) => q.id));
+  const fresh = shuffled(d.questions.filter((q) => !used.has(q.id)));
+  const repeats = shuffled(d.questions.filter((q) => used.has(q.id)));
+  return {
+    ...d,
+    questions: [...fresh, ...repeats].slice(0, count),
+    ...(d.suggestions ? { suggestions: shuffled(d.suggestions) } : {}),
+  };
+}
 export function initialGameData(
   host: string,
   guest: string,
   d: GameDefinitionV2,
 ): GameDataV2 {
   return {
+    ...(d.definitionVersion === 2
+      ? {
+          questionIds: d.questions.map((q) => q.id),
+          suggestedQuestions: d.suggestions,
+        }
+      : {}),
     choices: { [host]: {}, [guest]: {} },
     finished: {},
     timers: {},
@@ -503,7 +541,14 @@ export async function catalog(actor: string, target?: string) {
       : null;
     return {
       enabled: true,
-      games: gameDefinitionsV2,
+      games: gameDefinitionsV2.map((d) => ({
+        ...d,
+        questions: d.questions.slice(
+          0,
+          definitionFor(d.id, 1)!.questions.length,
+        ),
+        suggestions: undefined,
+      })),
       recommendedIds:
         count.n < 10
           ? [
@@ -547,8 +592,8 @@ export async function inviteGameV2InTx(
     .object({ kind: text(40), clientId: text(100) })
     .strict()
     .parse(body);
-  const d = definitionFor(input.kind);
-  if (!d) throw new BadRequestException("Unknown game.");
+  const bank = definitionFor(input.kind, 2);
+  if (!bank) throw new BadRequestException("Unknown game.");
 
   await lockPair(db, actor, target);
   const signature = hash({ target, kind: input.kind });
@@ -582,6 +627,12 @@ export async function inviteGameV2InTx(
   );
   if (prior)
     throw new ConflictException("Resume or cancel your current game first.");
+  const last = await one(
+    db,
+    "SELECT * FROM games WHERE version=2 AND kind=$3 AND ((host=$1 AND guest=$2) OR (host=$2 AND guest=$1)) ORDER BY created_at DESC LIMIT 1",
+    [actor, target, bank.id],
+  );
+  const d = selectDeck(bank, last && definition(last));
   const g = await one(
     db,
     "INSERT INTO games(id,host,guest,kind,version,definition_version,expires_at,client_id,invite_hash,state_data) VALUES($1,$2,$3,$4,2,$5,now()+interval '24 hours',$6,$7,$8) RETURNING *",

@@ -110,7 +110,7 @@ async function projectMatches(db: DB, actor: string, people: any[]) {
   const settings = new Map(prefs.map((p) => [p.peer, p]));
   const unread = await rows(
     db,
-    "SELECT sender,count(*)::int AS unread FROM messages WHERE recipient=$1 AND sender=ANY($2::uuid[]) AND read_at IS NULL AND unsent_at IS NULL GROUP BY sender",
+    "SELECT sender,count(*)::int AS unread FROM messages WHERE recipient=$1 AND sender=ANY($2::uuid[]) AND read_at IS NULL AND unsent_at IS NULL AND NOT recipient_hidden GROUP BY sender",
     [actor, ids],
   );
   const previews = await rows(
@@ -121,7 +121,7 @@ async function projectMatches(db: DB, actor: string, people: any[]) {
     FROM messages CROSS JOIN LATERAL (
       SELECT CASE WHEN sender=$1 THEN recipient ELSE sender END AS other_id
     ) other
-    WHERE (sender=$1 OR recipient=$1) AND other_id=ANY($2::uuid[])
+    WHERE ((sender=$1 AND NOT sender_hidden) OR (recipient=$1 AND NOT recipient_hidden)) AND other_id=ANY($2::uuid[])
     ORDER BY other_id,created_at DESC,id DESC`,
     [actor, ids],
   );
@@ -294,6 +294,7 @@ export async function state(
       features: {
         gamesV2: gamesV2Enabled(),
         conversationTools: true,
+        messageReceipts: true,
         galleryOrder: true,
       },
     };

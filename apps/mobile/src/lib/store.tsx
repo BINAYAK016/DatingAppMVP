@@ -60,6 +60,7 @@ type Store = {
     path: string,
     body?: unknown,
     method?: string,
+    scope?: "start" | "social" | "chat",
   ) => Promise<T>;
   refresh: () => Promise<void>;
   patchPost: (id: string, value: Post | null) => void;
@@ -318,7 +319,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
       path: string,
       body?: unknown,
       method?: string,
-      scope?: "start" | "social",
+      scope?: "start" | "social" | "chat",
     ): Promise<T> => {
       const started = epoch.current,
         server = urlRef.current;

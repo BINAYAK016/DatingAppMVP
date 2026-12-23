@@ -1,5 +1,12 @@
 # Verification record
 
+## Expanded game questions and chat actions
+
+- New game invitations use version-two question banks with 138 predefined questions and 30 optional discussion prompts. Each choice session keeps its existing round count and persists randomly selected IDs. The integration checks cover replay without overlapping the previous deck and stable earlier game history.
+- Migration 019 adds delivery timestamps and per-participant message hiding. New clients acknowledge received conversation rows and mark visible incoming rows as read. Existing clients retain the previous read-on-fetch contract. Seen remains subject to the mutual read-receipt setting. The integration case passed for receipt ownership, private hiding, editing and deletion for everyone, including read-receipt privacy.
+- The snap modal fills a 390 × 844 browser viewport. The photo stays contained within the screen and the close, timer, caption and report controls overlay it. The ordinary image viewer stays in its existing sheet. Browser checks passed for photo-snap sizing, normal photo viewing, editor retry, voice note capture and message editing/deletion. Physical-device checks remain outstanding.
+- API compilation, mobile typecheck and lint, and the production web export passed locally.
+
 ## Moments sizing, typography and account loading, 23 December 2026
 
 - The client uses system fonts, 14 px feed captions and 12 px metadata with system text scaling. The composer and feed share photo aspect limits. The feed fits the whole image and bounds the frame for very tall screenshots or wide panoramas. The Sangai progress ring respects reduced motion. Connection failures still provide recovery actions.

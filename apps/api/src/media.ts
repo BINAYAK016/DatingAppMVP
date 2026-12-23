@@ -433,7 +433,7 @@ export async function authorizedMedia(
     }
     const visible = await one(
       db,
-      `SELECT 1 WHERE EXISTS(SELECT 1 FROM users WHERE id=$1 AND avatar_id=$2) OR EXISTS(SELECT 1 FROM profile_media WHERE user_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM posts p JOIN users u ON u.id=p.author WHERE p.author=$1 AND (p.media_id=$2 OR EXISTS(SELECT 1 FROM post_media pm WHERE pm.post_id=p.id AND pm.media_id=$2)) AND u.posts_visible) OR EXISTS(SELECT 1 FROM stories s JOIN users u ON u.id=s.author WHERE s.author=$1 AND s.media_id=$2 AND s.expires_at>now() AND u.stories_visible) OR EXISTS(SELECT 1 FROM messages WHERE sender=$1 AND recipient=$3 AND media_id=$2) OR EXISTS(SELECT 1 FROM snaps WHERE recipient=$3 AND sender=$1 AND media_id=$2 AND view_until>now() AND expires_at>now())`,
+      `SELECT 1 WHERE EXISTS(SELECT 1 FROM users WHERE id=$1 AND avatar_id=$2) OR EXISTS(SELECT 1 FROM profile_media WHERE user_id=$1 AND media_id=$2) OR EXISTS(SELECT 1 FROM posts p JOIN users u ON u.id=p.author WHERE p.author=$1 AND (p.media_id=$2 OR EXISTS(SELECT 1 FROM post_media pm WHERE pm.post_id=p.id AND pm.media_id=$2)) AND u.posts_visible) OR EXISTS(SELECT 1 FROM stories s JOIN users u ON u.id=s.author WHERE s.author=$1 AND s.media_id=$2 AND s.expires_at>now() AND u.stories_visible) OR EXISTS(SELECT 1 FROM messages WHERE sender=$1 AND recipient=$3 AND media_id=$2 AND NOT recipient_hidden) OR EXISTS(SELECT 1 FROM snaps WHERE recipient=$3 AND sender=$1 AND media_id=$2 AND view_until>now() AND expires_at>now())`,
       [m.owner, id, actor],
     );
     if (!visible) throw new NotFoundException("Media unavailable.");

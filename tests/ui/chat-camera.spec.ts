@@ -358,9 +358,9 @@ test("retry, edit, search and unsend a chat message", async ({ page }) => {
   const openActions = async (text: string) => {
     const bubble = page.getByRole("button", { name: text, exact: true });
     await bubble.scrollIntoViewIfNeeded();
-    await bubble.click({ button: "right" });
+    await bubble.click();
     await expect(
-      page.getByRole("button", { name: "Unsend", exact: true }),
+      page.getByRole("button", { name: "Delete for everyone", exact: true }),
     ).toBeVisible();
   };
   await openActions(body);
@@ -380,7 +380,75 @@ test("retry, edit, search and unsend a chat message", async ({ page }) => {
     page.getByRole("button", { name: body + "!", exact: true }),
   ).toBeInViewport({ ratio: 0.9 });
   await openActions(body + "!");
-  await page.getByRole("button", { name: "Unsend", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Delete for everyone", exact: true })
+    .click();
   await page.getByRole("button", { name: "Unsend for both" }).click();
   await expect(page.getByText(body + "!", { exact: true })).toHaveCount(0);
+});
+
+test("photo snaps use the entire screen while ordinary shared photos retain their viewer", async ({
+  page,
+  request,
+}) => {
+  const api = TEST_API_ORIGIN + "/v1";
+  const signIn = await request.post(api + "/auth/demo", {
+    data: { id: actor },
+  });
+  const headers = { Authorization: "Bearer " + (await signIn.json()).token };
+  const upload = async () => {
+    const result = await request.post(api + "/media", {
+      headers,
+      multipart: {
+        file: createReadStream("apps/mobile/assets/portraits/aarav-small.jpg"),
+      },
+    });
+    expect(result.ok()).toBeTruthy();
+    return (await result.json()).id;
+  };
+  const shared = await request.post(api + "/chat/" + peer, {
+    headers,
+    data: {
+      mediaId: await upload(),
+      body: "Synthetic ordinary image",
+      clientId: randomUUID(),
+    },
+  });
+  expect(shared.ok()).toBeTruthy();
+  const snapAnswer = await request.post(api + "/snaps/" + peer, {
+    headers,
+    data: {
+      mediaId: await upload(),
+      caption: "Synthetic fullscreen test",
+      clientId: randomUUID(),
+      seconds: 30,
+      replay: false,
+    },
+  });
+  expect(snapAnswer.ok()).toBeTruthy();
+  const snapId = (await snapAnswer.json()).id;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Women", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Enter as Anaya", exact: true })
+    .click();
+  await expect(page.getByRole("tab", { name: /Discover/ })).toBeVisible();
+  await page.goto("/chat/" + actor);
+  await page.getByTestId("snap-" + snapId).click();
+  const viewer = page.getByTestId("fullscreen-snap");
+  await expect(
+    viewer.getByLabel("Shared photo", { exact: true }),
+  ).toBeVisible();
+  const bounds = (await viewer.boundingBox())!;
+  expect(bounds.width).toBeCloseTo(390, 0);
+  expect(bounds.height).toBeCloseTo(844, 0);
+  await page.getByRole("button", { name: "Close snap", exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  const sharedPhoto = page
+    .getByRole("button", { name: "Expand shared photo", exact: true })
+    .last();
+  await sharedPhoto.click();
+  await expect(page.getByText("Shared photo", { exact: true })).toBeVisible();
+  await expect(viewer).toHaveCount(0);
 });

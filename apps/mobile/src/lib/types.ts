@@ -71,6 +71,7 @@ export type State = {
   features?: {
     gamesV2: boolean;
     conversationTools?: boolean;
+    messageReceipts?: boolean;
     galleryOrder?: boolean;
   };
   me: Person & {

@@ -206,10 +206,8 @@ export function ConversationItem({
           <Pressable
             {...swipe.panHandlers}
             accessibilityRole="button"
-            accessibilityHint={
-              mine ? "Reply to this message" : "Reply or hold to react"
-            }
-            onPress={reply}
+            accessibilityHint={"Open message actions. Swipe right to reply."}
+            onPress={() => onReact?.(m)}
             {...(Platform.OS === "web"
               ? {
                   onContextMenu: (e: any) => {
@@ -250,13 +248,19 @@ export function ConversationItem({
           <Text style={s.small}>This attachment is no longer available.</Text>
         )}
         {m.edited_at && <Text style={s.meta}>Edited</Text>}
-        {!grouped && (
+        {(!grouped || mine) && (
           <Text style={[styles.time, { textAlign: mine ? "right" : "left" }]}>
             {new Date(m.created_at).toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
             })}
-            {mine ? (receipts && m.read_at ? "  ·  Seen" : "  ·  Sent") : ""}
+            {mine
+              ? receipts && m.read_at
+                ? "  ·  Seen"
+                : m.delivered_at || m.read_at
+                  ? "  ·  Delivered"
+                  : "  ·  Sent"
+              : ""}
           </Text>
         )}
       </Animated.View>
@@ -474,7 +478,7 @@ const useStyles = themedStyles(({ C, T }) =>
       borderColor: C.line,
       borderBottomLeftRadius: 6,
     },
-    message: { fontSize: 16, lineHeight: 24, color: C.ink },
+    message: { fontSize: 14, lineHeight: 20, color: C.ink },
     time: { fontSize: 11, lineHeight: 16, color: C.textOnTint, marginTop: 6 },
     snap: {
       flexDirection: "row",

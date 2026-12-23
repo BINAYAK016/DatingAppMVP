@@ -734,6 +734,20 @@ class ApiController {
   ) {
     return interactions.chatPreference(r.actor, uuid.parse(t), b);
   }
+  @Post("v1/chat/:target/receipt") receipt(
+    @Req() r: AuthRequest,
+    @Param("target") t: string,
+    @Body() b: unknown,
+  ) {
+    return interactions.acknowledgeMessages(r.actor, uuid.parse(t), b);
+  }
+  @Post("v1/chat/:target/message-status") messageStatus(
+    @Req() r: AuthRequest,
+    @Param("target") t: string,
+    @Body() b: unknown,
+  ) {
+    return interactions.messageStatus(r.actor, uuid.parse(t), b);
+  }
   @Patch("v1/chat/:target/message") changeMessage(
     @Req() r: AuthRequest,
     @Param("target") t: string,
@@ -763,6 +777,7 @@ class ApiController {
       before,
       beforeId,
       since ? uuid.parse(since) : undefined,
+      r.headers["x-sangai-state"] === "chat",
     );
   }
   @Post("v1/chat/:target") message(

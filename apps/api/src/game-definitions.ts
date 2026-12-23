@@ -1,3 +1,4 @@
+import { extraQuestions, extraSuggestions } from "./game-question-bank";
 export type GameQuestion = {
   id: string;
   q: string;
@@ -276,7 +277,21 @@ const definitions: GameDefinitionV2[] = [
     ],
   },
 ];
-for (const definition of definitions) {
+const expanded = definitions.map((original): GameDefinitionV2 => ({
+  ...original,
+  definitionVersion: 2,
+  questions: [
+    ...original.questions,
+    ...((extraQuestions as Record<string, string[][]>)[original.id] || []).map(
+      ([id, prompt, ...choices]) => question(id, prompt, ...choices),
+    ),
+  ],
+  ...(original.suggestions
+    ? { suggestions: [...original.suggestions, ...extraSuggestions] }
+    : {}),
+}));
+const registry = [...definitions, ...expanded];
+for (const definition of registry) {
   for (const q of definition.questions) {
     for (const option of q.options) Object.freeze(option);
     Object.freeze(q.options);
@@ -287,9 +302,7 @@ for (const definition of definitions) {
   Object.freeze(definition);
 }
 export const gameDefinitionsV2: readonly GameDefinitionV2[] =
-  Object.freeze(definitions);
+  Object.freeze(expanded);
 export function definitionFor(kind: string, version = 1) {
-  return gameDefinitionsV2.find(
-    (d) => d.id === kind && d.definitionVersion === version,
-  );
+  return registry.find((d) => d.id === kind && d.definitionVersion === version);
 }

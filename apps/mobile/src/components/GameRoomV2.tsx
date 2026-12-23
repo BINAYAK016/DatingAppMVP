@@ -119,6 +119,22 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
             game.form.choice === option.id && styles.selected,
           ]}
         >
+          <View
+            style={[
+              styles.choiceLetter,
+              game.form.choice === option.id && { backgroundColor: C.primary },
+            ]}
+          >
+            <Text
+              style={{
+                color: game.form.choice === option.id ? C.white : C.ink,
+                fontSize: 14,
+                fontWeight: "700",
+              }}
+            >
+              {String.fromCharCode(65 + i)}
+            </Text>
+          </View>
           <Text style={styles.optionText}>{option.label}</Text>
           {game.form.choice === option.id && (
             <Icon name="checkmark-circle" color={C.brandTextOnTint} />
@@ -311,23 +327,40 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
           ) : (
             view && (
               <Animated.View style={{ opacity: fade }}>
-                <StepProgress
-                  current={Math.min(view.round + 1, view.total)}
-                  total={view.total}
-                />
-                <Text
-                  style={[
-                    s.small,
-                    {
-                      color: C.brandTextOnTint,
-                      marginTop: 16,
-                      marginBottom: 12,
-                    },
-                  ]}
-                >
-                  ROUND {Math.min(view.round + 1, view.total)} / {view.total}
-                  {seconds !== null ? ` · ${seconds}s left` : ""}
-                </Text>
+                <View style={styles.roundCard}>
+                  <View
+                    style={[
+                      s.row,
+                      { justifyContent: "space-between", marginBottom: 8 },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 36 }}>
+                      {session.definition.emoji}
+                    </Text>
+                    <Text style={[s.label, { color: C.brandTextOnTint }]}>
+                      {seconds !== null
+                        ? seconds + "s"
+                        : "Round " + Math.min(view.round + 1, view.total)}
+                    </Text>
+                  </View>
+                  <StepProgress
+                    current={Math.min(view.round + 1, view.total)}
+                    total={view.total}
+                  />
+                  <Text
+                    style={[
+                      s.small,
+                      {
+                        color: C.brandTextOnTint,
+                        marginTop: 16,
+                        marginBottom: 12,
+                      },
+                    ]}
+                  >
+                    ROUND {Math.min(view.round + 1, view.total)} / {view.total}
+                    {seconds !== null ? ` · ${seconds}s left` : ""}
+                  </Text>
+                </View>
                 {view.phase === "waiting" ? (
                   <Empty
                     icon="hourglass-outline"
@@ -503,7 +536,13 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                         </Text>
                         <View style={{ gap: 10, marginBottom: 20 }}>
                           {session.definition.suggestions
-                            ?.slice(view.round % 3, (view.round % 3) + 3)
+                            ?.filter((_, index, list) =>
+                              [0, 1, 2].some(
+                                (offset) =>
+                                  index ===
+                                  (view.round * 3 + offset) % list.length,
+                              ),
+                            )
                             .map((suggestion) => (
                               <Button
                                 key={suggestion}
@@ -597,6 +636,23 @@ const useStyles = themedStyles(({ C, T }) =>
   StyleSheet.create({
     headline: {
       ...T.type.title,
+      fontSize: 24,
+      lineHeight: 31,
+      marginBottom: 4,
+    },
+    roundCard: {
+      backgroundColor: C.peach,
+      borderRadius: 24,
+      padding: 18,
+      marginBottom: 18,
+    },
+    choiceLetter: {
+      width: 36,
+      height: 36,
+      borderRadius: 12,
+      backgroundColor: C.surface,
+      alignItems: "center",
+      justifyContent: "center",
     },
     pair: {
       marginBottom: 24,
@@ -613,8 +669,8 @@ const useStyles = themedStyles(({ C, T }) =>
     },
     emoji: { fontSize: 42, marginVertical: 8 },
     option: {
-      minHeight: 84,
-      padding: 20,
+      minHeight: 72,
+      padding: 14,
       borderRadius: T.radius.card,
       flexDirection: "row",
       alignItems: "center",
@@ -623,7 +679,7 @@ const useStyles = themedStyles(({ C, T }) =>
       borderColor: "transparent",
     },
     selected: { borderColor: C.primary },
-    optionText: { flex: 1, fontSize: 18, lineHeight: 27, color: C.ink },
+    optionText: { flex: 1, fontSize: 16, lineHeight: 23, color: C.ink },
     notice: {
       backgroundColor: C.peach,
       padding: 16,

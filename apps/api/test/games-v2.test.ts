@@ -153,7 +153,7 @@ test("seven immutable definitions and async invitation require guest consent, no
   const session = await invite(p, "this-or-that");
   assert.equal(session.state, "invited");
   assert.equal(session.version, 2);
-  assert.equal(session.definition_version, 1);
+  assert.equal(session.definition_version, 2);
   // The database creates invitations, while the API timestamps acceptance.
   // Verify each exact lifetime without mixing host clocks or request latency.
   assert.equal(
@@ -217,6 +217,101 @@ test("seven immutable definitions and async invitation require guest consent, no
   assert.equal(note.resource_type, "game");
   assert.match(note.body, /invited/);
   await act(p.host, session.id, "cancel");
+});
+
+test("a replay samples a different deck and the existing session retains its question order", async () => {
+  const p = await pair();
+  const first = await invite(p, "this-or-that");
+  const ids = first.definition.questions.map((q: any) => q.id);
+  assert.equal(new Set(ids).size, 5);
+  await act(p.host, first.id, "cancel");
+  const second = await invite(p, "this-or-that");
+  assert.equal(second.definition.questions.length, 5);
+  assert.ok(second.definition.questions.every((q: any) => !ids.includes(q.id)));
+  const old = await call("/game/" + first.id, p.guest);
+  assert.deepEqual(old.data.definition.questions, first.definition.questions);
+});
+
+test("message delivery and read acknowledgements are recipient-scoped, and deletion is private or mutual", async () => {
+  const p = await pair();
+  await db.query(
+    "UPDATE users SET read_receipts=true WHERE id=ANY($1::uuid[])",
+    [[p.host.id, p.guest.id]],
+  );
+  const sent = await call("/chat/" + p.guest.id, p.host, {
+    body: "Synthetic receipt",
+    clientId: randomUUID(),
+  });
+  assert.equal(sent.status, 201);
+  const id = sent.data.id;
+  const chat = async (who: Player, other: Player) => {
+    const response = await fetch(api + "/chat/" + other.id, {
+      headers: {
+        Authorization: "Bearer " + who.token,
+        "X-Sangai-State": "chat",
+      },
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).timeline.find((m: any) => m.id === id);
+  };
+  const patch = async (who: Player, other: Player, body: unknown) =>
+    fetch(api + "/chat/" + other.id + "/message", {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer " + who.token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await chat(p.guest, p.host)).unread, true);
+  assert.equal((await chat(p.host, p.guest)).delivered_at, null);
+  await call("/chat/" + p.guest.id + "/receipt", p.host, {
+    delivered: [id],
+    seen: [id],
+  });
+  assert.equal((await chat(p.host, p.guest)).read_at, null);
+  assert.equal(
+    (
+      await call("/chat/" + p.host.id + "/receipt", p.guest, {
+        delivered: [id],
+        seen: [],
+      })
+    ).status,
+    201,
+  );
+  let row = await chat(p.host, p.guest);
+  assert.ok(row.delivered_at);
+  assert.equal(row.read_at, null);
+  await call("/chat/" + p.host.id + "/receipt", p.guest, {
+    delivered: [],
+    seen: [id],
+  });
+  assert.ok((await chat(p.host, p.guest)).read_at);
+  await db.query("UPDATE users SET read_receipts=false WHERE id=$1", [
+    p.guest.id,
+  ]);
+  assert.equal((await chat(p.host, p.guest)).read_at, undefined);
+  assert.equal(
+    (await patch(p.guest, p.host, { id, action: "unsend" })).status,
+    400,
+  );
+  assert.equal(
+    (await patch(p.host, p.guest, { id, action: "edit", body: "Edited test" }))
+      .status,
+    200,
+  );
+  assert.equal((await chat(p.guest, p.host)).body, "Edited test");
+  assert.equal(
+    (await patch(p.guest, p.host, { id, action: "hide" })).status,
+    200,
+  );
+  assert.equal(await chat(p.guest, p.host), undefined);
+  assert.equal((await chat(p.host, p.guest)).body, "Edited test");
+  assert.equal(
+    (await patch(p.host, p.guest, { id, action: "unsend" })).status,
+    200,
+  );
+  assert.ok((await chat(p.host, p.guest)).unsent_at);
 });
 
 test("This or That, Would You Rather and Compatibility reveal only jointly locked choices", async () => {
@@ -472,7 +567,7 @@ test("invite/action retries are idempotent, changed payloads conflict and stale 
     clientId: randomUUID(),
     expectedRevision: accepted.revision,
     action: "choice",
-    payload: { questionId: "escape", choiceId: "0" },
+    payload: { questionId: accepted.definition.questions[0].id, choiceId: "0" },
   };
   const first = await call(`/game/${a.data.id}/action`, p.host, request),
     replay = await call(`/game/${a.data.id}/action`, p.host, request);
@@ -483,7 +578,10 @@ test("invite/action retries are idempotent, changed payloads conflict and stale 
     (
       await call(`/game/${a.data.id}/action`, p.host, {
         ...request,
-        payload: { questionId: "escape", choiceId: "1" },
+        payload: {
+          questionId: accepted.definition.questions[0].id,
+          choiceId: "1",
+        },
       })
     ).status,
     409,

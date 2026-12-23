@@ -1,5 +1,11 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { gameDefinitionsV2 } from "../../apps/api/src/game-definitions";
+import {
+  gameDefinitionsV2 as banks,
+  definitionFor,
+} from "../../apps/api/src/game-definitions";
+// Browser fixtures model existing version-one sessions. The real API tests
+// cover newly sampled version-two decks.
+const gameDefinitionsV2 = banks.map((bank) => definitionFor(bank.id, 1)!);
 import type {
   GameDefinitionV2,
   GameSessionV2,
@@ -219,6 +225,7 @@ async function fixture(
           : { csrfToken: "synthetic-browser-session-only" },
       );
     if (path === "/state") return fulfill(route, state);
+    if (path === "/nearby") return fulfill(route, { mine: null, posts: [] });
     if (path === "/matches")
       return fulfill(route, {
         items: state.matches,

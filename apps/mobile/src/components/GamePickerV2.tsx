@@ -298,12 +298,20 @@ export function GamePickerV2({
                       !!catalog.current && { opacity: 0.55 },
                     ]}
                   >
-                    <View style={styles.gameArt}>
-                      <Icon
-                        name={gameIcon(game.category)}
-                        color={C.brandTextOnTint}
-                        size={26}
-                      />
+                    <View
+                      style={[
+                        styles.gameArt,
+                        {
+                          backgroundColor:
+                            game.category === "Make them laugh"
+                              ? C.peach
+                              : game.category === "See if you click"
+                                ? C.lavender
+                                : C.blush,
+                        },
+                      ]}
+                    >
+                      <Text style={styles.smallEmoji}>{game.emoji}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={s.label}>{game.title}</Text>
@@ -368,14 +376,14 @@ const useStyles = themedStyles(({ C, T }) =>
     },
     emoji: { fontSize: 48, textAlign: "center", marginVertical: 24 },
     gameArt: {
-      width: 48,
-      height: 56,
+      width: 62,
+      height: 64,
       borderRadius: 16,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: C.blush,
     },
-    smallEmoji: { fontSize: 26 },
+    smallEmoji: { fontSize: 32 },
     game: {
       flexDirection: "row",
       alignItems: "center",

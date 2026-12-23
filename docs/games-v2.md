@@ -16,7 +16,7 @@ This is an additive beta implementation for two mutually matched adults. It uses
 
 Locked answers are immutable. The mobile screen allows changing the current choice before tapping its lock button. Rapid Fire comparisons use only questions answered by both people, so an incomplete round cannot fabricate ten comparisons. Results describe actual shared/different choices or revealed turns. They do not assign a compatibility percentage or infer safety.
 
-Definitions live in `apps/api/src/game-definitions.ts`, including immutable nested questions/options and explicit `definitionVersion`. Published content must receive a new version rather than editing the existing version. Retain the old registry entries for existing sessions. New sessions currently use definition version 1.
+Definitions live in `apps/api/src/game-definitions.ts`, including immutable nested questions/options and explicit `definitionVersion`. Published content must receive a new version rather than editing the existing version. Retain the old registry entries for existing sessions. New sessions use definition version 2 and randomly select the original number of rounds from expanded banks in `game-question-bank.ts`. The ordered question IDs and shuffled suggestions are saved in the session. Both players receive the same sequence after reconnecting. The selector first uses prompts absent from the pair's preceding session, and existing version-one sessions retain their original content.
 
 ## Authorized routes
 

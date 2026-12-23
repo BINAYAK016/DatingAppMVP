@@ -15,6 +15,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Modal,
+  StatusBar,
   Platform,
   Pressable,
   ScrollView,
@@ -86,6 +87,8 @@ function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const tools = !!st.data?.features?.conversationTools;
+  const receiptEnabled = !!st.data?.features?.messageReceipts;
+  const receiptScope = receiptEnabled ? ("chat" as const) : undefined;
   const liveEnabled = st.live;
   const cursor = useRef<string | null>(null),
     typingAt = useRef(0);
@@ -127,8 +130,14 @@ function ChatScreen({ id }: { id: string }) {
   const [sentViewability] = useState(() => ({
     viewAreaCoveragePercentThreshold: 1,
   }));
+  const visibleMessageIds = useRef(new Set<string>());
+  const ackVisible = useRef<() => void>(() => {});
   const trackVisibleSent = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<any>[] }) => {
+      visibleMessageIds.current = new Set(
+        viewableItems.filter((v) => v.isViewable).map((v) => v.item.id),
+      );
+      ackVisible.current();
       const intent = sentFollow.current;
       if (
         mounted.current &&
@@ -238,12 +247,16 @@ function ChatScreen({ id }: { id: string }) {
           (base?.pageToken
             ? "?since=" + encodeURIComponent(base.pageToken)
             : ""),
+        undefined,
+        "GET",
+        receiptScope,
       );
       if (next.order) {
         const timeline =
           base && mergeHead(base.timeline, next.timeline, next.order);
         if (timeline) next = { ...next, timeline };
-        else next = await request(`/chat/${id}`);
+        else
+          next = await request(`/chat/${id}`, undefined, "GET", receiptScope);
       }
       if (
         !mounted.current ||
@@ -294,7 +307,7 @@ function ChatScreen({ id }: { id: string }) {
       invalidateAccess(e);
       return false;
     }
-  }, [id, request, invalidateAccess, account]);
+  }, [id, request, invalidateAccess, account, receiptScope]);
   useEffect(() => {
     if (!chat?.typing) return;
     const timeout = setTimeout(
@@ -626,6 +639,107 @@ function ChatScreen({ id }: { id: string }) {
         : [],
     [chat, history],
   );
+  const receiptFlight = useRef(false);
+  const acknowledgedDelivery = useRef(new Set<string>());
+  const acknowledgedSeen = useRef(new Set<string>());
+  useEffect(() => {
+    const acknowledge = () => {
+      if (
+        !receiptEnabled ||
+        !focused.current ||
+        !mounted.current ||
+        AppState.currentState !== "active" ||
+        receiptFlight.current
+      )
+        return;
+      const incoming = timeline.filter(
+        (m) => m.type === "message" && m.sender !== account && !m.unsent_at,
+      );
+      const delivered = incoming
+        .filter(
+          (m) => !m.delivered_at && !acknowledgedDelivery.current.has(m.id),
+        )
+        .slice(0, 100)
+        .map((m) => m.id);
+      const seen = incoming
+        .filter(
+          (m) =>
+            m.unread &&
+            visibleMessageIds.current.has(m.id) &&
+            !acknowledgedSeen.current.has(m.id),
+        )
+        .slice(0, 100)
+        .map((m) => m.id);
+      if (!delivered.length && !seen.length) return;
+      receiptFlight.current = true;
+      const generation = accessGeneration.current;
+      let completed = false;
+      void request("/chat/" + id + "/receipt", { delivered, seen })
+        .then(() => {
+          if (generation !== accessGeneration.current || !mounted.current)
+            return;
+          delivered.forEach((key) => acknowledgedDelivery.current.add(key));
+          seen.forEach((key) => {
+            acknowledgedDelivery.current.add(key);
+            acknowledgedSeen.current.add(key);
+          });
+          completed = true;
+        })
+        .catch(invalidateAccess)
+        .finally(() => {
+          receiptFlight.current = false;
+          if (completed) ackVisible.current();
+        });
+    };
+    ackVisible.current = acknowledge;
+    acknowledge();
+    return () => {
+      ackVisible.current = () => {};
+    };
+  }, [timeline, receiptEnabled, id, account, request, invalidateAccess]);
+
+  const historyRef = useRef(history);
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
+  useEffect(() => {
+    if (!receiptEnabled || !chat?.cursor || !historyRef.current.length) return;
+    let alive = true;
+    const generation = accessGeneration.current;
+    const ids = historyRef.current
+      .filter((m) => m.type === "message")
+      .map((m) => m.id);
+    if (!ids.length) return;
+    const refreshHistory = async () => {
+      const current = new Map<string, any>();
+      for (let i = 0; i < ids.length; i += 100) {
+        const values = await request<any[]>("/chat/" + id + "/message-status", {
+          ids: ids.slice(i, i + 100),
+        });
+        if (
+          !alive ||
+          generation !== accessGeneration.current ||
+          !mounted.current
+        )
+          return;
+        for (const row of values) current.set(row.id, row);
+      }
+      const checked = new Set(ids);
+      setHistory((old) =>
+        old.flatMap((m) =>
+          !checked.has(m.id)
+            ? [m]
+            : current.has(m.id)
+              ? [{ ...m, ...current.get(m.id) }]
+              : [],
+        ),
+      );
+    };
+    void refreshHistory().catch(invalidateAccess);
+    return () => {
+      alive = false;
+    };
+  }, [receiptEnabled, chat?.cursor, id, request, invalidateAccess]);
   const matches = search?.trim()
     ? timeline.filter(
         (m) =>
@@ -664,6 +778,9 @@ function ChatScreen({ id }: { id: string }) {
       while (first && hasMore) {
         const result = await request(
           `/chat/${id}?before=${encodeURIComponent(first.created_at)}&beforeId=${first.id}`,
+          undefined,
+          "GET",
+          receiptScope,
         );
         if (
           !mounted.current ||
@@ -703,32 +820,49 @@ function ChatScreen({ id }: { id: string }) {
     }, 100);
     return () => clearTimeout(timer);
   }, [destination, timeline]);
-  const change = async (action: "edit" | "unsend", messageId: string) => {
+  const change = async (
+    action: "edit" | "unsend" | "hide",
+    messageId: string,
+  ) => {
     try {
       await request(
         `/chat/${id}/message`,
-        { id: messageId, action, body: editBody.trim() },
+        action === "edit"
+          ? { id: messageId, action, body: editBody.trim() }
+          : { id: messageId, action },
         "PATCH",
       );
       setEditing(null);
       setReaction(null);
       setReply(null);
+      if (action === "hide") {
+        head.current = null;
+        setChat(
+          (old: any) =>
+            old && {
+              ...old,
+              timeline: old.timeline.filter((m: any) => m.id !== messageId),
+            },
+        );
+      }
       setHistory((old) =>
-        old.map((m) =>
-          m.id === messageId
-            ? action === "unsend"
-              ? { ...m, unsent_at: true, body: "", media_id: null }
-              : { ...m, edited_at: true, body: editBody.trim() }
-            : m.reply_to === messageId
-              ? {
-                  ...m,
-                  reply_body:
-                    action === "unsend"
-                      ? "Message removed"
-                      : editBody.trim().slice(0, 120),
-                }
-              : m,
-        ),
+        old
+          .filter((m) => action !== "hide" || m.id !== messageId)
+          .map((m) =>
+            m.id === messageId
+              ? action === "unsend"
+                ? { ...m, unsent_at: true, body: "", media_id: null }
+                : { ...m, edited_at: true, body: editBody.trim() }
+              : m.reply_to === messageId
+                ? {
+                    ...m,
+                    reply_body:
+                      action !== "edit"
+                        ? "Message removed"
+                        : editBody.trim().slice(0, 120),
+                  }
+                : m,
+          ),
       );
       await load();
     } catch (e: any) {
@@ -1224,6 +1358,17 @@ function ChatScreen({ id }: { id: string }) {
                     }}
                   />
                 )}
+                {receiptEnabled && (
+                  <Button
+                    secondary
+                    compact
+                    title="Delete for me"
+                    onPress={() => {
+                      setEditing({ ...reaction, remove: true, hide: true });
+                      setReaction(null);
+                    }}
+                  />
+                )}
                 {reaction.sender === account && (
                   <>
                     {!reaction.post_id &&
@@ -1243,7 +1388,7 @@ function ChatScreen({ id }: { id: string }) {
                     <Button
                       secondary
                       compact
-                      title="Unsend"
+                      title="Delete for everyone"
                       onPress={() => {
                         setEditing({ ...reaction, remove: true });
                         setReaction(null);
@@ -1258,12 +1403,20 @@ function ChatScreen({ id }: { id: string }) {
         {editing && (
           <BottomSheet
             visible
-            title={editing.remove ? "Unsend this message?" : "Edit message"}
+            title={
+              editing.hide
+                ? "Delete for you?"
+                : editing.remove
+                  ? "Unsend this message?"
+                  : "Edit message"
+            }
             onClose={() => setEditing(null)}
           >
             {editing.remove ? (
               <Text style={s.body}>
-                This removes it for both of you. They may already have seen it.
+                {editing.hide
+                  ? "This removes the message from your conversation."
+                  : "This removes it for both of you. They may already have seen it."}
               </Text>
             ) : (
               <TextInput
@@ -1276,10 +1429,19 @@ function ChatScreen({ id }: { id: string }) {
               />
             )}
             <Button
-              title={editing.remove ? "Unsend for both" : "Save changes"}
+              title={
+                editing.hide
+                  ? "Delete for me"
+                  : editing.remove
+                    ? "Unsend for both"
+                    : "Save changes"
+              }
               disabled={!editing.remove && !editBody.trim()}
               onPress={() =>
-                void change(editing.remove ? "unsend" : "edit", editing.id)
+                void change(
+                  editing.hide ? "hide" : editing.remove ? "unsend" : "edit",
+                  editing.id,
+                )
               }
             />
           </BottomSheet>
@@ -1590,14 +1752,22 @@ function ChatScreen({ id }: { id: string }) {
         visible={!!snap}
         animationType={reducedMotion ? "none" : "fade"}
         onRequestClose={() => void close()}
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        navigationBarTranslucent
       >
-        <SafeAreaView style={styles.snap}>
-          <View style={styles.snapHeader}>
+        <View style={styles.snap} testID="fullscreen-snap">
+          <StatusBar hidden={!!snap} />
+          <SafeAreaView
+            pointerEvents="box-none"
+            edges={["top", "left", "right"]}
+            style={styles.snapHeader}
+          >
             <View style={{ flex: 1 }}>
-              <Text style={s.h2}>
+              <Text style={[s.h2, { color: "white" }]}>
                 {chat?.person.name || "A moment for you"}
               </Text>
-              <Text style={s.small}>
+              <Text style={[s.meta, { color: "white" }]}>
                 {remaining === null ? "Loading…" : `${remaining}s remaining`} ·
                 Screenshots are possible
               </Text>
@@ -1605,9 +1775,10 @@ function ChatScreen({ id }: { id: string }) {
             <IconButton
               name="close"
               label="Close snap"
+              variant="soft"
               onPress={() => void close()}
             />
-          </View>
+          </SafeAreaView>
           {snap && chat && (
             <View style={styles.snapContent}>
               {snap.kind === "video" ? (
@@ -1630,28 +1801,31 @@ function ChatScreen({ id }: { id: string }) {
                 />
               )}
               {!!snap.caption && (
-                <ScrollView style={{ maxHeight: 140, flexGrow: 0 }}>
+                <ScrollView style={styles.snapCaptionArea}>
                   <Text style={styles.snapCaption}>{snap.caption}</Text>
                 </ScrollView>
               )}
             </View>
           )}
-          <Button
-            compact
-            secondary
-            title="Report Snap"
-            onPress={() => {
-              void close();
-              router.push({
-                pathname: "/safety",
-                params: { target: id, context: "chat" },
-              });
-            }}
-          />
-          <Text style={styles.snapHint}>
-            Closing ends this viewing session.
-          </Text>
-        </SafeAreaView>
+          <SafeAreaView
+            edges={["bottom", "left", "right"]}
+            style={styles.snapFooter}
+            pointerEvents="box-none"
+          >
+            <Button
+              compact
+              secondary
+              title="Report Snap"
+              onPress={() => {
+                void close();
+                router.push({
+                  pathname: "/safety",
+                  params: { target: id, context: "chat" },
+                });
+              }}
+            />
+          </SafeAreaView>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -1715,33 +1889,53 @@ const useStyles = themedStyles(({ C }) =>
       borderWidth: 1,
       borderColor: C.controlBorder,
     },
-    snap: { flex: 1, backgroundColor: C.bg, paddingHorizontal: 20 },
+    snap: { flex: 1, backgroundColor: "#09080A" },
     snapHeader: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 2,
       flexDirection: "row",
       alignItems: "center",
-      paddingVertical: 16,
-      gap: 12,
+      paddingHorizontal: 16,
+      paddingBottom: 12,
+      backgroundColor: "#09080A99",
     },
     snapContent: {
-      flex: 1,
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
       justifyContent: "center",
-      gap: 16,
-      overflow: "hidden",
-      borderRadius: 20,
     },
-    snapPhoto: { width: "100%", flex: 1, minHeight: 200, borderRadius: 20 },
+    snapPhoto: { width: "100%", height: "100%" },
+    snapCaptionArea: {
+      position: "absolute",
+      bottom: 90,
+      left: 16,
+      right: 16,
+      maxHeight: 140,
+      backgroundColor: "#09080AA8",
+      borderRadius: 14,
+    },
     snapCaption: {
-      fontSize: 20,
-      color: C.ink,
-      lineHeight: 28,
+      fontSize: 16,
+      color: "white",
+      lineHeight: 22,
       textAlign: "center",
-      paddingVertical: 12,
+      padding: 14,
     },
-    snapHint: {
-      fontSize: 12,
-      color: C.muted,
-      textAlign: "center",
-      paddingVertical: 20,
+    snapFooter: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      alignItems: "flex-end",
+      zIndex: 2,
     },
   }),
 );

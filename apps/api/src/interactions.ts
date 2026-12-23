@@ -155,6 +155,7 @@ export async function changeMessage(
         body: z.string().trim().min(1).max(2000),
       }),
       z.object({ id: uuid, action: z.literal("unsend") }),
+      z.object({ id: uuid, action: z.literal("hide") }),
     ])
     .parse(body);
   await pairTx(actor, target, async (db) => {
@@ -162,18 +163,98 @@ export async function changeMessage(
     const result =
       input.action === "edit"
         ? await db.query(
-            `UPDATE messages SET body=$4,edited_at=now() WHERE id=$1 AND sender=$2 AND recipient=$3 AND unsent_at IS NULL AND post_id IS NULL AND created_at>now()-interval '15 minutes' AND EXISTS(SELECT 1 FROM users WHERE id=$3 AND messages_enabled)`,
+            `UPDATE messages SET body=$4,edited_at=now() WHERE id=$1 AND sender=$2 AND recipient=$3 AND NOT sender_hidden AND unsent_at IS NULL AND post_id IS NULL AND created_at>now()-interval '15 minutes' AND EXISTS(SELECT 1 FROM users WHERE id=$3 AND messages_enabled)`,
             [input.id, actor, target, input.body],
           )
-        : await db.query(
-            `UPDATE messages SET body='',media_id=NULL,post_id=NULL,reply_to=NULL,recipient_reaction=NULL,edited_at=NULL,unsent_at=now() WHERE id=$1 AND sender=$2 AND recipient=$3 AND unsent_at IS NULL`,
-            [input.id, actor, target],
-          );
+        : input.action === "hide"
+          ? await db.query(
+              `UPDATE messages SET sender_hidden=sender_hidden OR sender=$2,recipient_hidden=recipient_hidden OR recipient=$2 WHERE id=$1 AND ((sender=$2 AND recipient=$3) OR (sender=$3 AND recipient=$2))`,
+              [input.id, actor, target],
+            )
+          : await db.query(
+              `UPDATE messages SET body='',media_id=NULL,post_id=NULL,reply_to=NULL,recipient_reaction=NULL,edited_at=NULL,unsent_at=now() WHERE id=$1 AND sender=$2 AND recipient=$3 AND unsent_at IS NULL`,
+              [input.id, actor, target],
+            );
     if (!result.rowCount)
       throw new BadRequestException("This message can no longer be changed.");
   });
   wake(channel(actor, target));
   return { ok: true };
+}
+// The receiving client acknowledges message data, then visible rows. A
+// sender cannot mark their own messages as delivered or seen.
+export async function acknowledgeMessages(
+  actor: string,
+  target: string,
+  body: unknown,
+) {
+  const input = z
+    .object({
+      delivered: z.array(uuid).max(100),
+      seen: z.array(uuid).max(100),
+    })
+    .strict()
+    .parse(body);
+  const ids = [...new Set([...input.delivered, ...input.seen])];
+  const changed = await pairTx(actor, target, async (db) => {
+    await requireMatch(db, actor, target);
+    const delivered = await db.query(
+      `UPDATE messages SET delivered_at=now()
+        WHERE recipient=$1 AND sender=$2 AND id=ANY($3::uuid[])
+          AND NOT recipient_hidden AND unsent_at IS NULL
+          AND delivered_at IS NULL`,
+      [actor, target, ids],
+    );
+    const seen = await db.query(
+      `UPDATE messages SET read_at=now()
+        WHERE recipient=$1 AND sender=$2 AND id=ANY($3::uuid[])
+          AND NOT recipient_hidden AND unsent_at IS NULL AND read_at IS NULL`,
+      [actor, target, input.seen],
+    );
+    const consent =
+      seen.rowCount &&
+      (await one(
+        db,
+        "SELECT bool_and(read_receipts) AS receipts FROM users WHERE id=ANY($1::uuid[])",
+        [[actor, target]],
+      ));
+    return !!delivered.rowCount || !!(seen.rowCount && consent?.receipts);
+  });
+  if (changed) wake(channel(actor, target));
+  return { ok: true };
+}
+
+// Loaded history can predate the current 50-row page. Revalidate its
+// editable message fields when the conversation changes.
+export async function messageStatus(
+  actor: string,
+  target: string,
+  body: unknown,
+) {
+  const input = z
+    .object({ ids: z.array(uuid).max(100) })
+    .strict()
+    .parse(body);
+  return pairTx(actor, target, async (db) => {
+    await requireMatch(db, actor, target);
+    const consent = await one(
+      db,
+      "SELECT bool_and(read_receipts) AS receipts FROM users WHERE id=ANY($1::uuid[])",
+      [[actor, target]],
+    );
+    return rows(
+      db,
+      `SELECT m.id,m.body,m.media_id,m.post_id,m.reply_to,m.unsent_at,m.edited_at,m.delivered_at,
+      CASE WHEN $4::boolean THEN m.read_at END AS read_at,
+      m.recipient_reaction, CASE WHEN orig.unsent_at IS NOT NULL THEN 'Message removed' ELSE left(orig.body,120) END AS reply_body,
+      m.recipient=$1 AND m.read_at IS NULL AND m.unsent_at IS NULL AS unread
+      FROM messages m LEFT JOIN messages orig ON orig.id=m.reply_to
+      AND NOT ((orig.sender=$1 AND orig.sender_hidden) OR (orig.recipient=$1 AND orig.recipient_hidden))
+      WHERE m.id=ANY($3::uuid[]) AND ((m.sender=$1 AND m.recipient=$2 AND NOT m.sender_hidden)
+        OR (m.sender=$2 AND m.recipient=$1 AND NOT m.recipient_hidden))`,
+      [actor, target, input.ids, consent.receipts],
+    );
+  });
 }
 export async function react(actor: string, target: string, body: unknown) {
   const input = z
@@ -212,6 +293,7 @@ export async function conversation(
   before?: string,
   beforeId?: string,
   since?: string,
+  explicitReceipts = false,
 ) {
   let signalReceipt = false;
   const result = await pairTx(actor, target, async (db) => {
@@ -228,7 +310,7 @@ export async function conversation(
       `SELECT t.*,to_char(t.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at FROM (
       SELECT id,created_at,'message' AS type,
         CASE WHEN post_id IS NULL AND reply_to IS NULL THEN xmin::text END AS stamp
-        FROM messages WHERE (sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)
+        FROM messages WHERE (sender=$1 AND recipient=$2 AND NOT sender_hidden) OR (sender=$2 AND recipient=$1 AND NOT recipient_hidden)
       UNION ALL SELECT id,created_at,'snap',NULL FROM snaps WHERE ((sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1)) AND expires_at>now()-interval '7 days'
       UNION ALL SELECT id,created_at,'game',NULL FROM games WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)
       UNION ALL SELECT id,created_at,'plan',NULL FROM plans WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)
@@ -262,8 +344,9 @@ export async function conversation(
        LEFT JOIN messages original ON original.id=m.reply_to AND
        ((original.sender=m.sender AND original.recipient=m.recipient) OR
        (original.sender=m.recipient AND original.recipient=m.sender))
+       AND NOT ((original.sender=$2 AND original.sender_hidden) OR (original.recipient=$2 AND original.recipient_hidden))
        WHERE m.id=ANY($1::uuid[])`,
-          [changed.filter((i) => i.type === "message").map((i) => i.id)],
+          [changed.filter((i) => i.type === "message").map((i) => i.id), actor],
         );
     // Read each kind at most once per page, then replay the exact union order.
     const batches = new Map<string, Map<string, any>>();
@@ -314,6 +397,8 @@ export async function conversation(
           if (value.unread) unread.push(value.id);
         }
         if (!consent.receipts) delete value.read_at;
+        delete value.sender_hidden;
+        delete value.recipient_hidden;
         if (value.post_id) value.sharedPost = shared.get(value.post_id) ?? null;
       } else if (item.type === "game") value = projectGame(value, actor);
       // Preserve the union query's exact ordering key through per-type
@@ -324,10 +409,10 @@ export async function conversation(
         created_at: item.cursor_created_at,
       });
     }
-    signalReceipt = unread.length > 0 && !!consent.receipts;
-    if (unread.length)
+    signalReceipt = !explicitReceipts && unread.length > 0;
+    if (!explicitReceipts && unread.length)
       await db.query(
-        "UPDATE messages SET read_at=now() WHERE recipient=$1 AND sender=$2 AND read_at IS NULL AND id=ANY($3::uuid[])",
+        "UPDATE messages SET read_at=now(),delivered_at=coalesce(delivered_at,now()) WHERE recipient=$1 AND sender=$2 AND read_at IS NULL AND id=ANY($3::uuid[])",
         [actor, target, unread],
       );
     const gameRows = await rows(
@@ -409,7 +494,7 @@ export async function sendMessage(
       p.replyTo &&
       !(await one(
         db,
-        "SELECT 1 FROM messages WHERE id=$1 AND unsent_at IS NULL AND ((sender=$2 AND recipient=$3) OR (recipient=$2 AND sender=$3))",
+        "SELECT 1 FROM messages WHERE id=$1 AND unsent_at IS NULL AND ((sender=$2 AND recipient=$3 AND NOT sender_hidden) OR (recipient=$2 AND sender=$3 AND NOT recipient_hidden))",
         [p.replyTo, actor, target],
       ))
     )
@@ -442,7 +527,12 @@ export async function sendMessage(
     const c = channel(actor, target);
     c.typing.delete(actor);
     wake(c);
-    const { read_at: privateRead, ...sent } = message;
+    const {
+      read_at: privateRead,
+      recipient_hidden: privateHidden,
+      sender_hidden: ownHidden,
+      ...sent
+    } = message;
     return sent;
   });
 }
