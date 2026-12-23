@@ -179,7 +179,8 @@ async function notificationRows(
   return rows(
     db,
     `SELECT n.*,to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at
-    FROM notifications n WHERE n.recipient=$1 AND n.actor<>$1 AND n.kind<>'request'
+    FROM notifications n WHERE n.recipient=$1 AND (n.actor<>$1 OR
+      (n.actor=$1 AND n.kind IN ('daily_likes','daily_discovery'))) AND n.kind<>'request'
       AND ${matchVisibilitySql("$1::uuid", "n.actor")}
       AND ($2::timestamptz IS NULL OR (n.created_at,n.id)<($2::timestamptz,$3::uuid))
     ORDER BY n.created_at DESC,n.id DESC LIMIT $4`,

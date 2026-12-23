@@ -43,10 +43,12 @@ export async function initializeCalls() {
   );
 }
 async function finish(c: Call, state: Status, at = Date.now(), db: DB = pool) {
-  await db.query(
-    "UPDATE call_history SET status=$2,ended_at=to_timestamp($3/1000.0) WHERE id=$1 AND status IN ('ringing','active')",
+  const updated = await db.query(
+    "UPDATE call_history SET status=$2,ended_at=to_timestamp($3/1000.0) WHERE id=$1 AND status IN ('ringing','active') RETURNING id",
     [c.id, state, at],
   );
+  if (state === "missed" && updated.rowCount)
+    await notify(db, c.callee, c.caller, "missed_call", "A match called you and you missed it.");
   c.state = state;
   c.updated = at;
   c.events = [];

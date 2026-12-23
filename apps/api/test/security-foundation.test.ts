@@ -501,6 +501,10 @@ test("push claims are shared, retry boundedly and respect current consent", asyn
     assert.equal(payloads[0].channelId, "default");
     assert.equal(payloads[0].data.kind, "message");
     await db.pool.query(
+      "INSERT INTO call_history(id,caller,callee,mode,status) VALUES($1,$2,$3,'voice','ringing')",
+      [randomUUID(), actor, partner],
+    );
+    await db.pool.query(
       "INSERT INTO notifications(id,recipient,actor,kind,body) VALUES($1,$2,$3,'call','Synthetic call'),($4,$2,$3,'game','Synthetic game')",
       [randomUUID(), partner, actor, randomUUID()],
     );
@@ -567,6 +571,40 @@ test("push claims are shared, retry boundedly and respect current consent", asyn
   } finally {
     globalThis.fetch = originalFetch;
     process.env.ENABLE_PUSH = "false";
+  }
+});
+
+test("daily push reminders respect consent, real allowances and UTC deduplication", async () => {
+  const daily: typeof import("../src/daily-notifications") = require(resolve("dist/daily-notifications.js"));
+  const ids = Array.from({ length: 4 }, () => randomUUID());
+  for (const id of ids)
+    await db.pool.query(
+      "INSERT INTO users(id,email,password_hash,name,birth_date,city,email_verified_at,onboarded_at,push_token) VALUES($1,$2,'synthetic','Synthetic Daily','1995-01-01','Kathmandu',now(),now(),$3)",
+      [id, id + "@example.test", "ExpoPushToken[" + id + "]"],
+    );
+  await db.pool.query("UPDATE users SET notifications=false WHERE id=$1", [ids[2]]);
+  await db.pool.query("UPDATE users SET demo=true WHERE id=$1", [ids[3]]);
+  await db.pool.query("INSERT INTO billing_usage(user_id,day,likes) VALUES($1,(now() AT TIME ZONE 'UTC')::date-1,2)", [ids[0]]);
+  const oldPush = process.env.ENABLE_PUSH, oldBilling = process.env.BILLING_ENABLED;
+  process.env.ENABLE_PUSH = "true";
+  process.env.BILLING_ENABLED = "true";
+  try {
+    await daily.enqueueDailyNotifications();
+    await daily.enqueueDailyNotifications();
+    const found = (await db.pool.query(
+      "SELECT recipient,actor,kind FROM notifications WHERE recipient=ANY($1::uuid[]) AND kind IN ('daily_likes','daily_discovery')",
+      [ids],
+    )).rows;
+    assert.equal(found.length, 2);
+    assert.equal(found.find((n: any) => n.recipient === ids[0])?.kind, "daily_likes");
+    assert.equal(found.find((n: any) => n.recipient === ids[1])?.kind, "daily_discovery");
+    assert.ok(found.every((n: any) => n.actor === n.recipient));
+    assert.equal(await daily.dailyNoticeStillValid("daily_likes", ids[0]), true);
+    await db.pool.query("UPDATE users SET notifications=false WHERE id=$1", [ids[0]]);
+    assert.equal(await daily.dailyNoticeStillValid("daily_likes", ids[0]), false);
+  } finally {
+    if (oldPush === undefined) delete process.env.ENABLE_PUSH; else process.env.ENABLE_PUSH = oldPush;
+    if (oldBilling === undefined) delete process.env.BILLING_ENABLED; else process.env.BILLING_ENABLED = oldBilling;
   }
 });
 

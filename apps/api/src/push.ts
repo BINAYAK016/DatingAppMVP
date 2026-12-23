@@ -1,6 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { matched, one, pool } from "./db";
+import { dailyNoticeStillValid } from "./daily-notifications";
 let running = false;
+const notificationCopy: Record<string, string> = {
+  message: "You have a new message.",
+  snap: "You have a new snap.",
+  match: "You have a new match.",
+  call: "A match is calling you.",
+  missed_call: "You missed a call.",
+  game: "You have a game update or invite.",
+  date: "A match suggested a date.",
+  daily_likes: "Your daily Likes are available again.",
+  daily_discovery: "Your discovery picks are ready.",
+};
 async function settle(
   id: string,
   claim: string,
@@ -45,9 +57,16 @@ export async function dispatchPush() {
       if (!n) break;
       const recipient = await one(
         pool,
-        "SELECT push_token,notifications,suspended,demo FROM users WHERE id=$1",
+        "SELECT push_token,notifications,suspended,paused,demo FROM users WHERE id=$1",
         [n.recipient],
       );
+      const daily = ["daily_likes", "daily_discovery"].includes(n.kind);
+      const eventAllowed = daily
+        ? n.actor === n.recipient && (await dailyNoticeStillValid(n.kind, n.recipient))
+        : n.actor !== n.recipient && (await matched(pool, n.actor, n.recipient));
+      const ringing = n.kind !== "call" || !!(await one(pool,
+        "SELECT 1 FROM call_history WHERE caller=$1 AND callee=$2 AND status='ringing' AND created_at>now()-interval '45 seconds'",
+        [n.actor, n.recipient]));
       const allowed =
         n.kind !== "request" &&
         (!["message", "snap"].includes(n.kind) ||
@@ -60,7 +79,7 @@ export async function dispatchPush() {
         !recipient.demo &&
         recipient.notifications &&
         !recipient.suspended &&
-        (await matched(pool, n.actor, n.recipient));
+        !recipient.paused && eventAllowed && ringing;
       if (!allowed) {
         await settle(n.id, claim, "skipped", "NOT_ALLOWED");
         continue;
@@ -72,10 +91,7 @@ export async function dispatchPush() {
           body: JSON.stringify({
             to: recipient.push_token,
             title: "Sangai",
-            body:
-              n.kind === "call"
-                ? "You have a call update."
-                : "You have a new update.",
+            body: notificationCopy[n.kind] || "You have a new update.",
             data: {
               url: n.kind === "call" ? "/calls" : "/activity",
               kind: n.kind,

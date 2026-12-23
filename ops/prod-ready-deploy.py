@@ -118,6 +118,8 @@ def prepare(snapshot, config, image):
     p.update(DEMO_CATALOG="portraits", BILLING_ENABLED="false", BILLING_MODE="test", BILLING_WEB_ORIGIN="https://" + HOST,
              BILLING_NATIVE_TEST_CHECKOUT="false", STRIPE_SECRET_KEY="", STRIPE_WEBHOOK_SECRET="",
              STRIPE_AUTOMATIC_TAX="false", TRUSTED_PROXY_IPS=",".join(sorted(gateways) + ["127.0.0.1", "::1"]))
+    if os.environ.get("SANGAI_ENABLE_PUSH") == "true":
+        p["ENABLE_PUSH"] = "true"
     escape = lambda values: {k: v.replace("$", "$$") for k, v in values.items()}
     result = {"services": {
         "api": {"image": image, "pull_policy": "never", "environment": escape(p), "restart": "unless-stopped"},

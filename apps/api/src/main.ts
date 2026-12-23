@@ -68,6 +68,7 @@ import { seed } from "./seed";
 import { trustedProxyAddresses } from "./trusted-proxy";
 import { demoConfig, demoUsersPage, resetDemoWorld } from "./demoWorld";
 import { dispatchPush } from "./push";
+import { enqueueDailyNotifications } from "./daily-notifications";
 import { text, uuid } from "./validation";
 import { metricsSnapshot, requestMetrics } from "./observability";
 import * as billing from "./billing";
@@ -1395,6 +1396,10 @@ export async function bootstrap() {
     }
   }, 60000);
   timer.unref();
+  const dailyTick = () => enqueueDailyNotifications().catch(() => console.error("Daily notification scheduling failed"));
+  const dailyTimer = setInterval(dailyTick, 15 * 60 * 1000);
+  dailyTimer.unref();
+  void dailyTick();
   const pushTimer = setInterval(
     () => dispatchPush().catch(() => console.error("Push dispatch failed")),
     15000,
@@ -1405,6 +1410,7 @@ export async function bootstrap() {
   const shutdown = async () => {
     clearInterval(timer);
     clearInterval(pushTimer);
+    clearInterval(dailyTimer);
     clearInterval(callTimer);
     endLive();
     await app.close();

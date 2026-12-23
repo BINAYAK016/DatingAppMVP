@@ -15,14 +15,27 @@ For background device notifications, configure an Expo project ID
 (`EXPO_PUBLIC_EAS_PROJECT_ID` at build time), Android FCM and/or iOS APNs
 credentials for that project, and `ENABLE_PUSH=true` on the API. Rebuild the
 native app, enable push in Profile → Notifications, and grant device permission.
-Demo accounts do not receive remote push. Lock-screen messages are generic.
+Demo accounts do not receive remote push. Lock-screen messages contain only
+generic event descriptions, never private message text. Messages, snaps,
+matches, game invites, date suggestions, incoming calls and missed calls can
+trigger push. Calls take priority and expired ringing alerts are skipped.
+The server also queues at most one daily reminder per opted-in account per UTC
+day. It announces a Like reset only when billing meters Likes and the account
+used Likes yesterday. Otherwise it can remind the user when eligible discovery
+profiles remain. Accounts without eligible profiles receive no discovery reminder.
+
+The guarded EC2 deployment preserves the existing push setting by default.
+Set `SANGAI_ENABLE_PUSH=true` on the deployment command to enable dispatch.
+This does not configure Expo, register devices, or enable browser push.
+Browser push remains unavailable. Do not send provider credentials in chat or
+commit them to Git. Expo acceptance does not confirm device delivery.
 Call pushes open the app; answering requires the app to be open while the call
 is still ringing. Device delivery depends on the platform and network.
 
 Call history is available from Chat. It records incoming, outgoing, missed,
 declined, canceled and completed calls for participants only. Unanswered calls
 expire after 45 seconds. History survives API restarts; media is never recorded.
-Native push, when configured, sends a generic call update. Opening the app is
+Native push, when configured, sends a call update. Opening the app is
 required to answer. This beta does not provide operating-system call ringing
 or guaranteed background delivery.
 
