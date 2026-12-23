@@ -3,7 +3,21 @@
 Matched users can start voice or video calls from chat. Incoming calls appear
 on any signed-in screen while the app is in the foreground. The recipient
 accepts before either client enables its microphone or camera. Calls support
-mute, camera toggle and hang-up.
+mute, camera toggle and hang-up. Voice and video have separate chat buttons.
+An active or outgoing call can be minimized to a bar while navigating the app.
+
+Messages, snaps and game updates can show in-app banners when notifications
+are enabled in Settings. Banners open the relevant conversation or game when
+available. Incoming calls use the call screen. Activity remains available as
+the notification inbox.
+
+For background device notifications, configure an Expo project ID
+(`EXPO_PUBLIC_EAS_PROJECT_ID` at build time), Android FCM and/or iOS APNs
+credentials for that project, and `ENABLE_PUSH=true` on the API. Rebuild the
+native app, enable push in Profile → Notifications, and grant device permission.
+Demo accounts do not receive remote push. Lock-screen messages are generic.
+Call pushes open the app; answering requires the app to be open while the call
+is still ringing. Device delivery depends on the platform and network.
 
 Call history is available from Chat. It records incoming, outgoing, missed,
 declined, canceled and completed calls for participants only. Unanswered calls

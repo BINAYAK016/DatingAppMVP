@@ -29,7 +29,7 @@ export async function dispatchPush() {
       `INSERT INTO push_delivery_claims(notification_id)
        SELECT n.id FROM notifications n WHERE n.push_state='pending' AND n.push_attempts<3 AND n.created_at>now()-interval '1 hour'
        AND NOT EXISTS(SELECT 1 FROM push_delivery_claims c WHERE c.notification_id=n.id)
-       ORDER BY n.created_at,n.id LIMIT 100 ON CONFLICT DO NOTHING`,
+       ORDER BY (n.kind='call') DESC,n.created_at,n.id LIMIT 100 ON CONFLICT DO NOTHING`,
     );
     for (let i = 0; i < 20; i++) {
       const claim = randomUUID();
@@ -37,7 +37,7 @@ export async function dispatchPush() {
         pool,
         `WITH due AS (SELECT n.id FROM notifications n JOIN push_delivery_claims c ON c.notification_id=n.id
          WHERE n.push_state='pending' AND n.push_attempts<3 AND n.created_at>now()-interval '1 hour' AND c.next_attempt_at<=now()
-         AND (c.claimed_until IS NULL OR c.claimed_until<=now()) ORDER BY n.created_at,n.id LIMIT 1 FOR UPDATE OF n,c SKIP LOCKED),
+         AND (c.claimed_until IS NULL OR c.claimed_until<=now()) ORDER BY (n.kind='call') DESC,n.created_at,n.id LIMIT 1 FOR UPDATE OF n,c SKIP LOCKED),
          claimed AS (UPDATE push_delivery_claims c SET claim_id=$1,claimed_until=now()+interval '30 seconds' FROM due WHERE c.notification_id=due.id RETURNING c.notification_id)
          UPDATE notifications n SET push_attempts=push_attempts+1 FROM claimed WHERE n.id=claimed.notification_id RETURNING n.*`,
         [claim],
@@ -72,9 +72,17 @@ export async function dispatchPush() {
           body: JSON.stringify({
             to: recipient.push_token,
             title: "Sangai",
-            body: n.kind === "call" ? "You have a call update." : "You have a new update.",
-            data: { url: n.kind === "call" ? "/calls" : "/activity" },
-            sound: null,
+            body:
+              n.kind === "call"
+                ? "You have a call update."
+                : "You have a new update.",
+            data: {
+              url: n.kind === "call" ? "/calls" : "/activity",
+              kind: n.kind,
+            },
+            channelId: n.kind === "call" ? "calls" : "default",
+            priority: n.kind === "call" ? "high" : "default",
+            sound: "default",
           }),
           signal: AbortSignal.timeout(8000),
         });

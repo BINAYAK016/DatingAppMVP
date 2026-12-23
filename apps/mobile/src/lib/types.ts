@@ -107,6 +107,7 @@ export type State = {
   storiesNextCursor?: { before: string; beforeId: string } | null;
   notifications: {
     id: string;
+    actor?: string | null;
     body: string;
     kind: string;
     read: boolean;

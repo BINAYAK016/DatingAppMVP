@@ -93,8 +93,11 @@ class ApiController {
   @Get("v1/billing") billingStatus(@Req() r: AuthRequest) {
     return billing.billingStatus(r.actor);
   }
-  @Post("v1/calls") startCall(@Req() r: AuthRequest, @Body() b: unknown) {
-    return calls.startCall(r.actor, b);
+  @Post("v1/calls") async startCall(@Req() r: AuthRequest, @Body() b: unknown) {
+    const call = await calls.startCall(r.actor, b);
+    // The transaction has committed; wake the push dispatcher for ringing calls.
+    void dispatchPush().catch(() => console.error("Push dispatch failed"));
+    return call;
   }
   @Get("v1/calls/incoming") incomingCall(@Req() r: AuthRequest, @Query("peer") peer: string) {
     return calls.incomingCall(r.actor, peer);

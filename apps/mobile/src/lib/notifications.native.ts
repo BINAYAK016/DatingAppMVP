@@ -9,11 +9,18 @@ export async function enableDeviceNotifications() {
     throw new Error(
       "Remote push needs your Expo project and APNs/FCM setup. In-app updates work without it; see the beta guide.",
     );
-  if (Platform.OS === "android")
+  if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {
-      name: "Connections",
+      name: "Messages and games",
       importance: Notifications.AndroidImportance.DEFAULT,
     });
+    await Notifications.setNotificationChannelAsync("calls", {
+      name: "Calls",
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: "default",
+      vibrationPattern: [0, 250, 250, 250],
+    });
+  }
   const permission = await Notifications.requestPermissionsAsync();
   if (permission.status !== "granted")
     throw new Error("Notifications are off. Your in-app inbox still works.");

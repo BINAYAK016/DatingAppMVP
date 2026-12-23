@@ -18,6 +18,7 @@ import { Text, View } from "react-native";
 import { AppFrame } from "../components/AppFrame";
 import { NotificationListener } from "../components/NotificationListener";
 import { IncomingCalls } from "../components/IncomingCalls";
+import { ForegroundUpdates } from "../components/ForegroundUpdates";
 import { AuthRecovery } from "../components/AuthRecovery";
 import {
   SafeAreaProvider,
@@ -34,6 +35,7 @@ function Shell() {
   const {
     notice,
     token,
+    sessionKey,
     data,
     ready,
     storageWarning,
@@ -61,7 +63,7 @@ function Shell() {
     <>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
       <NotificationListener />
-      {token && <IncomingCalls key={token} />}
+      <ForegroundUpdates key={sessionKey} />
       <View
         style={{ flex: 1 }}
         aria-hidden={covered}
@@ -179,9 +181,11 @@ export default function Layout() {
       <AppearanceProvider>
         <SafeAreaProvider>
           <Provider>
-            <AppFrame>
-              <Shell />
-            </AppFrame>
+            <IncomingCalls>
+              <AppFrame>
+                <Shell />
+              </AppFrame>
+            </IncomingCalls>
           </Provider>
         </SafeAreaProvider>
       </AppearanceProvider>

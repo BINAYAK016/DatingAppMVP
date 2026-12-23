@@ -1,7 +1,7 @@
 import { watchLive } from "../../lib/live";
 import { mergeHead } from "../../lib/chatPage";
 import { NearbyControl } from "../../components/NearbyControl";
-import { CallControls } from "../../components/CallControls";
+import { CallButtons } from "../../components/IncomingCalls";
 import * as Clipboard from "expo-clipboard";
 import { ChatMedia } from "../../components/ChatMedia";
 import { VoiceNote } from "../../components/VoiceNote";
@@ -926,7 +926,7 @@ function ChatScreen({ id }: { id: string }) {
               </Text>
             </View>
           </Pressable>
-          {chat && <CallControls peer={id} />}
+          {chat && <CallButtons peer={id} name={chat.person.name} />}
           {chat && (
             <IconButton
               name="game-controller-outline"

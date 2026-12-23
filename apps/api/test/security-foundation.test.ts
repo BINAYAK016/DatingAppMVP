@@ -472,14 +472,16 @@ test("push claims are shared, retry boundedly and respect current consent", asyn
   );
   const originalFetch = globalThis.fetch;
   let calls = 0;
+  const payloads: any[] = [];
   process.env.ENABLE_PUSH = "true";
   const modulePath = resolve("dist/push.js");
   const first: typeof import("../src/push") = require(modulePath);
   delete require.cache[require.resolve(modulePath)];
   const second: typeof first = require(modulePath);
   try {
-    globalThis.fetch = async () => {
+    globalThis.fetch = async (_url, init) => {
       calls++;
+      payloads.push(JSON.parse(String(init?.body)));
       await new Promise((done) => setTimeout(done, 80));
       return new Response(JSON.stringify({ data: { status: "ok" } }), {
         status: 200,
@@ -496,6 +498,17 @@ test("push claims are shared, retry boundedly and respect current consent", asyn
       ).rows[0].push_state,
       "accepted",
     );
+    assert.equal(payloads[0].channelId, "default");
+    assert.equal(payloads[0].data.kind, "message");
+    await db.pool.query(
+      "INSERT INTO notifications(id,recipient,actor,kind,body) VALUES($1,$2,$3,'call','Synthetic call'),($4,$2,$3,'game','Synthetic game')",
+      [randomUUID(), partner, actor, randomUUID()],
+    );
+    await first.dispatchPush();
+    assert.equal(payloads[1].data.kind, "call");
+    assert.equal(payloads[1].channelId, "calls");
+    assert.equal(payloads[1].priority, "high");
+    assert.equal(payloads[2].data.kind, "game");
     const failing = randomUUID();
     await db.pool.query(
       "INSERT INTO notifications(id,recipient,actor,kind,body) VALUES($1,$2,$3,'message','Synthetic retry')",

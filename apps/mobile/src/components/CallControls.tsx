@@ -1,8 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useConversationStore } from "../lib/store";
-import { useTheme } from "../theme";
-import { BottomSheet, Button, Icon, IconButton } from "./ui";
+import { Icon } from "./Icon";
+import type { IconName } from "./Icon";
 import { CallVideo } from "./CallVideo";
 import {
   callCandidate,
@@ -29,25 +33,23 @@ export type Call = {
 
 // Incoming calls are hosted above navigation. Media starts only after acceptance.
 export function CallControls({
-  peer,
-  incomingCall,
+  initialCall,
   onDone,
 }: {
-  peer: string;
-  incomingCall?: Call | null;
+  initialCall: Call;
   onDone?: () => void;
 }) {
-  const st = useConversationStore(),
-    { s } = useTheme();
+  const st = useConversationStore();
+  const insets = useSafeAreaInsets();
   const request = st.request,
     toast = st.toast,
     me = st.data?.me.id;
-  const [menu, setMenu] = useState(false),
-    [call, setCall] = useState<Call | null>(incomingCall ?? null);
+  const [call, setCall] = useState<Call | null>(initialCall);
   const [busy, setBusy] = useState(false),
     [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState(true),
     [connected, setConnected] = useState(false);
+  const [minimized, setMinimized] = useState(false);
   const [local, setLocal] = useState<any>(null),
     [remote, setRemote] = useState<any>(null);
   const current = useRef<Call | null>(null),
@@ -66,11 +68,11 @@ export function CallControls({
       if (notify && c) void action(c.id, "end").catch(() => {});
       current.current = null;
       setCall(null);
-      setMenu(false);
       setBusy(false);
       setMuted(false);
       setCamera(true);
       setConnected(false);
+      setMinimized(false);
       setLocal(null);
       setRemote(null);
       onDone?.();
@@ -86,19 +88,6 @@ export function CallControls({
     [action],
   );
 
-  const begin = async (mode: "voice" | "video") => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const next = await request<Call>("/calls", { peer, mode });
-      setMenu(false);
-      setCall(next);
-    } catch (e: any) {
-      st.toast(e.message || "Could not start the call.");
-    } finally {
-      setBusy(false);
-    }
-  };
   const respond = async (accept: boolean) => {
     if (!call || busy) return;
     setBusy(true);
@@ -107,7 +96,7 @@ export function CallControls({
       if (next.unavailable) {
         st.toast(next.unavailable);
         close(false);
-      } else if (accept) setCall(next);
+      } else if (accept) setCall({ ...next, name: call.name });
       else close(false);
     } catch (e: any) {
       st.toast(e.message);
@@ -283,7 +272,7 @@ export function CallControls({
           return;
         }
         if (next.state === "active") {
-          setCall(next);
+          setCall({ ...next, name: call.name });
           return;
         }
       } catch {
@@ -317,184 +306,323 @@ export function CallControls({
   const incoming = call?.state === "ringing" && call.caller !== me;
   return (
     <>
-      {!incomingCall && (
-        <IconButton
-          name="call-outline"
-          label="Voice and video calls"
-          onPress={() => setMenu(true)}
-        />
-      )}
-      <BottomSheet
-        visible={menu}
-        title="Call together"
-        onClose={() => setMenu(false)}
-      >
-        <Text style={[s.body, { marginBottom: 12 }]}>Premium calls · Beta</Text>
-        <Text style={[s.small, { marginBottom: 16 }]}>
-          Both of you need to have this chat open for beta calls.
-        </Text>
-        <Button
-          title="Voice call"
-          disabled={busy}
-          onPress={() => void begin("voice")}
-        />
-        <View style={{ height: 10 }} />
-        <Button
-          title="Video call"
-          disabled={busy}
-          secondary
-          onPress={() => void begin("video")}
-        />
-      </BottomSheet>
-      <Modal
-        visible={!!call}
-        animationType="fade"
-        presentationStyle="fullScreen"
-        onRequestClose={() => close()}
-      >
+      {minimized && call && !incoming && (
         <View
           style={{
-            flex: 1,
-            backgroundColor: "#211e28",
-            padding: 24,
-            justifyContent: "center",
+            position: "absolute",
+            bottom: insets.bottom + 76,
+            left: 18,
+            right: 18,
+            zIndex: 120,
+            alignItems: "center",
           }}
         >
-          {remote && (
-            <View
+          <View
+            style={{
+              maxWidth: 420,
+              width: "100%",
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: "#322633",
+              borderRadius: 24,
+              padding: 10,
+              gap: 10,
+              elevation: 8,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Return to call"
+              onPress={() => setMinimized(false)}
               style={{
-                position: "absolute",
-                top: 50,
-                left: 12,
-                right: 12,
-                bottom: 150,
-                overflow: "hidden",
-                borderRadius: 18,
+                flex: 1,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                padding: 6,
               }}
+            >
+              <Icon
+                name={call.mode === "video" ? "videocam" : "call"}
+                color="#f4c9d7"
+              />
+              <Text style={{ color: "white", flex: 1, fontWeight: "600" }}>
+                {call.name || "Match"} · {connected ? "In call" : "Calling"}
+              </Text>
+              <Icon name="chevron-up" color="white" size={18} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="End call"
+              onPress={() => close()}
+              style={{
+                backgroundColor: "#c83d51",
+                width: 42,
+                height: 42,
+                borderRadius: 21,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="call" color="white" size={20} />
+            </Pressable>
+          </View>
+        </View>
+      )}
+      <Modal
+        visible={!!call && !minimized}
+        animationType="fade"
+        presentationStyle="fullScreen"
+        onRequestClose={() => (incoming ? close() : setMinimized(true))}
+      >
+        <SafeAreaView style={{ flex: 1, backgroundColor: "#211e28" }}>
+          {remote && call?.mode === "video" && (
+            <View
+              style={{ position: "absolute", inset: 0, overflow: "hidden" }}
             >
               <CallVideo stream={remote} />
             </View>
           )}
-          {!connected && call?.state === "active" && (
-            <Text
-              style={{
-                position: "absolute",
-                top: 54,
-                left: 24,
-                color: "white",
-              }}
-            >
-              Connecting media…
-            </Text>
-          )}
-          {local && call?.mode === "video" && camera && (
+          <View
+            style={{
+              flex: 1,
+              justifyContent: "space-between",
+              paddingHorizontal: 22,
+              paddingVertical: 20,
+            }}
+          >
             <View
               style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              {incoming ? (
+                <Text
+                  style={{
+                    color: "#f4c9d7",
+                    fontSize: 13,
+                    fontWeight: "600",
+                    letterSpacing: 1.2,
+                  }}
+                >
+                  SANGAI CALLS
+                </Text>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Minimize call"
+                  onPress={() => setMinimized(true)}
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 22,
+                    backgroundColor: "#493f4c",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icon name="chevron-down" color="white" />
+                </Pressable>
+              )}
+              {call?.deadline && call.state === "active" ? (
+                <CallCountdown deadline={call.deadline} />
+              ) : null}
+            </View>
+            {(!remote || call?.mode === "voice") && (
+              <View style={{ alignItems: "center", gap: 12 }}>
+                <View
+                  style={{
+                    width: 96,
+                    height: 96,
+                    borderRadius: 48,
+                    backgroundColor: "#493441",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: "#f4c9d7",
+                      fontSize: 36,
+                      fontWeight: "600",
+                    }}
+                  >
+                    {(call?.name || "S").slice(0, 1).toUpperCase()}
+                  </Text>
+                </View>
+                <Text
+                  style={{
+                    color: "white",
+                    fontSize: 26,
+                    fontWeight: "600",
+                    textAlign: "center",
+                  }}
+                >
+                  {call?.name || "Match"}
+                </Text>
+                <Text style={{ color: "#d5cbd2", fontSize: 15 }}>
+                  {incoming
+                    ? "Incoming " + call?.mode + " call"
+                    : call?.state === "ringing"
+                      ? "Calling…"
+                      : connected
+                        ? "Connected"
+                        : "Connecting…"}
+                </Text>
+              </View>
+            )}
+            <View style={{ gap: 18, alignItems: "center" }}>
+              {incoming ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "center",
+                    gap: 44,
+                  }}
+                >
+                  <CallButton
+                    icon="call"
+                    label="Decline"
+                    tone="end"
+                    disabled={busy}
+                    onPress={() => void respond(false)}
+                  />
+                  <CallButton
+                    icon={call?.mode === "video" ? "videocam" : "call"}
+                    label="Accept"
+                    tone="accept"
+                    disabled={busy}
+                    onPress={() => void respond(true)}
+                  />
+                </View>
+              ) : (
+                <>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "center",
+                      gap: 22,
+                    }}
+                  >
+                    <CallButton
+                      icon={muted ? "mic-off" : "mic"}
+                      label={muted ? "Unmute" : "Mute"}
+                      selected={muted}
+                      disabled={call?.state !== "active"}
+                      onPress={toggleMute}
+                    />
+                    {call?.mode === "video" && (
+                      <CallButton
+                        icon={camera ? "videocam" : "videocam-off"}
+                        label={camera ? "Camera off" : "Camera on"}
+                        selected={!camera}
+                        disabled={call.state !== "active"}
+                        onPress={toggleCamera}
+                      />
+                    )}
+                    <CallButton
+                      icon="call"
+                      label="End call"
+                      tone="end"
+                      onPress={() => close()}
+                    />
+                  </View>
+                </>
+              )}
+            </View>
+          </View>
+          {local && call?.mode === "video" && camera && (
+            <View
+              pointerEvents="none"
+              style={{
                 position: "absolute",
-                top: 64,
-                right: 24,
+                top: 72,
+                right: 18,
                 width: 100,
                 height: 140,
                 overflow: "hidden",
                 borderRadius: 16,
+                borderWidth: 1,
+                borderColor: "#ffffff60",
               }}
             >
               <CallVideo stream={local} muted />
             </View>
           )}
-          {!remote && (
-            <View style={{ alignItems: "center", gap: 12 }}>
-              <Icon
-                name={
-                  call?.mode === "video" ? "videocam-outline" : "call-outline"
-                }
-                size={42}
-                color="#f4c9d7"
-              />
-              <Text style={{ color: "white", fontSize: 24, fontWeight: "600" }}>
-                {incoming
-                  ? (call?.name || "Match") +
-                    " · Incoming " +
-                    call?.mode +
-                    " call"
-                  : call?.state === "ringing"
-                    ? "Calling…"
-                    : connected
-                      ? "Connected"
-                      : "Connecting…"}
-              </Text>
-              <Text style={{ color: "#d5cbd2" }}>Sangai Calls · Beta</Text>
-            </View>
-          )}
-          <View
-            style={{
-              position: "absolute",
-              bottom: 40,
-              left: 24,
-              right: 24,
-              gap: 12,
-            }}
-          >
-            {incoming ? (
-              <>
-                <Button
-                  title="Accept call"
-                  disabled={busy}
-                  onPress={() => void respond(true)}
-                />
-                <Button
-                  title="Decline"
-                  secondary
-                  disabled={busy}
-                  onPress={() => void respond(false)}
-                />
-              </>
-            ) : (
-              <>
-                {call?.state === "active" && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "center",
-                      gap: 20,
-                    }}
-                  >
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={muted ? "Unmute" : "Mute"}
-                      onPress={toggleMute}
-                    >
-                      <Icon
-                        name={muted ? "mic-off-outline" : "mic-outline"}
-                        size={28}
-                        color="white"
-                      />
-                    </Pressable>
-                    {call.mode === "video" && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          camera ? "Turn camera off" : "Turn camera on"
-                        }
-                        onPress={toggleCamera}
-                      >
-                        <Icon
-                          name={
-                            camera ? "videocam-outline" : "videocam-off-outline"
-                          }
-                          size={28}
-                          color="white"
-                        />
-                      </Pressable>
-                    )}
-                  </View>
-                )}
-                <Button title="End call" onPress={() => close()} />
-              </>
-            )}
-          </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </>
+  );
+}
+
+function CallButton({
+  icon,
+  label,
+  tone,
+  selected,
+  disabled,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  tone?: "end" | "accept";
+  selected?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, selected: !!selected }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        alignItems: "center",
+        gap: 7,
+        opacity: disabled ? 0.5 : pressed ? 0.75 : 1,
+      })}
+    >
+      <View
+        style={{
+          width: 58,
+          height: 58,
+          borderRadius: 29,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor:
+            tone === "end"
+              ? "#c83d51"
+              : tone === "accept"
+                ? "#287c57"
+                : selected
+                  ? "#f4c9d7"
+                  : "#493f4c",
+        }}
+      >
+        <Icon
+          name={icon}
+          size={26}
+          color={selected && !tone ? "#32232d" : "white"}
+        />
+      </View>
+      <Text style={{ color: "#eee5eb", fontSize: 12 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function CallCountdown({ deadline }: { deadline: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+  return (
+    <Text style={{ color: "#d5cbd2", fontSize: 13 }}>
+      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} left
+    </Text>
   );
 }
