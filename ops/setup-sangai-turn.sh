@@ -33,7 +33,7 @@ config=[
  "listening-port=3478", "listening-ip="+private, "relay-ip="+private,
  "external-ip="+public+"/"+private, "realm=sangaidev.duckdns.org",
  "fingerprint", "use-auth-secret", "static-auth-secret="+secret,
- "min-port=49160", "max-port=49259", "total-quota=80",
+ "min-port=49160", "max-port=49259", "total-quota=80", "relay-threads=1",
  "no-cli", "no-tls", "no-dtls", "no-multicast-peers",
  "no-loopback-peers", "no-tcp-relay", "log-file=stdout",
  "pidfile=/tmp/turnserver.pid", "userdb=/tmp/turn.db",
@@ -46,6 +46,7 @@ for network in ("0.0.0.0/8","10.0.0.0/8","100.64.0.0/10","127.0.0.0/8",
 (d/"turnserver.conf").write_text("\n".join(config)+"\n")
 (d/"secret").write_text(secret)
 PY
+sudo -n chown root:root "$dir/turnserver.conf"
 created=false
 changed=false
 backup="$dir/compose.before.json"
@@ -64,15 +65,19 @@ rollback() {
   exit "$status"
 }
 trap rollback EXIT
-docker run -d --name sangai-turn --network host --restart unless-stopped \
-  --read-only --tmpfs /tmp:rw,nosuid,noexec,size=16m --cap-drop ALL \
+docker run -d --name sangai-turn --network host --restart unless-stopped --pids-limit 96 \
+  --read-only --tmpfs /tmp:rw,nosuid,noexec,size=16m --cap-drop ALL --cap-add NET_BIND_SERVICE \
   --security-opt no-new-privileges --user 0:0 --memory 256m --cpus 0.5 \
   --mount "type=bind,src=$dir/turnserver.conf,dst=/run/sangai-turn.conf,readonly" \
-  --entrypoint turnserver "$image" -c /run/sangai-turn.conf >/dev/null
+  --entrypoint /bin/sh "$image" -c 'test -r /run/sangai-turn.conf && exec turnserver -c /run/sangai-turn.conf' >/dev/null
 created=true
-sleep 2
+for i in {1..15}; do
+  [[ -n $(ss -H -lnut 'sport = :3478') ]] && break
+  sleep 1
+done
 [[ $(docker inspect sangai-turn --format '{{.State.Running}}') == true ]] || die "Relay did not start."
-ss -H -lnut 'sport = :3478' | grep -q 3478 || die "Relay listener is not ready."
+if docker logs sangai-turn 2>&1 | grep -q 'Cannot find config file'; then die "Relay configuration was not loaded."; fi
+[[ -n $(ss -H -lnut 'sport = :3478') ]] || die "Relay listener is not ready."
 python3 - "$config" "$dir/secret" <<'PY'
 import json, os, pathlib, sys
 p=pathlib.Path(sys.argv[1]); data=json.loads(p.read_text())
