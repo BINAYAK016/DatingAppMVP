@@ -375,7 +375,7 @@ export function CallControls({
         presentationStyle="fullScreen"
         onRequestClose={() => (incoming ? close() : setMinimized(true))}
       >
-        <SafeAreaView style={{ flex: 1, backgroundColor: "#211e28" }}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: "#1C171B" }}>
           {remote && call?.mode === "video" && (
             <View
               style={{ position: "absolute", inset: 0, overflow: "hidden" }}
@@ -402,7 +402,7 @@ export function CallControls({
                 <Text
                   style={{
                     color: "#f4c9d7",
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: "600",
                     letterSpacing: 1.2,
                   }}
@@ -418,7 +418,7 @@ export function CallControls({
                     width: 44,
                     height: 44,
                     borderRadius: 22,
-                    backgroundColor: "#493f4c",
+                    backgroundColor: "#4D4047",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
@@ -445,7 +445,7 @@ export function CallControls({
                   <Text
                     style={{
                       color: "#f4c9d7",
-                      fontSize: 36,
+                      fontSize: 32,
                       fontWeight: "600",
                     }}
                   >
@@ -455,14 +455,14 @@ export function CallControls({
                 <Text
                   style={{
                     color: "white",
-                    fontSize: 26,
+                    fontSize: 24,
                     fontWeight: "600",
                     textAlign: "center",
                   }}
                 >
                   {call?.name || "Match"}
                 </Text>
-                <Text style={{ color: "#d5cbd2", fontSize: 15 }}>
+                <Text style={{ color: "#d5cbd2", fontSize: 14 }}>
                   {incoming
                     ? "Incoming " + call?.mode + " call"
                     : call?.state === "ringing"
@@ -599,7 +599,7 @@ function CallButton({
                 ? "#287c57"
                 : selected
                   ? "#f4c9d7"
-                  : "#493f4c",
+                  : "#4D4047",
         }}
       >
         <Icon
@@ -621,7 +621,7 @@ function CallCountdown({ deadline }: { deadline: number }) {
   }, []);
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
   return (
-    <Text style={{ color: "#d5cbd2", fontSize: 13 }}>
+    <Text style={{ color: "#d5cbd2", fontSize: 14 }}>
       {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} left
     </Text>
   );

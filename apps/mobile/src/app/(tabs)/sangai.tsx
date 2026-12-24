@@ -114,7 +114,7 @@ function SangaiFeed() {
         refreshing={refreshing}
         onRefresh={() => void refresh()}
         ListHeaderComponent={
-          <View style={{ paddingHorizontal: 14 }}>
+          <View style={{ paddingHorizontal: 16 }}>
             <Header
               title={t("Sangai")}
 
@@ -133,7 +133,7 @@ function SangaiFeed() {
               }
             />
             <View style={[s.row, { gap: 6, marginBottom: 16 }]}>
-              <Icon name="lock-closed-outline" size={13} color={C.muted} />
+              <Icon name="lock-closed-outline" size={16} color={C.muted} />
               <Text style={s.small}>{t("Shared with your matches.")}</Text>
             </View>
             <MatchStrip />
@@ -141,7 +141,7 @@ function SangaiFeed() {
             <NearbyMoments />
             <Text
               accessibilityRole="header"
-              style={[T.type.section, { marginTop: 4, marginBottom: 6 }]}
+              style={[T.type.eyebrow, { marginTop: 8, marginBottom: 8 }]}
             >
               {t("Recent moments")}
             </Text>
@@ -154,11 +154,11 @@ function SangaiFeed() {
               <Skeleton height={180} />
             </View>
           ) : (
-            <View style={{ paddingHorizontal: 14 }}>
+            <View style={{ paddingHorizontal: 16 }}>
               <Empty
                 icon="flower-outline"
-                title="Your moments start here"
-                body="Share a little of your everyday. Moments from you and your matches will appear here."
+                title="No moments yet"
+                body="Post a photo or video for your matches."
               />
               <Button
                 title="Create Post"

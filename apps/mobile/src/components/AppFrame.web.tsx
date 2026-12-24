@@ -59,7 +59,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
             {signedIn ? (
               <>
                 <Text style={[s.small, { marginTop: 8, color: C.textOnTint }]}>
-                  Find your together.
+                  Better, Sangai.
                 </Text>
                 <View
                   role="navigation"
@@ -122,7 +122,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                     {
                       marginTop: 32,
                       fontFamily: T.font.editorial,
-                      fontSize: 28,
+                      fontSize: 24,
                       lineHeight: 34,
                       fontWeight: "400",
                     },
@@ -131,7 +131,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                   Find your together.
                 </Text>
                 <Text style={[s.body, { marginTop: 12, color: C.textOnTint }]}>
-                  Good conversations. Shared moments. Connections at your pace.
+                  Share moments and play games with people you match with.
                 </Text>
               </>
             )}
@@ -179,7 +179,7 @@ const useStyles = themedStyles(({ C }) =>
       flex: 1,
       justifyContent: "center",
       alignItems: "center",
-      backgroundColor: C.peach,
+      backgroundColor: C.surfaceSubtle,
     },
     shell: {
       flex: 1,
@@ -193,7 +193,7 @@ const useStyles = themedStyles(({ C }) =>
     brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     brand: {
       color: C.ink,
-      fontSize: 34,
+      fontSize: 32,
       fontWeight: "600",
       letterSpacing: -1.3,
     },

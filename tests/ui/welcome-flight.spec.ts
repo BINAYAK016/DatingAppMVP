@@ -30,7 +30,7 @@ test("two birds converge once without moving the sign-up action", async ({
   expect(await getStarted.boundingBox()).toEqual(initial);
   await page.screenshot({ path: "artifacts/ui/cranes-joined.png" });
   await getStarted.click();
-  await expect(page.getByText("Make yourself at home")).toBeVisible();
+  await expect(page.getByText("Let’s get started")).toBeVisible();
 });
 
 test("log in is usable during flight and reduced motion shows the final logo immediately", async ({

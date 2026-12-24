@@ -37,7 +37,7 @@ export default function Saved() {
   );
   return (
     <Page>
-      <Header back title="Saved moments" eyebrow="WORTH COMING BACK TO" />
+      <Header back title="Saved moments" />
       {loading ? (
         <View style={{ gap: 16 }}>
           <Skeleton height={260} />
@@ -59,8 +59,8 @@ export default function Saved() {
       ) : (
         <Empty
           icon="bookmark-outline"
-          title="Some moments stay with you"
-          body="Save something you love from Sangai. It stays here while the author shares it with you."
+          title="No saved moments"
+          body="Tap Save on a moment. It stays here while the author shares it with you."
         />
       )}
     </Page>

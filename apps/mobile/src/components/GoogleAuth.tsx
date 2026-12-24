@@ -41,7 +41,7 @@ function loadGoogle() {
         sdkPromise = undefined;
         reject(
           new Error(
-            "Google couldnâ€™t load. Check your connection and try again.",
+            "Google couldn’t load. Check your connection and try again.",
           ),
         );
       }, 15000);
@@ -51,7 +51,7 @@ function loadGoogle() {
         if (api) resolve(api);
         else {
           sdkPromise = undefined;
-          reject(new Error("Google couldnâ€™t load. Please try again."));
+          reject(new Error("Google couldn’t load. Please try again."));
         }
       };
       script.onerror = () => {
@@ -60,7 +60,7 @@ function loadGoogle() {
         sdkPromise = undefined;
         reject(
           new Error(
-            "Google couldnâ€™t load. Check your connection and try again.",
+            "Google couldn’t load. Check your connection and try again.",
           ),
         );
       };
@@ -100,7 +100,7 @@ export function GoogleAuth() {
             if (!active) return;
             if (!response.credential) {
               setError(
-                "Google couldnâ€™t confirm your account. Please try again.",
+                "Google couldn’t confirm your account. Please try again.",
               );
               return;
             }
@@ -156,8 +156,8 @@ export function GoogleAuth() {
               style={[s.small, { textAlign: "center" }]}
             >
               {busy
-                ? "Connecting to your Google accountâ€¦"
-                : "Loading Google sign-inâ€¦"}
+                ? "Connecting to your Google account…"
+                : "Loading Google sign-in…"}
             </Text>
           )}
         </>

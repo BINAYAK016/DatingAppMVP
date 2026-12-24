@@ -517,7 +517,7 @@ export function ChatCamera({
         )}
         {video ? (
           <Text style={css.recording}>
-            ● 0:{String(seconds).padStart(2, "0")}
+            <Icon name="ellipse" size={12} color="#fff"/> 0:{String(seconds).padStart(2, "0")}
           </Text>
         ) : (
           ready &&
@@ -652,7 +652,7 @@ const css = StyleSheet.create({
   note: {
     color: "white",
     textAlign: "center",
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 19,
     textShadowColor: "#000",
     textShadowRadius: 4,
@@ -693,7 +693,7 @@ const css = StyleSheet.create({
     right: -2,
     bottom: -2,
     fontWeight: "700",
-    fontSize: 11,
+    fontSize: 12,
     backgroundColor: "#ffb4ca",
     color: "#431325",
     borderRadius: 9,

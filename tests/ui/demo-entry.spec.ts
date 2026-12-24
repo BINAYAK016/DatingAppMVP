@@ -36,7 +36,7 @@ test("branded entry opens registration, login, and the fictional account picker"
         .click();
       await expect(
         page.getByRole("heading", {
-          name: register ? "Make yourself at home" : "Welcome back",
+          name: register ? "Let’s get started" : "Welcome back",
         }),
       ).toBeVisible();
     }

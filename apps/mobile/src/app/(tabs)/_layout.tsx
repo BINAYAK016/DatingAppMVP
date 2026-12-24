@@ -9,7 +9,7 @@ import { DemoBar } from "../../components/DemoBar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function Layout() {
   const { t } = useAppearance();
-  const { C } = useTheme();
+  const { C,T } = useTheme();
 
   const { ready, token, data, demoMode, sessionKey, unread } = useAccount();
   const insets = useSafeAreaInsets();
@@ -54,7 +54,7 @@ export default function Layout() {
               demoMode && data.me.demo ? 12 : Math.max(insets.bottom, 12),
           },
           tabBarLabelPosition: "below-icon",
-          tabBarItemStyle: { borderRadius: 14, marginHorizontal: 4 },
+          tabBarItemStyle: { borderRadius: T.radius.button, marginHorizontal: 4 },
           tabBarActiveBackgroundColor: "transparent",
           tabBarAllowFontScaling: true,
           // The default navigation Label forces one line. A wrapping Text
@@ -63,9 +63,7 @@ export default function Layout() {
             <Text
               style={{
                 color,
-                fontSize: 12,
-                lineHeight: 16,
-                fontWeight: "600",
+                fontFamily:T.font.strong,fontSize:12,lineHeight:16,
                 textAlign: "center",
                 width: "100%",
                 minWidth: 0,
@@ -94,7 +92,7 @@ export default function Layout() {
             tabBarBadgeStyle: {
               backgroundColor: C.primary,
               color: C.white,
-              fontSize: 10,
+              fontSize: 12,
             },
             tabBarIcon: ({ color, focused }) => (
               <Icon

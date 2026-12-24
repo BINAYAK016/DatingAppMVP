@@ -12,7 +12,6 @@ import {
   Loading,
   Page,
 } from "../components/ui";
-import { LinearGradient } from "expo-linear-gradient";
 import { BrandMark } from "../components/WelcomeBrand";
 import { useBilling } from "../lib/useBilling";
 import { BillingPeriod, planName, selectedPrice } from "../lib/pricing";
@@ -229,15 +228,6 @@ export default function Subscriptions() {
         );
         return (
           <View key={plan} style={[styles.card, premium && styles.premium]}>
-            {premium && (
-              <LinearGradient
-                pointerEvents="none"
-                colors={[C.surface, C.blush]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0.8, y: 0.8 }}
-                style={StyleSheet.absoluteFill}
-              />
-            )}
             <View style={styles.cardHeader}>
               <View style={styles.planDetails}>
                 <View style={[s.row, { gap: 6 }]}>
@@ -402,12 +392,12 @@ const useStyles = themedStyles(({ C, T, s }) =>
       marginBottom: 8,
     },
     back: {
-      width: 40,
+      width: 44,
       minHeight: 44,
       alignItems: "center",
       justifyContent: "center",
     },
-    heading: { ...s.h2, fontWeight: "600", fontSize: 24 },
+    heading: s.title,
     segment: {
       flexDirection: "row",
       padding: 4,
@@ -425,7 +415,7 @@ const useStyles = themedStyles(({ C, T, s }) =>
     segmentText: { ...s.label, color: C.brandTextOnTint, textAlign: "center" },
     selected: { backgroundColor: C.surface, ...T.shadow.card },
     country: {
-      minHeight: 40,
+      minHeight: 44,
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
@@ -437,15 +427,15 @@ const useStyles = themedStyles(({ C, T, s }) =>
       backgroundColor: C.surface,
       borderWidth: 1,
       borderColor: C.line,
-      borderRadius: 20,
+      borderRadius: T.radius.card,
       padding: 16,
-      marginBottom: 10,
+      marginBottom: 16,
       gap: 12,
     },
     premium: {
       overflow: "hidden",
       backgroundColor: C.blush,
-      borderColor: C.primary,
+      borderColor: C.brandTextOnTint,
     },
     cardHeader: {
       flexDirection: "row",
@@ -456,13 +446,7 @@ const useStyles = themedStyles(({ C, T, s }) =>
     },
     planDetails: { flexGrow: 1, gap: 2 },
     priceDetails: { flexGrow: 1, alignItems: "flex-end", gap: 2 },
-    planTitle: {
-      fontFamily: T.font.editorial,
-      color: C.ink,
-      fontSize: 24,
-      lineHeight: 29,
-      fontWeight: "600",
-    },
+    planTitle: s.title,
     priceLine: { textAlign: "right", color: C.ink },
     unit: { ...s.meta, color: C.ink },
     billing: { ...s.meta, textAlign: "right" },
@@ -472,8 +456,8 @@ const useStyles = themedStyles(({ C, T, s }) =>
     feature: { ...s.small, color: C.ink, flexShrink: 1 },
     choose: {
       backgroundColor: C.blush,
-      borderRadius: 14,
-      minHeight: 48,
+      borderRadius: T.radius.button,
+      minHeight: 52,
       paddingHorizontal: 12,
       paddingVertical: 10,
       justifyContent: "center",

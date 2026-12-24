@@ -1,20 +1,15 @@
 import { createContext, useContext } from "react";
-import {
-  Platform,
-  StyleSheet,
-  type TextStyle,
-  type ViewStyle,
-} from "react-native";
+import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
 
 const lightColors = {
   bg: "#FFFBF8",
   ink: "#2C2529",
-  muted: "#7A6D73",
+  muted: "#6F6168",
   line: "#EEE4E3",
-  primary: "#AA536B",
+  primary: "#944259",
   blush: "#F7E6E9",
-  peach: "#F8E9DE",
-  lavender: "#EFEBF5",
+  peach: "#F5EFEC",
+  lavender: "#F5EFEC",
   surface: "#FFFFFF",
   white: "#FFFFFF",
   red: "#A7374B",
@@ -22,19 +17,17 @@ const lightColors = {
   brandTextOnTint: "#944259",
   controlBorder: "#89757D",
   surfaceSubtle: "#F5EFEC",
-  primaryPressed: "#944259",
+  primaryPressed: "#753246",
   focus: "#944259",
   scrim: "#2C252966",
-  accent: "#DB947B",
-  success: "#41624D",
-  successSoft: "#E7EEE7",
-  warning: "#79582D",
-  warningSoft: "#F8E9DE",
+  accent: "#944259",
+  success: "#944259",
+  successSoft: "#F5EFEC",
+  warning: "#944259",
+  warningSoft: "#F5EFEC",
 } as const;
 
-type Palette = { [Key in keyof typeof lightColors]: string } & {
-  welcome: readonly [string, string, string];
-};
+type Palette = { [Key in keyof typeof lightColors]: string };
 const darkColors: Palette = {
   bg: "#1C171B",
   surface: "#292227",
@@ -44,64 +37,53 @@ const darkColors: Palette = {
   primary: "#A74F68",
   blush: "#432A35",
   peach: "#241D20",
-  lavender: "#342D40",
+  lavender: "#31282E",
   white: "#FFFFFF",
   red: "#FF9DAA",
   textOnTint: "#D8C9D0",
   brandTextOnTint: "#FFB2C6",
   controlBorder: "#A28B97",
   surfaceSubtle: "#31282E",
-  primaryPressed: "#944259",
+  primaryPressed: "#753246",
   focus: "#FFB2C6",
   scrim: "#070507AA",
-  accent: "#E4A38E",
-  success: "#ABD7B7",
-  successSoft: "#253B2F",
-  warning: "#EAC491",
-  warningSoft: "#3B3025",
-  welcome: ["#1C171B", "#34232C", "#4B2F3B"],
+  accent: "#FFB2C6",
+  success: "#FFB2C6",
+  successSoft: "#31282E",
+  warning: "#FFB2C6",
+  warningSoft: "#31282E",
 };
 export type ColorMode = "light" | "dark";
 export const ModeContext = createContext<ColorMode>("light");
 
-// Use the device's text face and native weights, including system font scaling.
-const systemFont = Platform.select({
-  web: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-  ios: "System",
-  default: "sans-serif",
-});
-const font = { editorial: systemFont, body: systemFont };
+const font = { editorial: "Lora", body: "Mukta", strong: "MuktaSemiBold" };
 function buildTheme(C: Palette) {
   const type = {
     display: {
-      fontFamily: font.body,
-      fontSize: 28,
-      lineHeight: 34,
-      fontWeight: "700",
-      letterSpacing: -0.55,
+      fontFamily: font.editorial,
+      fontSize: 32,
+      lineHeight: 40,
+      letterSpacing: -0.65,
       color: C.ink,
     },
     title: {
-      fontFamily: font.body,
-      fontSize: 22,
-      lineHeight: 28,
-      fontWeight: "700",
+      fontFamily: font.editorial,
+      fontSize: 24,
+      lineHeight: 32,
       letterSpacing: -0.35,
       color: C.ink,
     },
     section: {
-      fontFamily: font.body,
-      fontSize: 17,
-      lineHeight: 22,
-      fontWeight: "600",
-      letterSpacing: -0.2,
+      fontFamily: font.strong,
+      fontSize: 20,
+      lineHeight: 28,
       color: C.ink,
     },
-    body: { fontFamily: font.body, fontSize: 14, lineHeight: 20, color: C.ink },
+    body: { fontFamily: font.body, fontSize: 16, lineHeight: 24, color: C.ink },
     small: {
       fontFamily: font.body,
-      fontSize: 13,
-      lineHeight: 18,
+      fontSize: 14,
+      lineHeight: 20,
       color: C.textOnTint,
     },
     meta: {
@@ -111,22 +93,19 @@ function buildTheme(C: Palette) {
       color: C.textOnTint,
     },
     label: {
-      fontFamily: font.body,
-      fontSize: 14,
-      lineHeight: 19,
-      fontWeight: "600",
+      fontFamily: font.strong,
+      fontSize: 16,
+      lineHeight: 24,
       color: C.ink,
     },
     eyebrow: {
-      fontFamily: font.body,
-      fontSize: 11,
+      fontFamily: font.strong,
+      fontSize: 12,
       lineHeight: 16,
-      fontWeight: "600",
-      letterSpacing: 1.5,
+      letterSpacing: 1,
       color: C.brandTextOnTint,
     },
   } satisfies Record<string, TextStyle>;
-
   const T = {
     font,
     type,
@@ -135,17 +114,17 @@ function buildTheme(C: Palette) {
       sm: 8,
       md: 12,
       lg: 16,
-      page: 20,
+      page: 16,
       xl: 24,
       xxl: 32,
       section: 40,
       hero: 48,
     },
     radius: {
-      input: 14,
+      input: 16,
       button: 16,
-      card: 22,
-      media: 28,
+      card: 20,
+      media: 20,
       sheet: 28,
       pill: 999,
     },
@@ -181,7 +160,7 @@ function buildTheme(C: Palette) {
       alignItems: "center",
       gap: 12,
       minHeight: 48,
-      marginBottom: 20,
+      marginBottom: 24,
     },
     eyebrow: { ...T.type.eyebrow, marginBottom: 8 },
     title: T.type.title,
@@ -192,15 +171,14 @@ function buildTheme(C: Palette) {
     caption: T.type.small,
     meta: T.type.meta,
     label: T.type.label,
-    row: { flexDirection: "row", alignItems: "center", gap: 10 },
+    row: { flexDirection: "row", alignItems: "center", gap: 8 },
     wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     card: {
-      ...T.shadow.card,
       backgroundColor: C.surface,
       borderRadius: T.radius.card,
       borderWidth: 1,
       borderColor: C.line,
-      padding: 20,
+      padding: 16,
       marginBottom: 16,
     },
     button: {
@@ -209,7 +187,7 @@ function buildTheme(C: Palette) {
       borderWidth: 1,
       borderColor: C.primary,
       minHeight: 52,
-      paddingHorizontal: 20,
+      paddingHorizontal: 16,
       paddingVertical: 13,
       flexDirection: "row",
       justifyContent: "center",
@@ -217,10 +195,7 @@ function buildTheme(C: Palette) {
       gap: 8,
     },
     buttonText: {
-      fontFamily: T.font.body,
-      fontSize: 14,
-      lineHeight: 20,
-      fontWeight: "600",
+      ...T.type.label,
       color: C.white,
       flexShrink: 1,
       textAlign: "center",
@@ -228,18 +203,16 @@ function buildTheme(C: Palette) {
     secondary: { backgroundColor: C.surface, borderColor: C.controlBorder },
     chip: {
       backgroundColor: C.lavender,
-      paddingHorizontal: 14,
+      paddingHorizontal: 16,
       paddingVertical: 8,
       borderRadius: T.radius.pill,
       alignSelf: "flex-start",
       maxWidth: "100%",
     },
     chipText: {
-      fontFamily: T.font.body,
-      fontSize: 13,
-      lineHeight: 19,
+      ...T.type.small,
+      fontFamily: font.strong,
       color: C.ink,
-      fontWeight: "500",
       flexShrink: 1,
     },
     input: {
@@ -255,6 +228,7 @@ function buildTheme(C: Palette) {
       lineHeight: 24,
       minWidth: 0,
     },
+    chipPressed: { backgroundColor: C.blush },
     iconButton: {
       height: 44,
       width: 44,
@@ -310,7 +284,7 @@ function buildTheme(C: Palette) {
     heroInitial: { fontWeight: "700", fontSize: 140, color: "#FFFFFF99" },
     tag: {
       ...T.type.eyebrow,
-      fontSize: 10,
+      fontSize: 12,
       letterSpacing: 0.8,
       backgroundColor: C.blush,
       paddingHorizontal: 10,
@@ -320,7 +294,7 @@ function buildTheme(C: Palette) {
     },
     note: {
       padding: 16,
-      borderRadius: 18,
+      borderRadius: T.radius.button,
       backgroundColor: C.lavender,
       marginVertical: 12,
     },
@@ -332,7 +306,6 @@ function buildTheme(C: Palette) {
 const themes = {
   light: buildTheme({
     ...lightColors,
-    welcome: ["#FFF9F6", "#FBE2DF", "#EAB5BA"],
   }),
   dark: buildTheme(darkColors),
 };

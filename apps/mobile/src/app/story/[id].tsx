@@ -16,7 +16,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useStore } from "../../lib/store";
@@ -212,11 +211,7 @@ export default function Story() {
               onEnd={advance}
               onSkip={advance}
             >
-              <LinearGradient
-                colors={[C.peach, C.blush, C.lavender]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.textMoment}
+              <View style={[styles.textMoment,{backgroundColor:C.blush}]}
               >
                 <ScrollView
                   onTouchStart={() => setReading(true)}
@@ -227,7 +222,7 @@ export default function Story() {
                 >
                   <Text style={styles.quote}>{story.body}</Text>
                 </ScrollView>
-              </LinearGradient>
+              </View>
             </StoryPlayer>
             <View
               pointerEvents={ready && active ? "box-none" : "none"}
@@ -394,7 +389,7 @@ const useStyles = themedStyles(({ C, T }) =>
       right: 0,
       maxHeight: "30%",
       flexGrow: 0,
-      backgroundColor: "rgba(255,251,248,0.94)",
+      backgroundColor: C.surface,
     },
     captionText: { fontSize: 16, lineHeight: 24, color: C.ink },
     textMoment: { flex: 1 },

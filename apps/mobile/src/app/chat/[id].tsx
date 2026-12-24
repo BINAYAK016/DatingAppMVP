@@ -1075,7 +1075,7 @@ function ChatScreen({ id }: { id: string }) {
                 <Text
                   style={[
                     s.meta,
-                    { alignSelf: "center", color: C.primary, padding: 8 },
+                    { alignSelf: "center", color: C.brandTextOnTint, padding: 8 },
                   ]}
                 >
                   New messages
@@ -1083,9 +1083,9 @@ function ChatScreen({ id }: { id: string }) {
               )}
               {matches[found]?.id === item.id && (
                 <Text
-                  style={[s.meta, { color: C.primary, alignSelf: "center" }]}
+                  style={[s.meta, { color: C.brandTextOnTint, alignSelf: "center" }]}
                 >
-                  Search result ↓
+                  Search result <Icon name="arrow-down" size={16} color={C.brandTextOnTint}/>
                 </Text>
               )}
               <ConversationItem
@@ -1450,7 +1450,7 @@ function ChatScreen({ id }: { id: string }) {
         )}
         {newItems && (
           <Button
-            title="New messages ↓"
+            title="New messages" icon="arrow-down"
             compact
             secondary
             onPress={() => {

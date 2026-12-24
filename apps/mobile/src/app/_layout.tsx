@@ -1,3 +1,5 @@
+import { useFonts } from "expo-font";
+import { BrandMark } from "../components/WelcomeBrand";
 import { useTheme } from "../theme";
 import {
   AppearanceProvider,
@@ -130,8 +132,8 @@ function Shell() {
           style={{
             position: "absolute",
             bottom: insets.bottom + 20,
-            left: 20,
-            right: 20,
+            left: 16,
+            right: 16,
             padding: 16,
             borderRadius: 16,
             backgroundColor: C.peach,
@@ -139,7 +141,7 @@ function Shell() {
             gap: 12,
           }}
         >
-          <Text accessibilityRole="alert" style={{ color: C.ink }}>
+          <Text accessibilityRole="alert" style={s.body}>
             Signed out here. This device could not clear the saved sign-in.
             Retry before closing the app.
           </Text>
@@ -155,8 +157,8 @@ function Shell() {
           style={{
             position: "absolute",
             bottom: insets.bottom + 82,
-            left: 20,
-            right: 20,
+            left: 16,
+            right: 16,
             padding: 16,
             borderRadius: T.radius.card,
             backgroundColor: C.primary,
@@ -164,10 +166,7 @@ function Shell() {
             zIndex: 100,
           }}
         >
-          <Text
-            accessibilityRole="alert"
-            style={{ color: "white", fontSize: 14, lineHeight: 21 }}
-          >
+          <Text accessibilityRole="alert" style={[s.small, { color: C.white }]}>
             {humanMessage(notice)}
           </Text>
         </View>
@@ -176,6 +175,25 @@ function Shell() {
   );
 }
 export default function Layout() {
+  const [loaded, error] = useFonts({
+    Lora: require("../../assets/fonts/Lora.ttf"),
+    Mukta: require("../../assets/fonts/Mukta-Regular.ttf"),
+    MuktaSemiBold: require("../../assets/fonts/Mukta-SemiBold.ttf"),
+  });
+  if (!loaded && !error)
+    return (
+      <View
+        accessibilityLabel="Loading Sangai"
+        style={{
+          flex: 1,
+          backgroundColor: "#FFFBF8",
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
+        <BrandMark width={80} />
+      </View>
+    );
   return (
     <GestureRoot>
       <AppearanceProvider>

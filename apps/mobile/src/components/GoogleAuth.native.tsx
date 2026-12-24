@@ -47,7 +47,7 @@ export function GoogleAuth() {
             if (!isSuccessResponse(result)) return;
             if (!result.data.idToken)
               throw new Error(
-                "Google couldnâ€™t confirm your account. Please try again or use email.",
+                "Google couldn’t confirm your account. Please try again or use email.",
               );
             await signIn("/auth/google", { idToken: result.data.idToken });
           } catch (e) {
@@ -58,7 +58,7 @@ export function GoogleAuth() {
                 : isErrorWithCode(e) && e.code === statusCodes.IN_PROGRESS
                   ? "Google sign-in is already open. Finish that window to continue."
                   : isErrorWithCode(e)
-                    ? "Google sign-in couldnâ€™t finish. Please try again or use email."
+                    ? "Google sign-in couldn’t finish. Please try again or use email."
                     : authMessage(e),
             );
           } finally {
@@ -72,8 +72,8 @@ export function GoogleAuth() {
           style={[s.small, { textAlign: "center" }]}
         >
           {busy
-            ? "Connecting to your Google accountâ€¦"
-            : "Checking Google sign-inâ€¦"}
+            ? "Connecting to your Google account…"
+            : "Checking Google sign-in…"}
         </Text>
       )}
       {!!error && (

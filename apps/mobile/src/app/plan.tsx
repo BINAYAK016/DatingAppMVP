@@ -144,7 +144,6 @@ export default function Plan() {
       <Header
         back
         title="Plan a Date"
-        eyebrow="FROM A HELLO TO A PLAN"
         action={<View />}
       />
       <StepProgress current={step + 1} total={3} />

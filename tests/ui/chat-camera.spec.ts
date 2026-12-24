@@ -372,10 +372,10 @@ test("retry, edit, search and unsend a chat message", async ({ page }) => {
   await page.getByRole("button", { name: "Search conversation" }).click();
   await page.getByLabel("Search messages").fill(body);
   await expect(page.getByText("1/1", { exact: true })).toBeVisible();
-  await expect(page.getByText("Search result ↓")).toBeInViewport();
+  await expect(page.getByText("Search result")).toBeInViewport();
   await page.getByLabel("Close search").click();
   await expect(page.getByLabel("Search messages")).toHaveCount(0);
-  await expect(page.getByText("Search result ↓")).toHaveCount(0);
+  await expect(page.getByText("Search result")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: body + "!", exact: true }),
   ).toBeInViewport({ ratio: 0.9 });

@@ -146,7 +146,7 @@ export default function Welcome() {
         hint={
           mode === "register" && password.length
             ? password.length >= 10
-              ? "✓ Length requirement met"
+              ? "Length requirement met"
               : `${10 - password.length} more characters needed`
             : undefined
         }
@@ -250,12 +250,12 @@ export default function Welcome() {
         ? "wink"
         : "hello";
   const line = privateFocus
-    ? "No peeking, promise!"
+    ? "Use at least 10 characters."
     : accepted
-      ? "High five! Ready when you are."
+      ? "Ready to create your account."
       : mood === "wink"
-        ? "Nice to meet you!"
-        : "One little hello can start something big.";
+        ? "We’ll send a code to this email."
+        : "Use an email you can check now.";
   return (
     <>
       {mode === "register" ? (
@@ -273,7 +273,7 @@ export default function Welcome() {
           {accountFields}
         </SignupScene>
       ) : (
-        <Page padding={mode === "welcome" ? 0 : 20}>
+        <Page padding={mode === "welcome" ? 0 : 16}>
           {mode === "welcome" ? (
             <WelcomeBrand
               onRegister={() => setMode("register")}

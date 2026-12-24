@@ -203,13 +203,11 @@ export default function SubscriptionPreview() {
     </Page>
   );
 }
-const useStyles = themedStyles(({ C }) =>
+const useStyles = themedStyles(({ C,T }) =>
   StyleSheet.create({
-    summary: { backgroundColor: C.blush, padding: 24, borderRadius: 28 },
+    summary: { backgroundColor: C.blush, padding: 24, borderRadius: T.radius.card },
     price: {
-      fontSize: 34,
-      lineHeight: 44,
-      fontWeight: "600",
+      ...T.type.display,
       color: C.ink,
       marginVertical: 16,
     },

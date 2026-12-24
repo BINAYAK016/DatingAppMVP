@@ -120,7 +120,7 @@ test("two matches explicitly become ready, invite, accept and reveal a live game
     await page
       .getByRole("button", { name: "Lock in my choices", exact: true })
       .click();
-    await expect(guest.getByText("Your match ✓", { exact: true })).toHaveCount(
+    await expect(guest.getByText("Your match’s pick", { exact: true })).toHaveCount(
       0,
     );
     for (const [index, option] of options.entries()) {

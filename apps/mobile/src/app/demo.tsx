@@ -129,7 +129,7 @@ function DemoSelector() {
             onExplore={() => router.setParams({ profiles: "1" })}
           />
         )}
-        <View style={{ padding: 20 }}>
+        <View style={{ padding: 16 }}>
           <Header title="Sangai Beta" eyebrow="DEMO MODE" action={<View />} />
           <Text style={[s.body, { marginBottom: 6 }]}>
             Explore with a fictional profile.
@@ -142,18 +142,16 @@ function DemoSelector() {
               s.small,
               {
                 color: C.textOnTint,
-                fontSize: 13,
-                lineHeight: 18,
+                fontSize: 14,
+                lineHeight: 20,
                 padding: 12,
                 backgroundColor: C.lavender,
-                borderRadius: 14,
+                borderRadius: 16,
                 marginBottom: 16,
               },
             ]}
           >
-            Demo accounts are shared. Other testers can see their activity or
-            reset the demo world. Use fictional messages, photos and profile
-            details.
+            Demo accounts are shared. Other testers can see or reset activity. Use fictional messages, photos and profile details.
           </Text>
           <View style={{ marginBottom: 24 }}>
             <Button

@@ -76,7 +76,6 @@ function MyMoments() {
             <Header
               back
               title="My moments"
-              eyebrow="YOUR EVERYDAY"
               action={
                 <IconButton
                   name="add"
@@ -96,8 +95,8 @@ function MyMoments() {
         ListEmptyComponent={
           !loading && !error ? (
             <Empty
-              title="A little moment goes a long way"
-              body="Your posts will appear here. Only your current mutual matches can see them when sharing is on."
+              title="No moments yet"
+              body="Only your current matches can see moments you share."
             />
           ) : null
         }

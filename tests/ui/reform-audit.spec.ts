@@ -295,19 +295,19 @@ for (const viewport of [
       await capture(
         "reset-email",
         "/reset-password",
-        "Find your way back",
+        "Enter your email",
         out,
       );
       await capture(
         "reset-code",
         "/reset-password",
-        "Find your way back",
+        "Enter your email",
         out,
         async () => {
           await fill(page, "Email", "synthetic-audit@example.test");
           await click(page, "Send reset code");
           await expect(
-            page.getByText("A fresh start", { exact: true }),
+            page.getByText("Set a new password", { exact: true }),
           ).toBeVisible();
         },
       );
@@ -759,7 +759,7 @@ for (const viewport of [
             ],
             reveals: [
               {
-                title: "A shared moment",
+                title: "Moment",
                 body: "Synthetic answer revealed after both players completed the game.",
               },
             ],

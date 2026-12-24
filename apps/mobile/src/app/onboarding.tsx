@@ -222,13 +222,13 @@ function Setup() {
     privateFocus
       ? "No peeking, promise!"
       : draft.adult
-        ? "High five!"
+        ? "Your date of birth stays private."
         : draft.name.trim()
           ? "Nice to meet you!"
           : "Let’s start with a hello.",
-    me.avatar_id ? "Look at you!" : "Let’s put a face to that name.",
+    me.avatar_id ? "Profile photo saved." : "Choose a clear photo of yourself.",
     draft.interests.length
-      ? "Ooh, nice pick!"
+      ? "Choose the interests you want to share."
       : draft.intent
         ? "What else makes you smile?"
         : "What makes your heart tick?",
@@ -236,7 +236,7 @@ function Setup() {
     finished
       ? "You’re ready to discover!"
       : draft.prompt.trim()
-        ? "Now that’s a conversation starter!"
+        ? "Here’s how your answer looks to a match."
         : "Give your match a way to say hello.",
   ];
   const save = () =>

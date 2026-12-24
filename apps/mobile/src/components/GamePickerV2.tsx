@@ -13,7 +13,7 @@ import {
 } from "../lib/gameDrafts";
 import { BottomSheet, Button, Chip, Empty, Skeleton } from "./ui";
 
-import { GameTile, Mascot, liveGame, Twins } from "./GamePieces";
+import { GameTile, GameArt, liveGame, Twins } from "./GamePieces";
 type InviteDraft = { kind: string; clientId: string; pack?: string };
 export function GamePickerV2({
   target,
@@ -193,7 +193,7 @@ export function GamePickerV2({
           ) : selected ? (
             <>
               <View style={{ marginVertical: 24, alignItems: "center" }}>
-                <Mascot kind={selected.id} />
+                <GameArt kind={selected.id} />
               </View>
               <Text
                 accessibilityRole="header"
@@ -281,13 +281,10 @@ export function GamePickerV2({
                   />
                 </View>
               )}
-              <Text accessibilityRole="header" style={s.h2}>
-                {category || "Play Anytime"}
-              </Text>
-              <Text style={[s.body, { marginTop: 6, marginBottom: 16 }]}>
+              <Text style={[s.small, { marginBottom: 16 }]}>
                 {together
                   ? "Both here? Pick a game for two."
-                  : "Five minutes or all evening. Take turns at your own pace."}
+                  : "Start now. Your match can play later."}
               </Text>
               <ScrollView
                 horizontal
@@ -365,10 +362,8 @@ export function GamePickerV2({
 const useStyles = themedStyles(({ C, T }) =>
   StyleSheet.create({
     pair: {
-      marginBottom: 24,
-      padding: 14,
-      borderRadius: 18,
-      backgroundColor: C.peach,
+      marginBottom: 8,
+      paddingVertical: 4,
     },
     notice: {
       backgroundColor: C.lavender,

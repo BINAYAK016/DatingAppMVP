@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useTheme } from "../theme";
 import { useStore } from "../lib/store";
-import { Page, Header, Button, BottomSheet } from "../components/ui";
+import { Page, Header, Button, BottomSheet, Empty } from "../components/ui";
 import { PostCard } from "../components/PostCard";
 export default function Recaps() {
   const st = useStore(),
@@ -43,16 +43,21 @@ export default function Recaps() {
   return (
     <Page>
       <Header title={mine ? "Your weekly recaps" : "Weekly recaps"} back />
-      <Text style={[s.body, { marginVertical: 18 }]}>
+      <Text style={[s.small, { marginBottom: 16 }]}>
         Up to five moments from each completed week, Monday to Sunday in UTC.
         Your recaps start private.
       </Text>
       {!!error && <Text style={s.danger}>{error}</Text>}
       {!items.length && !error && (
-        <Text style={s.body}>
-          Your first recap appears after a completed week with moments to
-          remember.
-        </Text>
+        <Empty
+          icon="calendar-outline"
+          title="No recaps yet"
+          body={
+            mine
+              ? "Post a moment this week to see it here next Monday."
+              : "Recaps shared with you will appear here."
+          }
+        />
       )}
       {items.map((r) => (
         <View
@@ -74,12 +79,13 @@ export default function Recaps() {
                 title={
                   r.shared ? "Make recap private" : "Share recap with matches"
                 }
-                secondary
                 disabled={busy}
                 onPress={() => void change(r.id, { shared: !r.shared })}
               />
               <Button
                 title="Delete recap"
+                icon="trash-outline"
+                compact
                 secondary
                 disabled={busy}
                 onPress={() => setDeleting(r.id)}

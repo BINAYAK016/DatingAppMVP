@@ -1,13 +1,13 @@
 :root {
   color-scheme: light;
-  --sangai-canvas: #f8e9de;
+  --sangai-canvas: #f5efec;
   --sangai-ink: #2c2529;
   --sangai-focus: #944259;
   --sangai-selection: #f7e6e9;
 }
 :root[data-appearance="dark"] {
   color-scheme: dark;
-  --sangai-canvas: #241d20;
+  --sangai-canvas: #1c171b;
   --sangai-ink: #f9eff1;
   --sangai-focus: #ffb2c6;
   --sangai-selection: #432a35;
@@ -35,6 +35,8 @@ html:has([data-testid="discovery-surface"]) {
   color: var(--sangai-ink);
   background: var(--sangai-selection);
 }
+/* Sheet titles receive programmatic focus for announcements. Keep the ring on controls. */
+:is(h1,h2,h3,h4,h5,h6,[role="heading"])[tabindex="-1"]:focus { outline:none; }
 button:focus-visible,
 a:focus-visible,
 [role="button"]:focus-visible,
@@ -42,7 +44,7 @@ a:focus-visible,
 [role="checkbox"]:focus-visible,
 [role="radio"]:focus-visible,
 [role="switch"]:focus-visible,
-[tabindex]:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {

@@ -45,7 +45,7 @@ type Setting =
 
 export default function Profile() {
   const { t, nepali, changeLanguage } = useAppearance();
-  const { C, T, s } = useTheme();
+  const { C, s } = useTheme();
   const styles = useStyles();
 
   const st = useAccount();
@@ -130,15 +130,7 @@ export default function Profile() {
           <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
             <Text
               accessibilityRole="header"
-              style={[
-                s.h2,
-                {
-                  fontFamily: T.font.body,
-                  fontSize: 21,
-                  lineHeight: 27,
-                  fontWeight: "600",
-                },
-              ]}
+              style={s.title}
             >
               {me.name}, {me.age}
             </Text>
@@ -229,9 +221,6 @@ export default function Profile() {
           </Pressable>
         )}
         <View style={s.card}>
-          <Text style={[s.meta, { marginBottom: 8 }]}>
-            YOUR PROFILE AT A GLANCE
-          </Text>
           <View style={[s.row, { marginBottom: 10 }]}>
             <Icon name="heart-outline" size={18} color={C.brandTextOnTint} />
             <Text style={[s.label, { flex: 1 }]}>{me.intent}</Text>
@@ -303,7 +292,7 @@ export default function Profile() {
             Compare Plus and Premium for more ways to discover people.
           </Text>
           <Button
-            title={t("Explore Sangai plans")}
+            title={t("Explore Sangai plans")} secondary
             onPress={() => router.push("/subscriptions")}
           />
         </View>

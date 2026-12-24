@@ -117,7 +117,7 @@ function Editor() {
         {step === null ? (
           <>
             <Text style={[s.body, { marginBottom: 24 }]}>
-              A few good details make it easier to find your people.
+              Photos and videos save immediately. Tap Save my profile to keep written changes.
             </Text>
             <View>
               {SECTIONS.map((name, i) => (

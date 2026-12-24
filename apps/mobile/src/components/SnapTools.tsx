@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffd4df",
     color: "#451327",
     fontWeight: "700",
-    fontSize: 11,
+    fontSize: 12,
     borderRadius: 10,
     paddingHorizontal: 4,
   },

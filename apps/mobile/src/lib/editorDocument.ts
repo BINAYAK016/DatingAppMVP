@@ -40,7 +40,7 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
     button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid #ffc1d3; outline-offset:-2px }
     .icon { width:44px; padding:0; display:grid; place-items:center; background:none }
     svg { width:23px; height:23px; pointer-events:none }
-    header button.icon, nav, #hint { background:#19151ebd; backdrop-filter:blur(16px); border:1px solid #ffffff29 }
+    header button.icon, nav, #hint { background:#211B20; border:1px solid #ffffff29 }
     #cancel { margin-right:auto }
     #done, #add, button[aria-pressed=true]:not(.look) { background:#ffe1ea; color:#51182d }
     nav { top:68px; right:12px; max-height:calc(100% - 80px); padding:4px; border-radius:28px;
@@ -72,12 +72,13 @@ export function editorDocument(base64: string, initial: PhotoTool = "Filters") {
     input[type=color] { width:44px; padding:7px; border:0; background:conic-gradient(#ff7194,#ffdd78,#57d4b1,#70aeff,#c397ff,#ff7194); border-radius:50% }
     input[type=color]::-webkit-color-swatch-wrapper { padding:0 }
     input[type=color]::-webkit-color-swatch { border:2px solid white; border-radius:50% }
-    @media(max-width:375px) { .swatch { width:40px; padding:5px } #sliders { gap:4px; padding-inline:6px } }
+    @media(max-width:375px) { .swatch { width:44px; min-height:44px; padding:5px } #sliders { gap:4px; padding-inline:6px } }
     .sticker { font-size:30px; padding:0 5px; background:none }
     @media(max-height:440px) { #hint { display:none } .look img { height:40px } footer { padding-block:2px } }
     @media(prefers-reduced-motion:no-preference) { section > * { animation:enter .15s ease-out }
       @keyframes enter { from { opacity:.5; transform:translateY(4px) } } }
-  </style>
+  @media(prefers-reduced-motion:reduce){ * { transition:none!important;animation:none!important;scroll-behavior:auto!important } }
+</style>
   <main>
     <img id="backdrop" alt="" />
     <canvas aria-label="Edit photo"></canvas>

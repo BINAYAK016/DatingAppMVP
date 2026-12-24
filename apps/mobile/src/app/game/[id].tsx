@@ -189,7 +189,7 @@ function Session({
             <Text style={[s.body, { flex: 1 }]}>
               {q.options[game.answers[target]?.[i]]}
             </Text>
-            <Text style={s.small}>Your match ✓</Text>
+            <Text style={s.small}>Your match’s pick</Text>
           </View>
         )}
       </View>
@@ -480,7 +480,7 @@ function Session({
                                         },
                                       ]}
                                     >
-                                      The lie ✓
+                                      The lie
                                     </Text>
                                   )}
                               </View>

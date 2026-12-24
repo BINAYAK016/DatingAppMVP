@@ -15,7 +15,7 @@ import {
   Avatar,
   Button,
   Empty,
-  Header,
+  Header, IconButton,
   Icon,
   Skeleton,
 } from "../../components/ui";
@@ -91,20 +91,14 @@ export default function ChatList() {
         }}
         ListHeaderComponent={
           <>
-            <Header title={t("Chat")} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Call history"
-              onPress={() => router.push("/calls")}
-              style={[s.row, { alignSelf: "flex-start", gap: 8, paddingVertical: 10, marginBottom: 8 }]}>
-              <Icon name="time-outline" size={20} color={C.primary} />
-              <Text style={[s.label, { color: C.primary }]}>Call history</Text>
-            </Pressable>
+            <Header title={t("Chat")} utility={<IconButton label="Call history" name="time-outline" onPress={()=>router.push("/calls")} />} />
             <View style={[s.row, { marginBottom: 16, gap: 8 }]}>
               <View
                 style={[
                   s.row,
                   {
                     flex: 1,
-                    borderRadius: 24,
+                    borderRadius: T.radius.input,
                     backgroundColor: C.surfaceSubtle,
                     borderWidth: 1,
                     borderColor: C.line,
@@ -217,11 +211,11 @@ export default function ChatList() {
                   style={[
                     styles.name,
                     { flex: 1 },
-                    !!person.unread && { fontWeight: "700" },
+                    !!person.unread && {fontFamily:T.font.strong},
                   ]}
                 >
                   {pinned.has(person.id) && (
-                    <Icon name="pin" size={15} color={C.primary} />
+                    <Icon name="pin" size={16} color={C.brandTextOnTint} />
                   )}{" "}
                   {person.name}
                 </Text>
@@ -232,11 +226,11 @@ export default function ChatList() {
               <Text
                 style={[
                   styles.lastMessage,
-                  !!person.unread && { color: C.ink },
+                  !!person.unread && { color: C.ink,fontFamily:T.font.strong },
                 ]}
                 numberOfLines={1}
               >
-                {person.preview || "A new connection. Say hello."}
+                {person.preview || "You matched. Say hello."}
               </Text>
             </View>
             {!!person.unread && (
@@ -274,8 +268,8 @@ export default function ChatList() {
             <>
               <Empty
                 icon="chatbubbles-outline"
-                title="Your next hello starts here"
-                body="When you both choose each other, your conversation opens here."
+                title="No conversations yet"
+                body="When you match with someone, you can message them here."
               />
               <Button
                 title="Discover people"
@@ -308,17 +302,11 @@ const useStyles = themedStyles(({ C, T }) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 12,
-      minHeight: 82,
-      padding: 12,
-      marginBottom: 8,
-      borderRadius: T.radius.card,
-      backgroundColor: C.surface,
-      borderWidth: 1,
-      borderColor: C.line,
+minHeight:80,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:C.line,
     },
     preview: { flex: 1, minWidth: 0, gap: 4 },
-    name: { fontSize: 17, lineHeight: 24, fontWeight: "600", color: C.ink },
-    lastMessage: { fontSize: 14, lineHeight: 21, color: C.textOnTint },
+    name:T.type.body,
+    lastMessage:T.type.small,
     unread: {
       minWidth: 24,
       height: 24,

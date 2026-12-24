@@ -1,28 +1,25 @@
 import React, { useEffect, useState, useRef } from "react";
-import { Animated, Image, StyleSheet, View, Text, Easing } from "react-native";
+import { Animated, StyleSheet, View, Text, Easing } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useTheme } from "../theme";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { INTERESTS, State } from "../lib/types";
 import { Squish } from "./SignupScene";
-import { useDrift, nativeMotion } from "./PaperSky";
+import { nativeMotion } from "./PaperSky";
 import { Icon, IconName } from "./Icon";
 import { Avatar, PersonImage } from "./ui";
-import { useAppearance } from "./AppearanceProvider";
 
-const stickers: Record<string, number> = {
-  Woman: require("../../assets/pick-bloom.png"),
-  Man: require("../../assets/pick-sun.png"),
-  "Non-binary": require("../../assets/pick-star.png"),
-  "Prefer not to say": require("../../assets/pick-cloud.png"),
-  "Serious relationship": require("../../assets/pick-hearts.png"),
-  Marriage: require("../../assets/pick-ring.png"),
-  "Casual dating": require("../../assets/pick-date.png"),
-  "Friendship first": require("../../assets/pick-chat.png"),
-  "Still figuring it out": require("../../assets/pick-compass.png"),
+const symbols: Record<string, IconName> = {
+  Woman: "woman-outline",
+  Man: "man-outline",
+  "Non-binary": "person-outline",
+  "Prefer not to say": "lock-closed-outline",
+  "Serious relationship": "heart-outline",
+  Marriage: "infinite-outline",
+  "Casual dating": "cafe-outline",
+  "Friendship first": "chatbubbles-outline",
+  "Still figuring it out": "compass-outline",
 };
-const colors = ["#FFDFE6", "#FFEDC1", "#EBE1FF", "#D9F4F3", "#E1E9FF"];
-const nights = ["#553043", "#513A32", "#443454", "#234442", "#303C56"];
 export function SignupChoices({
   items,
   selected,
@@ -34,8 +31,7 @@ export function SignupChoices({
   toggle: (item: string) => void;
   illustrated?: boolean;
 }) {
-  const { C } = useTheme();
-  const dark = useAppearance().mode === "dark";
+  const { C, T } = useTheme();
   return (
     <View
       style={{
@@ -46,7 +42,7 @@ export function SignupChoices({
         marginBottom: 14,
       }}
     >
-      {items.map((item, i) => {
+      {items.map((item) => {
         const active = selected.includes(item);
         return (
           <View key={item} style={{ width: "47%", flexGrow: 1 }}>
@@ -60,38 +56,25 @@ export function SignupChoices({
                 style={[
                   styles.choice,
                   {
-                    backgroundColor: illustrated
-                      ? (dark ? nights : colors)[i % 5]
-                      : active
-                        ? C.blush
-                        : C.surface,
-                    borderColor: active
-                      ? C.primary
-                      : dark
-                        ? "#FFFFFF16"
-                        : "#6F214612",
-                    borderBottomColor: active
-                      ? C.primary
-                      : dark
-                        ? "#19111C"
-                        : "#6F214626",
-                    minHeight: illustrated ? 115 : 48,
+                    backgroundColor: active ? C.blush : C.surface,
+                    borderColor: active ? C.brandTextOnTint : C.line,
+                    minHeight: illustrated ? 104 : 48,
                   },
                 ]}
               >
                 {illustrated && (
-                  <Image
-                    source={stickers[item]}
-                    accessible={false}
-                    resizeMode="contain"
-                    style={{ width: 76, height: 54 }}
+                  <Icon
+                    name={symbols[item] ?? "person-outline"}
+                    size={32}
+                    color={C.brandTextOnTint}
                   />
                 )}
                 <Text
                   style={{
                     color: C.ink,
-                    fontSize: illustrated ? 15 : 14,
-                    fontWeight: "700",
+                    fontFamily: T.font.strong,
+                    fontSize: 16,
+                    lineHeight: 24,
                     textAlign: "center",
                     flexShrink: 1,
                   }}
@@ -112,7 +95,7 @@ export function SignupChoices({
                     <Icon
                       name="checkmark"
                       size={illustrated ? 16 : 11}
-                      color={dark ? "#371329" : "#fff"}
+                      color={C.white}
                     />
                   </View>
                 )}
@@ -174,7 +157,7 @@ function FlyingPick({ flight }: { flight: Flight }) {
         width: 40,
         height: 40,
         borderRadius: 24,
-        backgroundColor: "#AC2859",
+        backgroundColor: "#944259",
         alignItems: "center",
         justifyContent: "center",
         opacity: interp(1, 1, 0),
@@ -201,8 +184,6 @@ export function InterestGarden({
   toggle: (v: string) => void;
 }) {
   const { s, C } = useTheme();
-  const dark = useAppearance().mode === "dark";
-  const drift = useDrift();
   const reduce = useReducedMotion();
   const [flight, setFlight] = useState<Flight | null>(null);
   const next = useRef(0);
@@ -260,7 +241,7 @@ export function InterestGarden({
           >
             {values.length
               ? values.join(" · ")
-              : "Tap a bubble to add it here."}
+              : "Pick interests to add to your profile."}
           </Text>
         </View>
       </View>
@@ -269,8 +250,7 @@ export function InterestGarden({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 10,
-          rowGap: 13,
+          gap: 8,
           flexWrap: "wrap",
           marginTop: 18,
         }}
@@ -288,20 +268,15 @@ export function InterestGarden({
               <Squish label={v} checked={checked} onPress={() => pick(v, i)}>
                 <Animated.View
                   style={{
-                    transform: [
-                      { translateY: Animated.multiply(drift, i % 2 ? 3 : -3) },
-                    ],
                     paddingHorizontal: 13,
                     minHeight: 46,
                     borderRadius: 30,
                     flexDirection: "row",
                     gap: 6,
                     alignItems: "center",
-                    backgroundColor: checked
-                      ? "#A62852"
-                      : (dark ? nights : colors)[i % 5],
-                    borderBottomWidth: 3,
-                    borderColor: checked ? "#721338" : "#641A380F",
+                    backgroundColor: checked ? C.primary : C.surfaceSubtle,
+                    borderWidth: 1,
+                    borderColor: checked ? C.primary : C.line,
                   }}
                 >
                   <Icon
@@ -363,7 +338,7 @@ export function Confetti() {
               height: i % 2 ? 12 : 7,
               borderRadius: i % 3 ? 2 : 5,
               position: "absolute",
-              backgroundColor: ["#FC528A", "#FFAB26", "#8562FD", "#23B9A4"][
+              backgroundColor: ["#944259", "#DB8197", "#F9B7C3", "#BE607E"][
                 i % 4
               ],
               opacity: v.interpolate({
@@ -403,7 +378,7 @@ export function FirstPhoto({ me }: { me: State["me"] }) {
   const [celebrate, setCelebrate] = useState(false);
   const [drop] = useState(() => new Animated.Value(1));
   const reduce = useReducedMotion();
-  const { C, s } = useTheme();
+  const { C } = useTheme();
   useEffect(() => {
     if (!celebrate) return;
     const cleanup = setTimeout(() => setCelebrate(false), 750);
@@ -438,7 +413,6 @@ export function FirstPhoto({ me }: { me: State["me"] }) {
         marginBottom: 18,
       }}
     >
-      <Text style={s.small}>Choose a photo that feels like you.</Text>
       <Animated.View
         style={{
           transform: [
@@ -496,7 +470,7 @@ export function FirstPhoto({ me }: { me: State["me"] }) {
                       position: "absolute",
                       left: 100,
                       top: 91,
-                      backgroundColor: "#A62852",
+                      backgroundColor: "#944259",
                       borderRadius: 18,
                       padding: 5,
                       borderWidth: 2,
@@ -536,8 +510,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 10,
     gap: 6,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1,
     borderRadius: 20,
   },
 });

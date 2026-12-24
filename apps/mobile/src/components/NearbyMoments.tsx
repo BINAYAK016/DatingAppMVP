@@ -62,22 +62,21 @@ export function NearbyMoments() {
   );
   return (
     <View style={{ marginBottom: 20 }}>
-      <Text style={[s.h2, { marginBottom: 12 }]}>Nearby right now</Text>
       <View
         style={{
-          backgroundColor: C.peach,
-          padding: 14,
+          backgroundColor: C.surfaceSubtle,
+          padding: 16,
           borderRadius: 20,
-          gap: 10,
+          gap: 8,
           marginBottom: 12,
         }}
       >
-        <Text style={s.label}>
-          {city ? "Around " + city : "Find places and moments near you"}
+        <Text accessibilityRole="header" style={s.label}>
+          <Icon name="location-outline" color={C.brandTextOnTint} size={16} />{" "}
+          Nearby right now{city ? " · " + city : ""}
         </Text>
         <Text style={s.small}>
-          Your city filters this view only. Matches won’t see where you are.
-          Maps opens with the city name.
+          Your location stays private. Maps uses only the city name.
         </Text>
         <View style={s.wrap}>
           <Button
@@ -125,7 +124,7 @@ export function NearbyMoments() {
         <Text style={s.small}>
           {city
             ? "No recent moments shared around " + city + "."
-            : "Moments from matches who choose to share their approximate area will appear here."}
+            : "No nearby moments from matches yet."}
         </Text>
       ) : (
         nearby

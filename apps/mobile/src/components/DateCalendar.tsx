@@ -121,7 +121,7 @@ export function DateCalendar({
         <View
           style={{
             backgroundColor: C.surface,
-            padding: 8,
+            paddingVertical:8, marginHorizontal:-12,
             borderRadius: 20,
             borderWidth: 1,
             borderColor: C.line,
@@ -146,7 +146,7 @@ export function DateCalendar({
             />
             <Text
               accessibilityLiveRegion="polite"
-              style={[s.h2, { fontSize: 19, flex: 1, textAlign: "center" }]}
+              style={[s.h2, { fontSize: 16, flex: 1, textAlign: "center" }]}
             >
               {start.toLocaleDateString([], { month: "long", year: "numeric" })}
             </Text>

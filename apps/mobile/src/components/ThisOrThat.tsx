@@ -1,3 +1,4 @@
+import { gameLabel, resultLabel } from "../lib/gameLabels";
 import React, { useEffect, useState } from "react";
 import {
   Text,
@@ -15,7 +16,7 @@ import type { GameSessionV2, GameQuestionV2 } from "../lib/gameV2";
 import type { useGameSessionV2 } from "../lib/useGameSessionV2";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { Avatar, Button, Icon, IconButton, Page } from "./ui";
-import { Twins, Pop, GamePress, Mascot } from "./GamePieces";
+import { Twins, Pop, GamePress, GameArt } from "./GamePieces";
 
 type Props = {
   game: ReturnType<typeof useGameSessionV2>;
@@ -74,7 +75,7 @@ function CardEditor({
             { backgroundColor: cream, borderColor: "#F3C8CC", borderWidth: 2 },
           ]}
         >
-          <Text style={[css.kicker, { color: berry }]}>✦ MADE BY YOU ✦</Text>
+          <Text style={[css.kicker, { color: berry }]}>MADE BY YOU</Text>
           <TextInput
             accessibilityLabel="Your question"
             multiline
@@ -147,15 +148,34 @@ function Result({
   const { s, C } = useTheme();
   const { agree, different } = session.results!;
   const highlight = agree.length
-    ? "You both chose " + agree[0].choice
+    ? "You both chose " +
+      resultLabel(agree[0].choice, agree[0].question, session.definition)
     : different.length
-      ? different[0].you + " meets " + different[0].partner
+      ? resultLabel(
+          different[0].you,
+          different[0].question,
+          session.definition,
+        ) +
+        " meets " +
+        resultLabel(
+          different[0].partner,
+          different[0].question,
+          session.definition,
+        )
       : "You left a little mystery.";
   const [line, setLine] = useState(
     agree.length
-      ? "We both picked " + agree[0].choice + "! What made you choose it?"
+      ? "We both picked " +
+          resultLabel(agree[0].choice, agree[0].question, session.definition) +
+          "! What made you choose it?"
       : different.length
-        ? "Tell me the story behind your pick of " + different[0].partner + "?"
+        ? "Tell me the story behind your pick of " +
+          resultLabel(
+            different[0].partner,
+            different[0].question,
+            session.definition,
+          ) +
+          "?"
         : "What should we put on our next card?",
   );
   return (
@@ -163,7 +183,7 @@ function Result({
       <View style={{ gap: 16 }}>
         <LinearGradient colors={["#953B58", "#641E3D"]} style={css.editor}>
           <View style={css.row}>
-            <Icon name="sparkles" color="#FFD693" size={38} />
+            <GameArt kind={session.kind} size={72} />
           </View>
           <Text style={[css.kicker, { color: "#FFD7D8" }]}>THAT’S A WRAP</Text>
           <Text style={[css.title, { color: cream }]}>
@@ -342,7 +362,7 @@ export function ThisOrThat({
           <Pop>
             <View style={[css.editor, { backgroundColor: C.blush }]}>
               <View style={css.row}>
-                <Mascot kind="this-or-that" />
+                <GameArt kind="this-or-that" />
               </View>
               <Text style={[css.title, { color: C.ink }]}>
                 {session.guest === me.id
@@ -445,7 +465,7 @@ export function ThisOrThat({
                         disabled={disabled || !!landed}
                         selected={picked || mine}
                         label={
-                          opt.label +
+                          gameLabel(opt.label, shown) +
                           (mine ? ", you" : "") +
                           (theirs ? ", " + name : "")
                         }
@@ -482,22 +502,17 @@ export function ThisOrThat({
                             },
                           ]}
                         >
-                          <View
-                            style={{ position: "absolute", top: 16, right: 14 }}
-                          >
-                            <Icon name="sparkles" color={tint.ink} size={16} />
-                          </View>
                           <Letter side={i} />
                           <Text
                             style={[
                               css.choiceText,
                               {
                                 color: tint.ink,
-                                fontSize: width < 375 ? 18 : 21,
+                                fontSize: width < 375 ? 16 : 20,
                               },
                             ]}
                           >
-                            {opt.label}
+                            {gameLabel(opt.label, shown)}
                           </Text>
                           <View
                             style={[
@@ -600,7 +615,7 @@ export function ThisOrThat({
           <Pop>
             <View style={[css.editor, { backgroundColor: C.peach }]}>
               <View style={css.row}>
-                <Mascot kind="this-or-that" />
+                <GameArt kind="this-or-that" />
               </View>
               <Text style={[css.title, { color: C.ink }]}>
                 Your picks are in

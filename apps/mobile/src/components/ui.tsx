@@ -24,7 +24,6 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Icon, type IconName } from "./Icon";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -95,7 +94,8 @@ export function Button({
             backgroundColor: secondary ? C.blush : C.primaryPressed,
             borderColor: secondary ? C.controlBorder : C.primaryPressed,
           },
-        inactive && !loading && { opacity: 0.5 },
+        inactive &&
+          !loading && { backgroundColor: C.surfaceSubtle, borderColor: C.line },
       ]}
     >
       {loading && secondary ? (
@@ -105,7 +105,13 @@ export function Button({
           {(loading || icon) && (
             <Icon
               name={loading ? "hourglass-outline" : icon!}
-              color={secondary ? C.brandTextOnTint : C.white}
+              color={
+                inactive && !loading
+                  ? C.muted
+                  : secondary
+                    ? C.brandTextOnTint
+                    : C.white
+              }
               size={18}
             />
           )}
@@ -114,6 +120,7 @@ export function Button({
               s.buttonText,
               compact && { fontSize: 14 },
               secondary && { color: C.ink },
+              inactive && !loading && { color: C.muted },
             ]}
           >
             {title}
@@ -145,7 +152,7 @@ export function Chip({
         <>
           <Icon
             name={icon}
-            size={15}
+            size={16}
             color={selected ? C.white : C.brandTextOnTint}
           />{" "}
         </>
@@ -273,13 +280,13 @@ export function Field({
             signupIcon && {
               paddingLeft: 46,
               minHeight: 52,
-              borderRadius: 17,
-              borderWidth: 2,
+              borderRadius: 16,
+              borderWidth: 1,
               borderColor: C.line,
               backgroundColor: C.surface,
             },
             secure && { paddingRight: 52 },
-            focused && { borderColor: C.primary, backgroundColor: C.bg },
+            focused && { borderColor: C.focus, backgroundColor: C.bg },
             !editable && {
               backgroundColor: C.surfaceSubtle,
               color: C.textOnTint,
@@ -405,16 +412,22 @@ export function PersonImage({
       <DemoAvatarArt person={person} style={frame as StyleProp<ViewStyle>} />
     );
   return (
-    <LinearGradient
-      colors={[person.color || C.peach, C.blush]}
-      style={[frame, { alignItems: "center", justifyContent: "center" }]}
+    <View
+      style={[
+        frame,
+        {
+          backgroundColor: C.blush,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+      ]}
     >
       <Text
         style={{ fontSize: 36, fontWeight: "500", color: C.brandTextOnTint }}
       >
         {person.name?.slice(0, 1) || "S"}
       </Text>
-    </LinearGradient>
+    </View>
   );
 }
 export function Video({
@@ -616,7 +629,7 @@ export function Page({
   refresh = false,
   scrollEnabled = true,
   footer,
-  padding = 20,
+  padding,
 }: {
   children: React.ReactNode;
   refresh?: boolean;
@@ -627,6 +640,8 @@ export function Page({
   const { C, T, s } = useTheme();
 
   const st = useStore();
+  const { width: viewport } = useWindowDimensions();
+  const gutter = padding ?? (viewport >= 600 ? T.space.xl : T.space.page);
   const insets = useSafeAreaInsets();
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: C.bg }}>
@@ -647,7 +662,10 @@ export function Page({
           showsVerticalScrollIndicator={Platform.OS === "web"}
           contentContainerStyle={[
             s.page,
-            { padding, paddingBottom: footer ? 24 : 32 + insets.bottom },
+            {
+              padding: gutter,
+              paddingBottom: footer ? 24 : 32 + insets.bottom,
+            },
           ]}
           refreshControl={
             refresh ? (
@@ -664,7 +682,7 @@ export function Page({
         {!!footer && (
           <View
             style={{
-              padding: 20,
+              padding: gutter || T.space.page,
               paddingBottom: Math.max(insets.bottom, 16),
               backgroundColor: C.bg,
               borderTopWidth: 1,
@@ -674,7 +692,7 @@ export function Page({
             <View
               style={{
                 width: "100%",
-                maxWidth: T.layout.content - 2 * padding,
+                maxWidth: T.layout.content - 2 * gutter,
                 alignSelf: "center",
               }}
             >
@@ -691,8 +709,10 @@ export function Header({
   eyebrow,
   back = false,
   action,
+  utility,
 }: {
   title: string;
+  utility?: React.ReactNode;
   eyebrow?: string;
   back?: boolean;
   action?: React.ReactNode;
@@ -709,9 +729,9 @@ export function Header({
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/(tabs)")
           }
-          style={s.iconButton}
+          style={({ pressed }) => [s.iconButton, pressed && s.chipPressed]}
         >
-          <Icon name="arrow-back" />
+          <Icon name="arrow-back" size={24} />
         </Pressable>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -720,15 +740,16 @@ export function Header({
           {title}
         </Text>
       </View>
+      {utility}
       {action ||
         (!back && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open activity"
             onPress={() => router.push("/activity")}
-            style={s.iconButton}
+            style={({ pressed }) => [s.iconButton, pressed && s.chipPressed]}
           >
-            <Icon name="notifications-outline" />
+            <Icon name="notifications-outline" size={24} />
             {!!data?.notifications.some(
               (n) => !n.read && n.kind !== "request",
             ) && <View style={s.dot} />}
@@ -871,7 +892,7 @@ export function IconButton({
   onPress,
   variant = "plain",
   disabled = false,
-  size = 22,
+  size = 24,
 }: {
   name: IconName;
   label: string;
@@ -1069,7 +1090,7 @@ export function BottomSheet({
               flexDirection: "row",
               alignItems: "center",
               gap: 12,
-              paddingHorizontal: 20,
+              paddingHorizontal: 16,
               marginBottom: 12,
             }}
           >
@@ -1078,7 +1099,7 @@ export function BottomSheet({
               nativeID={titleId}
               {...(Platform.OS === "web" ? { tabIndex: -1 } : {})}
               accessibilityRole="header"
-              style={[s.h2, { flex: 1, minWidth: 0 }]}
+              style={[s.title, { flex: 1, minWidth: 0 }]}
             >
               {title}
             </Text>
@@ -1093,7 +1114,7 @@ export function BottomSheet({
             style={{ flexShrink: 1, minHeight: 0 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={Platform.OS === "web"}
-            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 12 }}
           >
             {children}
           </ScrollView>
@@ -1101,7 +1122,7 @@ export function BottomSheet({
             <View
               style={{
                 flexShrink: 0,
-                paddingHorizontal: 20,
+                paddingHorizontal: 16,
                 paddingTop: 16,
                 borderTopWidth: 1,
                 borderTopColor: C.line,

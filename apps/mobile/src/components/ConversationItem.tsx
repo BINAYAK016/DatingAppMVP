@@ -467,8 +467,8 @@ const useStyles = themedStyles(({ C, T }) =>
       maxWidth: "86%",
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderRadius: 20,
-      marginBottom: 10,
+      borderRadius: T.radius.card,
+      marginBottom: 8,
     },
     sent: {
       alignSelf: "flex-end",
@@ -482,8 +482,8 @@ const useStyles = themedStyles(({ C, T }) =>
       borderColor: C.line,
       borderBottomLeftRadius: 6,
     },
-    message: { fontSize: 14, lineHeight: 20, color: C.ink },
-    time: { fontSize: 11, lineHeight: 16, color: C.textOnTint, marginTop: 6 },
+    message:T.type.body,
+    time:{...T.type.meta,marginTop:4},
     snap: {
       flexDirection: "row",
       alignItems: "center",

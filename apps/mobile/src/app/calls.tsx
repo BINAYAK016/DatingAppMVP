@@ -4,7 +4,7 @@ import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useActions } from "../lib/store";
 import { useTheme } from "../theme";
-import { Icon, IconButton } from "../components/ui";
+import { Button, Empty, Icon, IconButton } from "../components/ui";
 
 type Entry = {
   id: string;
@@ -44,14 +44,21 @@ export default function CallHistory() {
   );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={[s.page, { gap: 14 }]}>
+      <ScrollView contentContainerStyle={[s.page, { gap: 16 }]}>
         <View style={[s.row, { gap: 12 }]}>
           <IconButton
             name="chevron-back"
             label="Back"
             onPress={() => router.back()}
           />
-          <Text style={s.title}>Call history</Text>
+          <Text accessibilityRole="header" style={[s.title, { flex: 1 }]}>
+            Call history
+          </Text>
+          <IconButton
+            name="refresh-outline"
+            label="Refresh"
+            onPress={() => void load()}
+          />
         </View>
         <Text style={[s.small, { color: C.muted }]}>
           {remaining === null
@@ -62,14 +69,19 @@ export default function CallHistory() {
               "s of free call time left today. Resets at midnight UTC."}
         </Text>
         {!!error && (
-          <Pressable onPress={() => void load()}>
-            <Text style={s.body}>{error} Tap to retry.</Text>
-          </Pressable>
+          <View style={{ gap: 8 }}>
+            <Text accessibilityRole="alert" style={[s.body, s.danger]}>
+              {error}
+            </Text>
+            <Button title="Try again" secondary onPress={() => void load()} />
+          </View>
         )}
         {!error && !items.length && (
-          <Text style={s.body}>
-            Your voice and video calls will appear here.
-          </Text>
+          <Empty
+            title="No calls yet"
+            body="Voice and video calls with your matches will appear here."
+            icon="call-outline"
+          />
         )}
         {items.map((item) => (
           <Pressable
@@ -79,9 +91,9 @@ export default function CallHistory() {
             style={[
               s.row,
               {
-                gap: 14,
+                gap: 16,
                 padding: 16,
-                borderRadius: 18,
+                borderRadius: 20,
                 backgroundColor: C.surfaceSubtle,
               },
             ]}
@@ -89,7 +101,7 @@ export default function CallHistory() {
             <Icon
               name={item.mode === "video" ? "videocam-outline" : "call-outline"}
               size={24}
-              color={item.status === "missed" ? C.primary : C.muted}
+              color={item.status === "missed" ? C.brandTextOnTint : C.muted}
             />
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={s.label}>{item.name}</Text>
@@ -101,9 +113,6 @@ export default function CallHistory() {
             <Icon name="chevron-forward" size={18} color={C.muted} />
           </Pressable>
         ))}
-        <Pressable onPress={() => void load()}>
-          <Text style={[s.label, { color: C.primary }]}>Refresh</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );

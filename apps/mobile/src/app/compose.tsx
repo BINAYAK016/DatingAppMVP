@@ -548,7 +548,7 @@ export default function Compose() {
               }}
               addPlace={(place) => {
                 const next =
-                  (body.trim() ? body.trimEnd() + "\n" : "") + "☕ " + place;
+                  (body.trim() ? body.trimEnd() + "\n" : "") + place;
                 if (next.length > captionLimit) {
                   st.toast("Shorten your caption to add a place.");
                   return false;

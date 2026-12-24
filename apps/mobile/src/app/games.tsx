@@ -1,3 +1,4 @@
+import {GameArt} from "../components/GamePieces";
 import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -151,9 +152,8 @@ function GameLobby({ target }: { target: string }) {
                   },
                 ]}
               >
-                <Text style={styles.gameNumber}>0{i + 1}</Text>
-                <Text style={styles.gameEmoji}>{game.emoji}</Text>
-                <Text style={[s.h2, { marginTop: 24 }]}>{game.title}</Text>
+                <GameArt kind={game.id} size={72}/>
+                <Text style={[s.h2, { marginTop: 8 }]}>{game.title}</Text>
                 <Text style={[s.body, { marginTop: 8 }]}>{game.subtitle}</Text>
                 <View style={[s.row, { marginTop: 24 }]}>
                   <Text
@@ -216,7 +216,5 @@ const useStyles = themedStyles(({ C, T }) =>
     },
     dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.line },
     game: { padding: 24, borderRadius: T.radius.card },
-    gameNumber: { ...T.type.eyebrow, color: C.textOnTint },
-    gameEmoji: { position: "absolute", right: 24, top: 22, fontSize: 30 },
   }),
 );

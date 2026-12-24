@@ -346,7 +346,7 @@ export function PostCard({
       <BottomSheet
         visible={sharing}
         onClose={() => setSharing(false)}
-        title="Share a little moment"
+        title="Share a moment"
       >
         <Text style={[s.body, { marginBottom: 20 }]}>
           Send privately to a match who can see this moment.
@@ -384,7 +384,7 @@ export function PostCard({
         ) : (
           <Empty
             icon="paper-plane-outline"
-            title="A moment for someone"
+            title="Send to a match"
             body="Your matches will appear here when you connect."
           />
         )}
@@ -695,8 +695,8 @@ export function PostCard({
 const useStyles = themedStyles(({ C, T }) =>
   StyleSheet.create({
     post: {
-      paddingHorizontal: 14,
-      paddingVertical: 8,
+      paddingHorizontal: T.space.page,
+      paddingVertical: 16,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderColor: C.line,
       backgroundColor: C.bg,
@@ -734,8 +734,8 @@ const useStyles = themedStyles(({ C, T }) =>
     },
     textMoment: {
       ...T.type.body,
-      fontSize: 15,
-      lineHeight: 21,
+      fontSize: 16,
+      lineHeight: 24,
       paddingVertical: 4,
     },
     actions: {
@@ -753,7 +753,7 @@ const useStyles = themedStyles(({ C, T }) =>
       gap: 6,
       paddingHorizontal: 6,
     },
-    count: { fontSize: 13, color: C.ink },
+    count: {...T.type.small,color:C.ink},
     sharePerson: {
       flexDirection: "row",
       alignItems: "center",
@@ -770,7 +770,7 @@ const useStyles = themedStyles(({ C, T }) =>
       borderRadius: 18,
       backgroundColor: C.bg,
     },
-    commentName: { fontSize: 14, fontWeight: "600", color: C.ink },
+    commentName: {...T.type.small,fontFamily:T.font.strong,color:C.ink},
     fullPhoto: { flex: 1, backgroundColor: C.bg, paddingHorizontal: 20 },
     fullPhotoHeader: {
       flexDirection: "row",

@@ -93,10 +93,10 @@ function SelfieContent() {
       />
       <View
         style={{
-          padding: 24,
+          padding: 16,
           backgroundColor: C.blush,
-          borderRadius: 24,
-          marginVertical: 22,
+          borderRadius: 20,
+          marginBottom: 16,
           gap: 12,
         }}
       >
@@ -105,7 +105,7 @@ function SelfieContent() {
           size={34}
           color={C.brandTextOnTint}
         />
-        <Text style={s.h2}>A little more confidence.</Text>
+        <Text style={s.h2}>How the photo check works</Text>
         <Text style={s.body}>
           {postId
             ? "Compare a live selfie with every photo in this Moment."
@@ -126,7 +126,6 @@ function SelfieContent() {
       {!postId && !st.data?.me.avatar_id && (
         <Button
           title="Add a profile photo first"
-          secondary
           onPress={() => router.push("/compose?kind=avatar")}
         />
       )}

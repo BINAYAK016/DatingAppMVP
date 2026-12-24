@@ -1,3 +1,5 @@
+import { GameArt } from "./GamePieces";
+import { gameLabel, revealLabel, resultLabel } from "../lib/gameLabels";
 import { useTheme, themedStyles } from "../theme";
 import React, { useEffect, useState } from "react";
 import {
@@ -244,7 +246,7 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
           </View>
           {session.state === "invited" && !view?.playAhead ? (
             <View style={[styles.invitation, { gap: 16 }]}>
-              <Text style={styles.emoji}>{session.definition.emoji}</Text>
+              <GameArt kind={session.kind} />
               <Text accessibilityRole="header" style={styles.headline}>
                 {session.guest === account
                   ? `${person?.name || "Your match"} wants to play`
@@ -288,11 +290,7 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
           ) : session.complete && session.results ? (
             <>
               <View style={styles.result}>
-                <Icon
-                  name="heart-outline"
-                  size={36}
-                  color={C.brandTextOnTint}
-                />
+                <GameArt kind={session.kind} size={80} />
                 <Text
                   accessibilityRole="header"
                   style={[styles.headline, { marginTop: 16 }]}
@@ -311,7 +309,12 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                 <View key={answer.question} style={styles.reveal}>
                   <Text style={s.label}>{answer.question}</Text>
                   <Text style={[s.body, { marginTop: 8 }]}>
-                    You both picked {answer.choice}
+                    You both picked{" "}
+                    {resultLabel(
+                      answer.choice,
+                      answer.question,
+                      session.definition,
+                    )}
                   </Text>
                 </View>
               ))}
@@ -324,15 +327,27 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                 <View key={answer.question} style={styles.reveal}>
                   <Text style={s.label}>{answer.question}</Text>
                   <Text style={[s.body, { marginTop: 8 }]}>
-                    You: {answer.you}
+                    You:{" "}
+                    {resultLabel(
+                      answer.you,
+                      answer.question,
+                      session.definition,
+                    )}
                     {"\n"}
-                    {person?.name || "Your match"}: {answer.partner}
+                    {person?.name || "Your match"}:{" "}
+                    {resultLabel(
+                      answer.partner,
+                      answer.question,
+                      session.definition,
+                    )}
                   </Text>
                 </View>
               ))}
               {session.results.reveals.map((answer, i) => (
                 <View key={i} style={styles.reveal}>
-                  <Text style={s.label}>{answer.title}</Text>
+                  <Text style={s.label}>
+                    {revealLabel(answer.title, session.definition.mechanic)}
+                  </Text>
                   <Text style={[s.body, { marginTop: 8 }]}>{answer.body}</Text>
                 </View>
               ))}
@@ -340,7 +355,17 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                 <Button
                   title="Talk about it"
                   onPress={() =>
-                    backToChat(session.results!.conversationPrompt)
+                    backToChat(
+                      session.results!.agree.length
+                        ? "You both picked " +
+                            resultLabel(
+                              session.results!.agree[0].choice,
+                              session.results!.agree[0].question,
+                              session.definition,
+                            ) +
+                            ". Tell them why."
+                        : session.results!.conversationPrompt,
+                    )
                   }
                 />
                 <Button title="Play again" secondary onPress={playAgain} />
@@ -357,32 +382,17 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                       { justifyContent: "space-between", marginBottom: 8 },
                     ]}
                   >
-                    <Text style={{ fontSize: 36 }}>
-                      {session.definition.emoji}
-                    </Text>
+                    <GameArt kind={session.kind} size={56} />
                     <Text style={[s.label, { color: C.brandTextOnTint }]}>
-                      {seconds !== null
-                        ? seconds + "s"
-                        : "Round " + Math.min(view.round + 1, view.total)}
+                      Round {Math.min(view.round + 1, view.total)} /{" "}
+                      {view.total}
+                      {seconds !== null ? " · " + seconds + "s left" : ""}
                     </Text>
                   </View>
                   <StepProgress
                     current={Math.min(view.round + 1, view.total)}
                     total={view.total}
                   />
-                  <Text
-                    style={[
-                      s.small,
-                      {
-                        color: C.brandTextOnTint,
-                        marginTop: 16,
-                        marginBottom: 12,
-                      },
-                    ]}
-                  >
-                    ROUND {Math.min(view.round + 1, view.total)} / {view.total}
-                    {seconds !== null ? ` · ${seconds}s left` : ""}
-                  </Text>
                 </View>
                 {view.phase === "waiting" ? (
                   <Empty
@@ -391,7 +401,7 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                     body={
                       view.playAhead
                         ? "Your turn is saved. Your match can accept the invite and play later."
-                        : "Your saved progress is safe. Return to Chat or come back later."
+                        : "Your turn is saved. Come back when your match has played."
                     }
                   />
                 ) : view.phase === "start-timer" ? (
@@ -426,7 +436,12 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                           ? "Their answer stays hidden until your guess is locked."
                           : "Choose, then lock it in. Reveal happens after you both answer."}
                     </Text>
-                    {options(view.question.options)}
+                    {options(
+                      view.question.options.map((o) => ({
+                        ...o,
+                        label: gameLabel(o.label, view.question),
+                      })),
+                    )}
                     <View style={{ marginTop: 24 }}>
                       <Button
                         title={
@@ -626,7 +641,12 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                     </Text>
                     {view.revealed.map((answer, i) => (
                       <View key={i} style={styles.reveal}>
-                        <Text style={s.label}>{answer.title}</Text>
+                        <Text style={s.label}>
+                          {revealLabel(
+                            answer.title,
+                            session.definition.mechanic,
+                          )}
+                        </Text>
                         <Text style={[s.body, { marginTop: 8 }]}>
                           {answer.body}
                         </Text>
@@ -664,13 +684,13 @@ const useStyles = themedStyles(({ C, T }) =>
     headline: {
       ...T.type.title,
       fontSize: 24,
-      lineHeight: 31,
+      lineHeight: 32,
       marginBottom: 4,
     },
     roundCard: {
       backgroundColor: C.peach,
-      borderRadius: 24,
-      padding: 18,
+      borderRadius: T.radius.card,
+      padding: 16,
       marginBottom: 18,
     },
     choiceLetter: {
@@ -685,7 +705,7 @@ const useStyles = themedStyles(({ C, T }) =>
       marginBottom: 24,
       padding: 16,
       backgroundColor: C.surface,
-      borderRadius: 18,
+      borderRadius: T.radius.card,
       borderWidth: 1,
       borderColor: C.line,
     },
@@ -694,7 +714,6 @@ const useStyles = themedStyles(({ C, T }) =>
       padding: 24,
       borderRadius: T.radius.card,
     },
-    emoji: { fontSize: 42, marginVertical: 8 },
     option: {
       minHeight: 72,
       padding: 14,
@@ -706,7 +725,7 @@ const useStyles = themedStyles(({ C, T }) =>
       borderColor: "transparent",
     },
     selected: { borderColor: C.primary },
-    optionText: { flex: 1, fontSize: 16, lineHeight: 23, color: C.ink },
+    optionText: { ...T.type.label, flex: 1 },
     notice: {
       backgroundColor: C.peach,
       padding: 16,
@@ -715,9 +734,9 @@ const useStyles = themedStyles(({ C, T }) =>
       gap: 12,
     },
     reveal: {
-      padding: 20,
+      padding: 16,
       marginTop: 12,
-      borderRadius: 18,
+      borderRadius: T.radius.card,
       backgroundColor: C.surface,
       borderWidth: 1,
       borderColor: C.line,

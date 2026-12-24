@@ -110,14 +110,14 @@ export function ForegroundUpdates() {
                   ? "camera-outline"
                   : "chatbubble-outline"
             }
-            color={C.primary}
+            color={C.brandTextOnTint}
           />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.ink, fontWeight: "600", fontSize: 15 }}>
             {labels[banner.kind]}
           </Text>
-          <Text style={{ color: C.muted, fontSize: 13 }}>Tap to open</Text>
+          <Text style={{ color: C.muted, fontSize: 14 }}>Tap to open</Text>
         </View>
         <Icon name="chevron-forward" size={18} color={C.muted} />
       </Pressable>

@@ -187,7 +187,7 @@ function ActivityScreen() {
         onRefresh={() => void load(false)}
         ListHeaderComponent={
           <>
-            <Header back title="Activity" eyebrow="YOUR CONNECTIONS" />
+            <Header back title="Activity" />
             {!!error && (
               <View style={{ gap: 12, paddingVertical: 16 }}>
                 <Text accessibilityRole="alert" style={s.body}>
@@ -210,7 +210,7 @@ function ActivityScreen() {
               {
                 alignItems: "flex-start",
                 gap: 16,
-                padding: 18,
+                padding: 16,
                 marginBottom: 12,
                 borderRadius: T.radius.card,
                 backgroundColor: n.read ? C.surface : C.blush,
@@ -229,13 +229,32 @@ function ActivityScreen() {
                 justifyContent: "center",
               }}
             >
-              <Icon name="heart-outline" color={C.brandTextOnTint} size={22} />
+              <Icon
+                name={
+                  n.resource_type === "game"
+                    ? "game-controller-outline"
+                    : n.kind === "match"
+                      ? "heart-outline"
+                      : "notifications-outline"
+                }
+                color={C.brandTextOnTint}
+                size={24}
+              />
             </View>
             <View style={{ flex: 1, gap: 12 }}>
-              <Text style={[s.body, { color: C.ink }]}>{n.body}</Text>
+              <Text style={s.body}>{n.body}</Text>
+              <Text style={s.meta}>
+                {new Date(n.created_at).toLocaleString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </Text>
               {n.resource_type === "game" && !!n.resource_id && (
                 <Button
                   title="Open game"
+                  compact
                   secondary
                   onPress={() =>
                     router.push({
@@ -250,8 +269,8 @@ function ActivityScreen() {
               <View
                 accessibilityLabel="Unread update"
                 style={{
-                  width: 7,
-                  height: 7,
+                  width: 8,
+                  height: 8,
                   borderRadius: 4,
                   backgroundColor: C.primary,
                   marginTop: 8,

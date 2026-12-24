@@ -137,7 +137,7 @@ test("nearby is opt-in and recaps have a readable empty state", async ({
     0,
   );
   await expect(page.getByLabel("What’s on your mind?")).toHaveValue(
-    "☕ Synthetic Café",
+    "Synthetic Café",
   );
   await expect(button("Turn off nearby")).toHaveCount(0);
   const choose = page.waitForEvent("filechooser");

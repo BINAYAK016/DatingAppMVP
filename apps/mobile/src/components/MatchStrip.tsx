@@ -176,6 +176,6 @@ const useStyles = themedStyles(({ C }) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    name: { fontSize: 11, lineHeight: 16, color: C.muted, textAlign: "center" },
+    name: { fontSize: 12, lineHeight: 16, color: C.muted, textAlign: "center" },
   }),
 );

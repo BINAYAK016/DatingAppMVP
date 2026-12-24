@@ -171,8 +171,7 @@ export default function MembershipPreferences() {
               Saved filter combinations
             </Text>
             <Text style={s.body}>
-              Save your current basic discovery preferences together with these
-              lifestyle filters.
+              Save these filters with your discovery preferences.
             </Text>
             <Field
               label="Combination name"
@@ -182,7 +181,7 @@ export default function MembershipPreferences() {
               placeholder="For example, weekends in Kathmandu"
             />
             <Button
-              title="Save current filter combination"
+              title="Save current filter combination" secondary
               disabled={!name.trim() || data.plan === "free"}
               loading={busy}
               onPress={() =>

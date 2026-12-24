@@ -111,7 +111,7 @@ function ReturnDetails() {
         )}
         {!!token && (
           <Button
-            title="Check payment status"
+            title="Check payment status" secondary={Platform.OS==="web" && params.source==="native"}
             loading={busy}
             onPress={() => {
               setBusy(true);

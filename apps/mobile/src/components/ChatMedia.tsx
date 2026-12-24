@@ -191,7 +191,7 @@ function VideoTools({
               }
               style={[css.pill, { minWidth: 44, minHeight: 44 }]}
             >
-              <Text style={css.text}>−</Text>
+              <Icon name="remove" size={24} color="white"/>
             </Pressable>
             <Text style={css.text}>
               {k === "start" ? "In" : "Out"}{" "}
@@ -215,7 +215,7 @@ function VideoTools({
               }
               style={[css.pill, { minWidth: 44, minHeight: 44 }]}
             >
-              <Text style={css.text}>+</Text>
+              <Icon name="add" size={24} color="white"/>
             </Pressable>
           </View>
         ))}
@@ -699,11 +699,11 @@ const css = StyleSheet.create({
     flexDirection: "row",
     gap: 6,
   },
-  text: { color: "white", fontSize: 13, textAlign: "center" },
+  text: { color: "white", fontSize: 14, textAlign: "center" },
   pill: {
     borderRadius: 28,
     paddingHorizontal: 13,
-    minHeight: 42,
+    minHeight: 44,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#342d36",

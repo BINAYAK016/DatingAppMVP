@@ -77,7 +77,7 @@ function DiscoveryPreferences({ close }: { close: () => void }) {
     <>
       <ProfileForm step={3} editing draft={draft} setDraft={setDraft} me={me} />
       {!!error && (
-        <Text accessibilityRole="alert" style={[s.body, { color: C.primary }]}>
+        <Text accessibilityRole="alert" style={[s.body, { color: C.brandTextOnTint }]}>
           {humanMessage(error)}
         </Text>
       )}
@@ -233,8 +233,8 @@ export default function Discover() {
                 <Text
                   style={{
                     color: C.white,
-                    fontSize: 10,
-                    lineHeight: 13,
+                    fontSize: 12,
+                    lineHeight: 16,
                     fontWeight: "700",
                   }}
                 >
@@ -277,7 +277,7 @@ export default function Discover() {
               body={
                 st.data?.me.paused
                   ? "Resume discovery in Profile whenever you feel ready."
-                  : "New connections take a little time. Catch up with your matches or try a wider set of preferences."
+                  : "Try widening your preferences or check back later."
               }
             />
             <Button
@@ -384,7 +384,7 @@ export default function Discover() {
             }}
           />
         )}
-        <Button title="Back to the profile" onPress={clearError} />
+        <Button secondary={!!quota} title="Back to the profile" onPress={clearError} />
       </BottomSheet>
     </SafeAreaView>
   );
@@ -594,7 +594,7 @@ function SwipeCard({
       </View>
       <View
         style={{
-          minHeight: 96,
+          minHeight: 104,
           paddingVertical: 8,
           flexDirection: "row",
           alignItems: "center",
@@ -606,7 +606,7 @@ function SwipeCard({
           [
             ["pass", "Pass", "close", C.surface, C.ink, 52],
             ["like", "Like", "heart", C.primary, C.white, 64],
-            ["super", "Super Like", "star", C.lavender, C.primary, 52],
+            ["super", "Super Like", "star", C.lavender, C.brandTextOnTint, 52],
           ] as const
         ).map(([action, label, icon, bg, color, size]) => (
           <Pressable
@@ -685,8 +685,9 @@ function DiscoveryFace({
       <View
         style={{
           height: Math.max(
-            220,
-            height - (p.bio && p.prompt && height >= 450 ? 158 : 110),
+            // Reserve room for both lines of the prompt and the entire action row.
+            192,
+            height - (p.bio && p.prompt && height >= 450 ? 182 : 134),
           ),
           backgroundColor: C.peach,
         }}
@@ -792,7 +793,7 @@ function DiscoveryFace({
               adjustsFontSizeToFit
               style={[
                 styles.name,
-                { flex: 1, color: "white", fontSize: 33, lineHeight: 41 },
+                { flex: 1, color: "white", fontSize: 32, lineHeight: 40 },
               ]}
             >
               {p.name}, {p.age}
@@ -830,10 +831,11 @@ function DiscoveryFace({
           {tags.slice(0, 2).map((i) => (
             <Text
               key={i}
+              accessibilityLabel={shared.includes(i)?"Shared interest: "+i:i}
               numberOfLines={1}
               style={[styles.interest, { flexShrink: 1 }]}
             >
-              {shared.includes(i) ? "♥ " : ""}
+              {shared.includes(i) && <><Icon name="heart-outline" size={14} color={C.brandTextOnTint}/>{" "}</>}
               {i}
             </Text>
           ))}
@@ -845,7 +847,7 @@ function DiscoveryFace({
         )}
         <Text
           numberOfLines={2}
-          style={[s.body, { fontSize: 15, lineHeight: 21 }]}
+          style={[s.body, { fontSize: 16, lineHeight: 24 }]}
         >
           {p.prompt ? `“${p.prompt}”` : p.bio}
         </Text>
@@ -858,7 +860,7 @@ const MemoSwipeCard = React.memo(SwipeCard);
 const useStyles = themedStyles(({ C, T }) =>
   StyleSheet.create({
     card: {
-      borderRadius: 28,
+      borderRadius: T.radius.card,
       overflow: "hidden",
       backgroundColor: C.surface,
       borderWidth: 1,
@@ -870,12 +872,7 @@ const useStyles = themedStyles(({ C, T }) =>
       backgroundColor: C.surface,
     },
     name: {
-      fontFamily: T.font.body,
-      fontSize: 23,
-      lineHeight: 29,
-      fontWeight: "600",
-      color: C.ink,
-      letterSpacing: -0.5,
+      ...T.type.title,
     },
     demo: {
       position: "absolute",
@@ -887,7 +884,7 @@ const useStyles = themedStyles(({ C, T }) =>
       paddingHorizontal: 10,
       paddingVertical: 5,
       overflow: "hidden",
-      fontSize: 11,
+      fontSize:12,fontFamily:T.font.strong,
       fontWeight: "600",
     },
     intent: {
@@ -897,7 +894,7 @@ const useStyles = themedStyles(({ C, T }) =>
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: 8,
-      fontSize: 11,
+      fontSize:12,fontFamily:T.font.strong,
       marginLeft: 4,
     },
     interest: {
@@ -907,7 +904,7 @@ const useStyles = themedStyles(({ C, T }) =>
       borderRadius: 12,
       paddingHorizontal: 9,
       paddingVertical: 5,
-      fontSize: 11,
+      fontSize:12,fontFamily:T.font.strong,
     },
   }),
 );

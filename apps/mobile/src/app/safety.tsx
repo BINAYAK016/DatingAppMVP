@@ -89,12 +89,7 @@ export default function Safety() {
   return (
     <>
       <Page>
-        <Header
-          back
-          title="Privacy & safety"
-          eyebrow="ON YOUR TERMS"
-          action={<View />}
-        />
+        <Header back title="Privacy & safety" action={<View />} />
         <View style={styles.intro}>
           <Icon
             name="shield-checkmark-outline"
@@ -178,8 +173,11 @@ export default function Safety() {
               blocks.map((b) => (
                 <View key={b.id} style={styles.block}>
                   <Text style={[s.label, { marginBottom: 16 }]}>{b.name}</Text>
+                  <Text style={[s.small, { marginBottom: 8 }]}>
+                    Unblocking won’t restore the match.
+                  </Text>
                   <Button
-                    title="Unblock · does not restore the match"
+                    title="Unblock"
                     secondary
                     disabled={busy}
                     onPress={() =>

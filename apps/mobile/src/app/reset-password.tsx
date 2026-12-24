@@ -70,7 +70,7 @@ export default function Reset() {
     >
       <Header
         back
-        title={sent ? "A fresh start" : "Find your way back"}
+        title={sent ? "Set a new password" : "Enter your email"}
         eyebrow="RESET PASSWORD"
       />
       <StepProgress current={sent ? 2 : 1} total={2} />

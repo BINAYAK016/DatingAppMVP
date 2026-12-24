@@ -1,4 +1,12 @@
-# Complete Ionicons browser font
+# Interface fonts
+
+The app loads the existing Lora face for headings and Mukta Regular and
+SemiBold for English and Nepali body text. The Mukta files come from the
+[Google Fonts Mukta directory](https://github.com/google/fonts/tree/main/ofl/mukta).
+Keep `Mukta-LICENSE.txt` with the fonts. The wordmark and icon font have
+separate roles.
+
+## Complete Ionicons browser font
 
 `Ionicons.woff2` is a lossless browser encoding of the complete Ionicons TTF
 already installed by `@expo/vector-icons@15.1.1`. It is **not a glyph subset**:

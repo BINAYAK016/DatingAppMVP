@@ -2,34 +2,24 @@ import React, { useEffect, useState } from "react";
 import {
   Animated,
   Image,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../theme";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { useAppearance } from "./AppearanceProvider";
 import { AppearanceToggle } from "./AppearanceToggle";
-import { nativeMotion, PaperSky, Spark, useDrift } from "./PaperSky";
+import { nativeMotion } from "./PaperSky";
 import { Icon } from "./Icon";
 import { IconButton, Page } from "./ui";
 
 type Mood = "hello" | "wink" | "shy" | "cheer";
 const ink = "#49152F";
-function Buddy({
-  mood,
-  letter,
-  drift,
-}: {
-  mood: Mood;
-  letter: boolean;
-  drift: Animated.Value;
-}) {
+function Buddy({ mood, letter }: { mood: Mood; letter: boolean }) {
   const reduced = useReducedMotion();
   const [lift] = useState(() => new Animated.Value(0));
   const [hands] = useState(() => new Animated.Value(0));
@@ -77,7 +67,13 @@ function Buddy({
     <View
       aria-hidden
       pointerEvents="none"
-      style={{ width: 160, height: 125, alignSelf: "center" }}
+      style={{
+        width: 160,
+        height: 125,
+        marginVertical: -12,
+        transform: [{ scale: 0.76 }],
+        alignSelf: "center",
+      }}
     >
       <View
         style={{
@@ -96,10 +92,7 @@ function Buddy({
           height: 120,
           transform: [
             {
-              translateY: Animated.add(
-                Animated.multiply(drift, -5),
-                Animated.multiply(lift, happy ? -13 : -5),
-              ),
+              translateY: Animated.multiply(lift, happy ? -13 : -5),
             },
             {
               rotate: lift.interpolate({
@@ -247,12 +240,6 @@ function Buddy({
           />
         ))}
       </Animated.View>
-      <View style={{ position: "absolute", left: -12, top: 23 }}>
-        <Spark size={18} color="#ffac32" />
-      </View>
-      <View style={{ position: "absolute", right: -4, top: 69 }}>
-        <Spark size={12} color="#fffbed" />
-      </View>
     </View>
   );
 }
@@ -323,6 +310,7 @@ export function SignupButton({
   loading: boolean;
   disabled: boolean;
 }) {
+  const { s } = useTheme();
   return (
     <Squish
       label={title}
@@ -330,8 +318,8 @@ export function SignupButton({
       disabled={disabled || loading}
       loading={loading}
     >
-      <View style={styles.button}>
-        <Text style={styles.buttonText}>{title}</Text>
+      <View style={s.button}>
+        <Text style={s.buttonText}>{title}</Text>
         <Icon
           name={loading ? "hourglass-outline" : "arrow-forward"}
           color="white"
@@ -341,21 +329,6 @@ export function SignupButton({
     </Squish>
   );
 }
-
-const skies = [
-  ["#FFBC95", "#FFDFCD", "#FFB9CD"],
-  ["#FFA6C4", "#FFDCE5", "#E6CCFF"],
-  ["#B6E7F8", "#ECD8FF", "#FFB8C8"],
-  ["#B2EAD9", "#FFF0C8", "#FFC6CF"],
-  ["#FFC0DC", "#FFCCB4", "#FFE89E"],
-] as const;
-const nightSkies = [
-  ["#6C3739", "#442236", "#352133"],
-  ["#682D50", "#4A2842", "#33243C"],
-  ["#2B475E", "#392B50", "#492037"],
-  ["#254B47", "#3D343E", "#452436"],
-  ["#65254A", "#533041", "#3D242A"],
-] as const;
 
 export function SignupScene({
   children,
@@ -381,34 +354,19 @@ export function SignupScene({
   const { height } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
   const { mode } = useAppearance();
-  const { C } = useTheme();
+  const { C, T } = useTheme();
   const dark = mode === "dark";
-  const drift = useDrift();
   const compact = height < 750 || profileStep !== undefined;
-  const sky =
-    profileStep !== undefined ? (dark ? nightSkies : skies)[profileStep] : null;
   return (
     <Page padding={0} footer={actions}>
-      <LinearGradient
-        colors={
-          sky ??
-          (dark
-            ? verify
-              ? ["#422949", "#302337", "#2b1925"]
-              : ["#60283D", "#3A2330", "#251b23"]
-            : verify
-              ? ["#D7C5FF", "#FFE0EF", "#FFDBCE"]
-              : ["#FFADB9", "#FFD7C4", "#FFEAF1"])
-        }
-        start={{ x: 0.06, y: 0 }}
-        end={{ x: 0.76, y: 1 }}
+      <View
         style={{
+          backgroundColor: C.bg,
           minHeight: height - top - bottom,
           overflow: "hidden",
           paddingHorizontal: 16,
         }}
       >
-        <PaperSky dark={dark} drift={drift} />
         <View
           style={{
             width: "100%",
@@ -421,7 +379,7 @@ export function SignupScene({
         >
           <View style={styles.toolbar}>
             {onBack ? (
-              <View style={{ backgroundColor: C.bg + "C9", borderRadius: 23 }}>
+              <View style={{ backgroundColor: C.bg, borderRadius: 23 }}>
                 <IconButton name="arrow-back" label="Back" onPress={onBack} />
               </View>
             ) : (
@@ -440,19 +398,15 @@ export function SignupScene({
                   STEP {profileStep + 1} OF 5
                 </Text>
                 <View style={{ flexDirection: "row", gap: 4 }}>
-                  {skies.map((_, i) => (
+                  {Array.from({ length: 5 }).map((_, i) => (
                     <View
                       key={i}
                       style={{
                         height: 6,
                         borderRadius: 4,
-                        width: i === profileStep ? 25 : 12,
+                        width: i === profileStep ? 24 : 12,
                         backgroundColor:
-                          i <= profileStep
-                            ? dark
-                              ? "#FFAFBD"
-                              : "#98234D"
-                            : "#ffffff9e",
+                          i <= profileStep ? C.brandTextOnTint : C.line,
                       }}
                     />
                   ))}
@@ -467,7 +421,7 @@ export function SignupScene({
               >
                 <Icon
                   name={verify ? "checkmark-circle" : "person-add"}
-                  color={dark ? "#FFF5E2" : "#8D2349"}
+                  color={C.brandTextOnTint}
                   size={16}
                 />
                 <View
@@ -475,7 +429,7 @@ export function SignupScene({
                     height: 5,
                     borderRadius: 6,
                     width: 32,
-                    backgroundColor: dark ? "#FF9CB5" : "#AE355B",
+                    backgroundColor: C.brandTextOnTint,
                   }}
                 />
                 <View
@@ -483,18 +437,10 @@ export function SignupScene({
                     height: 5,
                     borderRadius: 6,
                     width: 32,
-                    backgroundColor: verify
-                      ? dark
-                        ? "#FF9CB5"
-                        : "#AE355B"
-                      : "#ffffffa8",
+                    backgroundColor: verify ? C.brandTextOnTint : C.line,
                   }}
                 />
-                <Icon
-                  name="mail"
-                  color={dark ? "#FFE1EB" : "#8D2349"}
-                  size={17}
-                />
+                <Icon name="mail" color={C.brandTextOnTint} size={17} />
               </View>
             )}
             <AppearanceToggle compact />
@@ -506,14 +452,13 @@ export function SignupScene({
               marginTop: compact ? 0 : 8,
             }}
           >
-            <Buddy mood={mood} letter={verify} drift={drift} />
+            <Buddy mood={mood} letter={verify} />
             <Text
               accessibilityRole="header"
               style={[
                 styles.title,
                 {
-                  fontSize: compact ? 27 : 31,
-                  color: dark ? C.ink : "#551632",
+                  ...(compact ? T.type.title : T.type.display),
                 },
               ]}
             >
@@ -522,9 +467,8 @@ export function SignupScene({
             <Text
               style={{
                 textAlign: "center",
-                fontSize: 15,
-                lineHeight: 21,
-                color: dark ? C.textOnTint : "#75314C",
+                ...T.type.body,
+                color: C.textOnTint,
                 marginTop: 3,
                 marginBottom: compact ? 12 : 18,
               }}
@@ -535,9 +479,9 @@ export function SignupScene({
               style={[
                 styles.card,
                 {
-                  backgroundColor: dark ? "#30232E" : "#FFFAF5",
-                  borderColor: dark ? "#624152" : "#FFFFFF",
-                  borderBottomColor: dark ? "#1c1420" : "#F5BAC1",
+                  backgroundColor: C.surface,
+                  borderColor: C.line,
+                  borderRadius: T.radius.card,
                 },
               ]}
             >
@@ -546,7 +490,7 @@ export function SignupScene({
             {footer}
           </View>
         </View>
-      </LinearGradient>
+      </View>
     </Page>
   );
 }
@@ -560,35 +504,12 @@ const styles = StyleSheet.create({
   },
   steps: { flexDirection: "row", alignItems: "center", gap: 5, marginLeft: 16 },
   title: {
-    fontWeight: "800",
-    letterSpacing: -1,
+    letterSpacing: -0.5,
     textAlign: "center",
     marginTop: 8,
   },
   card: {
-    padding: 18,
-    borderRadius: 30,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    ...(Platform.OS === "web" ? { boxShadow: "0 10px 28px #84184210" } : {}),
-  },
-  button: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 14,
-    minHeight: 56,
-    gap: 12,
-    backgroundColor: "#A62852",
-    borderBottomWidth: 4,
-    borderBottomColor: "#741837",
-    borderRadius: 20,
-  },
-  buttonText: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "700",
-    flexShrink: 1,
-    textAlign: "center",
+    padding: 16,
+    borderWidth: 1,
   },
 });
