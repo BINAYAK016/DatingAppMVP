@@ -44,7 +44,7 @@ def package(source, output, commit):
             raise SystemExit('Web export must not contain symlinks.')
         if path.is_file() and path.name != 'sangai-release.json':
             web_files[path.relative_to(dist).as_posix()] = sha(path)
-    public = {'commit': commit, 'branch': 'feat/performance-optimization', 'billingEnabled': False, 'billingMode': 'test',
+    public = {'commit': commit, 'branch': 'feat/sangai-visual-polish', 'billingEnabled': False, 'billingMode': 'test',
               'files': dict(web_files)}
     public_path = dist / 'sangai-release.json'
     public_path.write_text(json.dumps(public, indent=2) + '\n', encoding='utf-8', newline='\n')
