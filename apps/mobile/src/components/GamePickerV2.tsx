@@ -1,6 +1,6 @@
 import { useTheme, themedStyles } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect, useIsFocused } from "expo-router";
 import * as Crypto from "expo-crypto";
 import { useSocialStore } from "../lib/store";
@@ -11,16 +11,10 @@ import {
   readGameDraft,
   saveGameDraft,
 } from "../lib/gameDrafts";
-import { Avatar, BottomSheet, Button, Chip, Empty, Icon, Skeleton } from "./ui";
+import { BottomSheet, Button, Chip, Empty, Skeleton } from "./ui";
 
-type InviteDraft = { kind: string; clientId: string };
-function gameIcon(category: GameDefinitionV2["category"]) {
-  return category === "Make them laugh"
-    ? "happy-outline"
-    : category === "See if you click"
-      ? "heart-half-outline"
-      : "chatbubbles-outline";
-}
+import { GameTile, Mascot, liveGame, Twins } from "./GamePieces";
+type InviteDraft = { kind: string; clientId: string; pack?: string };
 export function GamePickerV2({
   target,
   initialKind,
@@ -28,7 +22,7 @@ export function GamePickerV2({
   target: string;
   initialKind?: string;
 }) {
-  const { C, s, T } = useTheme();
+  const { s, T } = useTheme();
   const styles = useStyles();
 
   const st = useSocialStore(),
@@ -45,6 +39,7 @@ export function GamePickerV2({
   } = useGameReady(target);
   const [catalog, setCatalog] = useState<GameCatalogV2 | null>(null);
   const [selected, setSelected] = useState<GameDefinitionV2 | null>(null);
+  const [pack, setPack] = useState("Icebreakers");
   const [category, setCategory] = useState<string | null>(null);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -115,9 +110,14 @@ export function GamePickerV2({
     sending.current = true;
     setBusy(true);
     const draft =
-      pending.current?.kind === selected.id
+      pending.current?.kind === selected.id &&
+      pending.current.pack === (selected.packs ? pack : undefined)
         ? pending.current
-        : { kind: selected.id, clientId: Crypto.randomUUID() };
+        : {
+            kind: selected.id,
+            clientId: Crypto.randomUUID(),
+            ...(selected.packs ? { pack } : {}),
+          };
     pending.current = draft;
     try {
       await saveGameDraft(account, draftId, draft, scope);
@@ -140,16 +140,22 @@ export function GamePickerV2({
       if (alive.current) setBusy(false);
     }
   };
-  const list = category
-    ? catalog?.games.filter((g) => g.category === category)
-    : catalog?.recommendedIds.flatMap((id) =>
-        catalog.games.filter((g) => g.id === id),
-      );
+  const together = category === "Play Together";
+  const list = catalog?.games
+    .filter((g) =>
+      together
+        ? liveGame(g.id)
+        : !liveGame(g.id) && (!category || g.category === category),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.id === "this-or-that") - Number(a.id === "this-or-that"),
+    );
   return (
     <BottomSheet
       visible={focused}
       onClose={() => router.back()}
-      title={selected ? "Want to play?" : "Play together"}
+      title={selected ? "Your invitation" : "Game night"}
     >
       {!person ? (
         <Empty
@@ -159,9 +165,8 @@ export function GamePickerV2({
       ) : (
         <>
           <View style={[s.row, styles.pair]}>
-            <Avatar person={person} size={40} />
+            {st.data && <Twins me={st.data.me} peer={person} />}
             <Text style={[s.label, { flex: 1 }]}>You + {person.name}</Text>
-            <Icon name="heart-outline" color={C.brandTextOnTint} size={20} />
           </View>
           {!!error && (
             <View accessibilityLiveRegion="polite" style={styles.notice}>
@@ -188,11 +193,7 @@ export function GamePickerV2({
           ) : selected ? (
             <>
               <View style={{ marginVertical: 24, alignItems: "center" }}>
-                <Icon
-                  name={gameIcon(selected.category)}
-                  color={C.brandTextOnTint}
-                  size={46}
-                />
+                <Mascot kind={selected.id} />
               </View>
               <Text
                 accessibilityRole="header"
@@ -209,11 +210,37 @@ export function GamePickerV2({
                   { textAlign: "center", marginTop: 12, marginBottom: 28 },
                 ]}
               >
-                {selected.durationMinutes} min · 2 players · Play when it suits
-                you
+                {selected.durationMinutes} min · 2 players ·{" "}
+                {liveGame(selected.id)
+                  ? "Classic rules for now. Synchronized play is coming."
+                  : "Play when it suits you"}
               </Text>
+              {selected.packs && (
+                <View
+                  style={[
+                    s.wrap,
+                    { justifyContent: "center", marginBottom: 18 },
+                  ]}
+                >
+                  {selected.packs.map((p) => (
+                    <Chip
+                      key={p}
+                      label={p}
+                      selected={pack === p}
+                      disabled={busy}
+                      onPress={() => setPack(p)}
+                    />
+                  ))}
+                </View>
+              )}
               <Button
-                title={busy ? "Sending invitation…" : "Send Invite"}
+                title={
+                  busy
+                    ? "Sending invitation…"
+                    : liveGame(selected.id)
+                      ? "Send invite"
+                      : "Invite and play"
+                }
                 loading={busy}
                 disabled={busy || !restored || !!catalog.current}
                 onPress={() => void send()}
@@ -234,9 +261,13 @@ export function GamePickerV2({
               {catalog.current && (
                 <View style={styles.notice}>
                   <Text style={s.label}>
-                    {catalog.current.state === "invited"
-                      ? "An invitation is waiting"
-                      : "Your game is in progress"}
+                    {"view" in catalog.current && catalog.current.view.playAhead
+                      ? catalog.current.view.canAct
+                        ? "Your turn is ready"
+                        : "Your turn is saved"
+                      : catalog.current.state === "invited"
+                        ? "An invitation is waiting"
+                        : "Your game is in progress"}
                   </Text>
                   <Text style={[s.small, { marginVertical: 10 }]}>
                     Resume it before starting another game together.
@@ -251,10 +282,12 @@ export function GamePickerV2({
                 </View>
               )}
               <Text accessibilityRole="header" style={s.h2}>
-                {category || "Quick Play"}
+                {category || "Play Anytime"}
               </Text>
               <Text style={[s.body, { marginTop: 6, marginBottom: 16 }]}>
-                Pick something fun. They can join when they’re back.
+                {together
+                  ? "Both here? Pick a game for two."
+                  : "Five minutes or all evening. Take turns at your own pace."}
               </Text>
               <ScrollView
                 horizontal
@@ -263,11 +296,12 @@ export function GamePickerV2({
               >
                 <View style={[s.row, { gap: 8 }]}>
                   <Chip
-                    label="Quick Play"
+                    label="Play Anytime"
                     selected={!category}
                     onPress={() => setCategory(null)}
                   />
                   {[
+                    "Play Together",
                     "Get to know you",
                     "Make them laugh",
                     "See if you click",
@@ -283,56 +317,18 @@ export function GamePickerV2({
               </ScrollView>
               <View style={{ gap: 10 }}>
                 {list?.map((game) => (
-                  <Pressable
+                  <GameTile
                     key={game.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Play ${game.title}`}
-                    accessibilityState={{ disabled: !!catalog.current }}
+                    id={game.id}
+                    title={game.title}
+                    subtitle={game.subtitle}
+                    duration={game.durationMinutes}
                     disabled={!!catalog.current}
                     onPress={() => {
                       setError("");
                       setSelected(game);
                     }}
-                    style={[
-                      styles.game,
-                      !!catalog.current && { opacity: 0.55 },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.gameArt,
-                        {
-                          backgroundColor:
-                            game.category === "Make them laugh"
-                              ? C.peach
-                              : game.category === "See if you click"
-                                ? C.lavender
-                                : C.blush,
-                        },
-                      ]}
-                    >
-                      <Text style={styles.smallEmoji}>{game.emoji}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.label}>{game.title}</Text>
-                      <Text style={[s.small, { marginTop: 5 }]}>
-                        {game.subtitle}
-                      </Text>
-                      <Text
-                        style={[
-                          s.small,
-                          { marginTop: 8, color: C.brandTextOnTint },
-                        ]}
-                      >
-                        {game.durationMinutes} min · You + your match
-                      </Text>
-                    </View>
-                    <Icon
-                      name="arrow-forward"
-                      color={C.brandTextOnTint}
-                      size={20}
-                    />
-                  </Pressable>
+                  />
                 ))}
               </View>
               <View style={styles.advisory}>
@@ -373,27 +369,6 @@ const useStyles = themedStyles(({ C, T }) =>
       padding: 14,
       borderRadius: 18,
       backgroundColor: C.peach,
-    },
-    emoji: { fontSize: 48, textAlign: "center", marginVertical: 24 },
-    gameArt: {
-      width: 62,
-      height: 64,
-      borderRadius: 16,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: C.blush,
-    },
-    smallEmoji: { fontSize: 32 },
-    game: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 14,
-      backgroundColor: C.surface,
-      padding: 16,
-      borderRadius: T.radius.card,
-      minHeight: 104,
-      borderWidth: 1,
-      borderColor: C.line,
     },
     notice: {
       backgroundColor: C.lavender,

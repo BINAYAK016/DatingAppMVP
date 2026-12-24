@@ -57,6 +57,8 @@ function DemoSelector() {
       mounted.current = false;
     };
   }, []);
+  // Changing sessions remounts the navigator. Guard local state updates with
+  // mounted, but let the global router finish the handoff after sign-in or logout.
   const enter = async (person: DemoPerson) => {
     if (enteringRef.current) return;
     enteringRef.current = true;
@@ -64,7 +66,7 @@ function DemoSelector() {
     setEntryError("");
     try {
       await st.signIn("/auth/demo", { id: person.id });
-      if (mounted.current) router.replace("/(tabs)");
+      router.replace("/(tabs)");
     } catch (error: any) {
       if (mounted.current && error.name !== "SessionChangedError")
         setEntryError(humanMessage(error.message));
@@ -82,12 +84,11 @@ function DemoSelector() {
       // Revoke the demo session before opening ordinary signup/login. Web
       // logout must succeed on the server to clear the HttpOnly cookie.
       if (st.token && st.data?.me.demo) await st.signOut();
-      if (mounted.current)
-        router.replace(
-          ownAccountActive
-            ? "/(tabs)"
-            : { pathname: "/welcome", params: { account: "1" } },
-        );
+      router.replace(
+        ownAccountActive
+          ? "/(tabs)"
+          : { pathname: "/welcome", params: { account: "1" } },
+      );
     } catch (error: any) {
       if (mounted.current && error.name !== "SessionChangedError")
         setEntryError(humanMessage(error.message));

@@ -115,7 +115,7 @@ const translations: Record<string, string> = {
   Conversations: "कुराकानीहरू",
   "Shared with your matches.": "तपाईंका जोडीहरूसँग मात्र साझा गरिएको।",
   "Recent moments": "हालका पलहरू",
-  "Two stories. One beginning.": "दुई कथा। एउटै सुरुवात।",
+  "Better, Sangai.": "सँगै, अझ राम्रो।",
   "Get started": "सुरु गर्नुहोस्",
   "Log in": "लगइन गर्नुहोस्",
   "Explore demo accounts": "नमुना खाताहरू हेर्नुहोस्",

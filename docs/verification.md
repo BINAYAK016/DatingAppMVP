@@ -1,5 +1,49 @@
 # Verification record
 
+## Profile photo framing
+
+- Signup and profile editing now use the same adjustable photo frame. The avatar starts square with a circular preview. Gallery photos keep their original proportions by default. The crop is applied before resizing in the existing upload path.
+- The isolated browser test uses a synthetic two-color image and intercepts the upload locally. It checks that dragging to one side changes both the preview and the JPEG sent for the profile. No account or server data is changed.
+- Mobile typecheck, Expo lint, local web export and all three tests in `tests/ui/profile-crop.spec.ts` passed. Coverage includes crop bounds, slider and button zoom, simulated pinch, reset, aspect ratios and the untouched gallery upload. Android and iOS devices were not tested.
+
+## Demo account navigation
+
+- Reproduced successful demo sign-in leaving the picker on screen. Sign-in and logout now complete navigation across the session remount. Local state updates still check whether the picker is mounted.
+- Mobile typecheck, Expo lint and the local web export passed. In the browser on localhost:8085, verified direct entry as Aarav, Discover after refresh, switching to Rohan, returning to personal sign-in and entering again from welcome.
+- Extended the demo entry regression to check the destination, active profile, switching and logout. The automated Chrome run timed out connecting to the local preview before the assertions ran. Native builds were not tested.
+
+## Profile setup and local signup preview
+
+- All five profile steps now use the signup gradients and mascot. Signup retains the existing fields and PATCH contract. The regular profile editor continues using its existing controls.
+- Mobile typecheck, Expo lint and the local web export passed. The Docker preview on localhost:8085 returned HTTP 200 for readiness, welcome, onboarding, the entry and onboarding scripts and all nine choice illustrations.
+- In Chrome with the exported app and simulated API responses, a synthetic profile completed the calendar, city and gender selection, back navigation with retained answers, bio, intentions, interest toggling, preferences, lifestyle fields and conversation starter. The fixture checked the outgoing step sequence, selected data and finish celebration. A separate file-picker test exercised adding and replacing a demo portrait. Confetti appeared on the first save and was absent on replacement.
+- Checked light mode at 390 × 844 and dark mode with reduced motion at 320 × 640. No live accounts, real uploads, native devices or remote deployments were used.
+
+## Welcome and email signup preview
+
+- The first preview covered the welcome flight, account creation and email code screens. The approved design now extends through profile setup.
+- The local web export, mobile typecheck and Expo lint passed. Chrome loaded the exported files with simulated API responses. At 390 × 844 the check exercised Get started during flight, tap to skip, reduced motion, Log in, password focus, consent, dark mode and six-digit entry. Verify email became enabled. The code screen also fit horizontally at 320 × 640.
+- Chrome could not reach the local preview directly from the test environment. Separate HTTP checks on localhost:8085 returned 200 for the welcome route, exported entry script, heart and mountain artwork, and readiness endpoint. No real registration, email delivery, native build or EC2 deployment was performed.
+
+## Play Anytime before acceptance
+
+- The sender can play all choice rounds or prepare the first turn of Two Truths & a Lie and Guess My Answer while the invite is pending. The 24-hour invitation deadline and the guest’s decision remain in force. The guest cannot play or read custom cards before joining. Rapid Fire and 20 Questions still require acceptance.
+- All 16 Games V2 integration cases passed in Docker using an isolated PostgreSQL database. This includes acceptance from the original chat revision, privacy, decline and the live-game restrictions. API compilation, mobile typecheck, lint and local web export passed.
+- On localhost:8085 the readiness check passed. A read-only projection of an existing pending Would You Rather invite showed a playable first round for the host. A separate 390 × 844 Chrome fixture with synthetic players and the compiled API game logic locked an answer, advanced and reopened at round two while the invite remained pending. Native devices and EC2 were not tested.
+
+## Game night, This or That and Nearby (first local preview)
+
+- The mobile lobby separates Play Anytime from Play Together. The latter is a preview of the two existing classic games. Synchronized readiness, interruption handling and the remaining six game redesigns are pending.
+- The This or That pack flow stores five dealt cards and a per-pair, per-pack queue in the game state. Each of four packs contains ten cards. Existing invitations without a pack keep their previous definition. Custom text screening uses rules, with short limits and an option to report a match's card.
+- The local API build, mobile typecheck, lint and web export passed. The host test runner could not connect to PostgreSQL, so the compiled games-v2 integration suite ran in Docker against an isolated database. All 13 cases passed, including the new case for rotating packs, swaps, rejected text, private answers and skips. Local web and API readiness returned HTTP 200 on port 8085.
+- Nearby uses an optional device-side city estimate or manual city filter. Google Maps opens a city search for public places. There is no embedded Places lookup. Physical device location, native haptics, permission denial and live two-device play remain unverified.
+- A 390 × 844 Chrome preview used the local Expo export and synthetic responses generated with the API game projection. Reviewed the lobby, board, custom editor, reveal and results. The preview filled both options and a custom question, returned to the board and advanced through all five reveals. No real invitation was sent.
+
+## Discover notification bell on local web
+
+- The Discover store now exposes the unread count from the latest 50 Activity updates. The chat tab keeps its separate message count.
+- Mobile typecheck, lint and local web export passed. In Chrome on localhost:8085, the active demo account returned to Discover, displayed a profile and one unread update, opened Activity from the bell and returned to Discover. Reloading the page restored Discover and the badge. Native devices were not checked.
+
 ## Expanded game questions and chat actions
 
 - New game invitations use version-two question banks with 138 predefined questions and 30 optional discussion prompts. Each choice session keeps its existing round count and persists randomly selected IDs. The integration checks cover replay without overlapping the previous deck and stable earlier game history.

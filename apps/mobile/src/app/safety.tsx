@@ -21,10 +21,12 @@ export default function Safety() {
     target,
     context = "profile",
     gameId,
+    cardId,
   } = useLocalSearchParams<{
     target?: string;
     context?: string;
     gameId?: string;
+    cardId?: string;
   }>();
   const st = useStore();
   const { request, toast } = st;
@@ -32,7 +34,7 @@ export default function Safety() {
     [blocks, setBlocks] = useState<any[]>([]),
     [reports, setReports] = useState<any[]>([]),
     [confirm, setConfirm] = useState("");
-  const [reportOpen, setReportOpen] = useState(false),
+  const [reportOpen, setReportOpen] = useState(!!cardId),
     [loading, setLoading] = useState(true),
     [failed, setFailed] = useState(false),
     [busy, setBusy] = useState(false);
@@ -231,6 +233,7 @@ export default function Safety() {
                 reason,
                 context,
                 ...(gameId ? { gameId } : {}),
+                ...(cardId ? { cardId } : {}),
               });
               setReason("");
               setReportOpen(false);

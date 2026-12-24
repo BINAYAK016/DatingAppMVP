@@ -126,6 +126,7 @@ type Social = Slice<
 const SocialContext = createContext<Social>(null as unknown as Social);
 export const useSocialStore = () => useContext(SocialContext);
 type Deck = Slice<"discover" | "me" | "undoId" | "features"> &
+  { unreadNotifications: number } &
   Pick<
     Store,
     | "demoMode"
@@ -1082,17 +1083,23 @@ export function Provider({ children }: { children: React.ReactNode }) {
       discoveryMatches,
     ],
   );
+  const notifications = data?.notifications;
+  const unreadNotifications = useMemo(
+    () => notifications?.reduce((count, n) => (n.read ? count : count + 1), 0) ?? 0,
+    [notifications],
+  );
   const deck = useMemo<Deck>(
     () => ({
       ...actions,
       ...deckActions,
+      unreadNotifications,
       demoMode,
       data:
         me && discover
           ? { me, features, discover, undoId: undoId ?? null }
           : null,
     }),
-    [actions, deckActions, demoMode, me, features, discover, undoId],
+    [actions, deckActions, unreadNotifications, demoMode, me, features, discover, undoId],
   );
   return (
     <ActionsContext.Provider value={actions}>

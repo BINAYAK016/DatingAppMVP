@@ -14,6 +14,7 @@ import {
   GameQuestion,
 } from "./game-definitions";
 import { text } from "./validation";
+import { packs, parseCustomCard, type Pack } from "./duet-cards";
 
 type TruthTurn = {
   author: string;
@@ -24,6 +25,9 @@ type TruthTurn = {
 type GuessTurn = { author: string; answer?: string; guess?: string };
 type QuestionTurn = { asker: string; question?: string; answer?: string };
 export type GameDataV2 = {
+  pack?: Pack;
+  remaining?: string[];
+  cards?: GameQuestion[];
   questionIds?: string[];
   suggestedQuestions?: string[];
   choices: Record<string, Record<string, string>>;
@@ -43,6 +47,9 @@ export type GameResultV2 = {
   compared?: number;
 };
 export type GameViewV2 = {
+  playAhead?: boolean;
+  swapId?: string;
+  picks?: { id: string; mine: string; theirs: string }[];
   phase:
     | "choices"
     | "start-timer"
@@ -111,6 +118,8 @@ const definition = (g: any) => {
     throw new ConflictException("This game needs a supported app version.");
   if (d.definitionVersion === 1) return d;
   const data = g.state_data as GameDataV2;
+  if (d.definitionVersion === 3 && data.cards)
+    return { ...d, questions: data.cards };
   const questions = (data.questionIds ?? []).map((id) =>
     d.questions.find((q) => q.id === id),
   );
@@ -171,7 +180,8 @@ function compareChoices(g: any, actor: string): GameResultV2 {
   for (const q of d.questions) {
     const a = data.choices[actor]?.[q.id],
       b = data.choices[other(g, actor)]?.[q.id];
-    if (a === undefined || b === undefined) continue;
+    if (a === undefined || b === undefined || a === "skip" || b === "skip")
+      continue;
     const label = (id: string) =>
       q.options.find((o) => o.id === id)?.label || "";
     if (a === b) agree.push({ question: q.q, choice: label(a) });
@@ -239,6 +249,20 @@ export function gameResultsV2(g: any, actor: string): GameResultV2 {
     reveals: revealedTurns(g),
   };
 }
+// Only the inviter can take private turns while an invitation is pending.
+// The guest's decision and the original invitation deadline remain independent.
+function canPlayAhead(
+  state: string,
+  host: string,
+  actor: string,
+  mechanic: GameDefinitionV2["mechanic"],
+) {
+  return (
+    state === "invited" &&
+    actor === host &&
+    (mechanic === "choices" || mechanic === "truths" || mechanic === "guess")
+  );
+}
 export function projectGameV2(g: any, actor: string): GameSessionV2 {
   const d = definition(g),
     data = g.state_data as GameDataV2;
@@ -247,14 +271,40 @@ export function projectGameV2(g: any, actor: string): GameSessionV2 {
     new Date(g.expires_at).getTime() <= Date.now()
       ? "expired"
       : g.state;
+  const playAhead = canPlayAhead(state, g.host, actor, d.mechanic);
+  const playing = state === "active" || playAhead;
   const view: GameViewV2 = {
+    playAhead,
     phase: "closed",
     canAct: false,
     round: 0,
     total: d.questions.length || (d.mechanic === "questions" ? 20 : 2),
     revealed: [],
   };
-  if (state === "active") {
+  if (g.kind === "this-or-that" && (playing || state === "complete")) {
+    const mine = data.choices[actor],
+      theirs = data.choices[other(g, actor)];
+    view.picks = d.questions.flatMap(({ id }) => {
+      if (mine[id] === undefined || theirs[id] === undefined) return [];
+      // Skipping never unlocks the other player's answer.
+      const skipped = mine[id] === "skip" || theirs[id] === "skip";
+      return [
+        {
+          id,
+          mine: skipped ? "skip" : mine[id],
+          theirs: skipped ? "skip" : theirs[id],
+        },
+      ];
+    });
+    if (playing && data.cards && !data.cards.some((q) => q.creatorId === actor))
+      view.swapId = data.cards.find(
+        (q) =>
+          q.source === "prebuilt" &&
+          mine[q.id] === undefined &&
+          theirs[q.id] === undefined,
+      )?.id;
+  }
+  if (playing) {
     if (d.mechanic === "choices" || d.mechanic === "rapid") {
       const mine = data.choices[actor] || {};
       view.round = Object.keys(mine).length;
@@ -342,7 +392,14 @@ export function projectGameV2(g: any, actor: string): GameSessionV2 {
     updated_at: iso(g.updated_at),
     expires_at: iso(g.expires_at),
     accepted_at: g.accepted_at ? iso(g.accepted_at) : null,
-    definition: d,
+    // A host can now add a custom card before the other person opts in.
+    definition:
+      actor === g.guest &&
+      !g.accepted_at &&
+      data.cards &&
+      !["active", "complete"].includes(state)
+        ? { ...d, questions: [] }
+        : d,
     view,
     results: state === "complete" ? gameResultsV2(g, actor) : null,
     complete: state === "complete",
@@ -359,6 +416,7 @@ export function gameExportV2(g: any, actor: string) {
     state: g.state,
     created_at: g.created_at,
     my_choices: data.choices[actor] || {},
+    my_cards: data.cards?.filter((card) => card.creatorId === actor),
     my_statements: data.truths
       .filter((t) => t.author === actor)
       .map((t) => ({ statements: t.statements, lie: t.lie })),
@@ -543,6 +601,7 @@ export async function catalog(actor: string, target?: string) {
       enabled: true,
       games: gameDefinitionsV2.map((d) => ({
         ...d,
+        ...(d.id === "this-or-that" ? { packs } : {}),
         questions: d.questions.slice(
           0,
           definitionFor(d.id, 1)!.questions.length,
@@ -589,14 +648,24 @@ export async function inviteGameV2InTx(
 ) {
   requireEnabled();
   const input = z
-    .object({ kind: text(40), clientId: text(100) })
+    .object({
+      kind: text(40),
+      clientId: text(100),
+      pack: z.enum(packs).optional(),
+    })
     .strict()
     .parse(body);
-  const bank = definitionFor(input.kind, 2);
+  if (input.pack && input.kind !== "this-or-that")
+    throw new BadRequestException("Unavailable pack.");
+  const bank = definitionFor(input.kind, input.pack ? 3 : 2);
   if (!bank) throw new BadRequestException("Unknown game.");
 
   await lockPair(db, actor, target);
-  const signature = hash({ target, kind: input.kind });
+  const signature = hash({
+    target,
+    kind: input.kind,
+    ...(input.pack ? { pack: input.pack } : {}),
+  });
   const replay = await one(
     db,
     "SELECT * FROM games WHERE host=$1 AND client_id=$2 AND version=2 FOR UPDATE",
@@ -627,12 +696,37 @@ export async function inviteGameV2InTx(
   );
   if (prior)
     throw new ConflictException("Resume or cancel your current game first.");
-  const last = await one(
-    db,
-    "SELECT * FROM games WHERE version=2 AND kind=$3 AND ((host=$1 AND guest=$2) OR (host=$2 AND guest=$1)) ORDER BY created_at DESC LIMIT 1",
-    [actor, target, bank.id],
-  );
-  const d = selectDeck(bank, last && definition(last));
+  const last = input.pack
+    ? undefined
+    : await one(
+        db,
+        "SELECT * FROM games WHERE version=2 AND kind=$3 AND ((host=$1 AND guest=$2) OR (host=$2 AND guest=$1)) ORDER BY created_at DESC LIMIT 1",
+        [actor, target, bank.id],
+      );
+  const d = input.pack
+    ? { ...bank }
+    : selectDeck(bank, last && definition(last));
+  let remaining: string[] | undefined;
+  if (input.pack) {
+    // The pair lock above serializes both invitation directions. Carry the
+    // unused shuffle forward per pack, including across abandoned games.
+    const previous = await one(
+      db,
+      "SELECT state_data->'remaining' AS remaining, state_data->'questionIds' AS dealt FROM games WHERE version=2 AND kind=$3 AND LEAST(host,guest)=LEAST($1::uuid,$2::uuid) AND GREATEST(host,guest)=GREATEST($1::uuid,$2::uuid) AND state_data->>'pack'=$4 ORDER BY created_at DESC,id DESC LIMIT 1",
+      [actor, target, bank.id, input.pack],
+    );
+    const pool = bank.questions.filter((q) => q.pack === input.pack);
+    const order: string[] = previous?.remaining?.length
+      ? [...previous.remaining]
+      : [
+          ...shuffled(pool.filter((q) => !previous?.dealt?.includes(q.id))),
+          ...shuffled(pool.filter((q) => previous?.dealt?.includes(q.id))),
+        ].map((q) => q.id);
+    d.questions = order
+      .splice(0, 5)
+      .map((id) => pool.find((q) => q.id === id)!);
+    remaining = order;
+  }
   const g = await one(
     db,
     "INSERT INTO games(id,host,guest,kind,version,definition_version,expires_at,client_id,invite_hash,state_data) VALUES($1,$2,$3,$4,2,$5,now()+interval '24 hours',$6,$7,$8) RETURNING *",
@@ -644,7 +738,17 @@ export async function inviteGameV2InTx(
       d.definitionVersion,
       input.clientId,
       signature,
-      JSON.stringify(initialGameData(actor, target, d)),
+      JSON.stringify({
+        ...initialGameData(actor, target, d),
+        ...(input.pack
+          ? {
+              pack: input.pack,
+              cards: d.questions,
+              questionIds: d.questions.map((q) => q.id),
+              remaining,
+            }
+          : {}),
+      }),
     ],
   );
   await event(db, g, actor, "invited", input.clientId, { kind: d.id });
@@ -687,6 +791,8 @@ const envelope = z
       "decline",
       "cancel",
       "choice",
+      "swap-card",
+      "skip",
       "start-timer",
       "finish",
       "submit-truths",
@@ -724,7 +830,7 @@ export function applyGameAction(
     } else g.state = actionName === "decline" ? "declined" : "cancelled";
     return {};
   }
-  if (g.state !== "active")
+  if (g.state !== "active" && !canPlayAhead(g.state, g.host, actor, d.mechanic))
     throw new ConflictException("Accept this invitation before playing.");
   if (d.mechanic === "choices" || d.mechanic === "rapid") {
     if (data.finished[actor])
@@ -749,17 +855,55 @@ export function applyGameAction(
       if (data.finished[g.host] && data.finished[g.guest]) g.state = "complete";
       return {};
     }
-    if (actionName !== "choice")
+    if (actionName === "swap-card" && g.kind === "this-or-that" && data.cards) {
+      const card = parseCustomCard(payload);
+      const slot = data.cards.findIndex(
+        (q) => q.id === card.questionId && q.source === "prebuilt",
+      );
+      if (
+        slot < 0 ||
+        data.cards.some((q) => q.creatorId === actor) ||
+        [g.host, g.guest].some(
+          (player) => data.choices[player][card.questionId] !== undefined,
+        )
+      )
+        throw new ConflictException(
+          "That card is already in play. Try another round.",
+        );
+      data.cards[slot] = {
+        id: randomUUID(),
+        game: g.kind,
+        pack: data.pack,
+        source: "custom",
+        creatorId: actor,
+        q: card.q,
+        options: [
+          { id: "0", label: card.a },
+          { id: "1", label: card.b },
+        ],
+      };
+      return { questionId: card.questionId, cardId: data.cards[slot].id };
+    }
+    const skip = actionName === "skip" && g.kind === "this-or-that";
+    if (actionName !== "choice" && !skip)
       throw new BadRequestException("Choose an answer for this game.");
-    const input = z
-      .object({ questionId: text(60), choiceId: text(10) })
-      .strict()
-      .parse(payload);
+    const input = skip
+      ? {
+          ...z
+            .object({ questionId: text(60) })
+            .strict()
+            .parse(payload),
+          choiceId: "skip",
+        }
+      : z
+          .object({ questionId: text(60), choiceId: text(10) })
+          .strict()
+          .parse(payload);
     const q = d.questions.find((q) => data.choices[actor][q.id] === undefined);
     if (
       !q ||
       q.id !== input.questionId ||
-      !q.options.some((o) => o.id === input.choiceId)
+      (!skip && !q.options.some((o) => o.id === input.choiceId))
     )
       throw new ConflictException("This question changed. Refresh your game.");
     data.choices[actor][q.id] = input.choiceId;
@@ -893,7 +1037,15 @@ export async function actionGameV2InTx(
       );
     return projectGameV2(g, actor);
   }
-  if (g.revision !== input.expectedRevision)
+  // A chat invitation can still show the original revision after the host
+  // plays. Only accept/decline may use it, and only while still pending.
+  const pendingDecision =
+    g.state === "invited" &&
+    actor === g.guest &&
+    (input.action === "accept" || input.action === "decline") &&
+    input.expectedRevision >= 1 &&
+    input.expectedRevision < g.revision;
+  if (g.revision !== input.expectedRevision && !pendingDecision)
     throw new ConflictException("Your game changed. Refresh and try again.");
   const payload = applyGameAction(g, actor, input.action, input.payload);
   // Store the submitted canonical envelope hash for byte-order-independent

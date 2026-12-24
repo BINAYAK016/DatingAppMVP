@@ -6,7 +6,6 @@ import {
   Animated,
   AppState,
   Easing,
-  Platform,
   Image,
   Pressable,
   StyleSheet,
@@ -15,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { PaperSky, Petal, nativeMotion, useDrift } from "./PaperSky";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const cranes = require("../../assets/sangai-cranes.png");
@@ -48,10 +48,20 @@ function FlyingCrane({
   const half = width / 2;
   const height = (width * 390) / 640;
   const frame = { width: half, height };
-  const flight = [0, 0.2, 0.4, 0.61, 0.8, 0.91, 1];
+  // Sample the arc once per render. The native clock interpolates each frame.
+  const flight = Array.from({ length: 33 }, (_, i) => i / 32);
+  const arc = flight.map((t) => {
+    const u = Math.min(1, t / 0.78);
+    return {
+      x: 1.05 * (1 - u) ** 2,
+      y: (0.12 - 1.28 * u) * (1 - u) ** 2,
+      scale: 0.46 + 0.54 * u * u * (3 - 2 * u),
+      tilt: (-21 + 54 * u) * (1 - u),
+    };
+  });
   const beat = progress.interpolate({
-    inputRange: [0, 0.14, 0.29, 0.44, 0.59, 0.72, 0.85, 1],
-    outputRange: [1, 0.36, 1, 0.44, 1, 0.78, 1, 1],
+    inputRange: [0, 0.1, 0.21, 0.33, 0.45, 0.57, 0.72, 1],
+    outputRange: [1, 0.25, 1, 0.33, 1, 0.54, 1, 1],
   });
   const hinge = height * (250 / 390 - 0.5);
   return (
@@ -68,38 +78,26 @@ function FlyingCrane({
             {
               translateX: progress.interpolate({
                 inputRange: flight,
-                outputRange: [0.56, 0.39, 0.24, 0.1, 0.012, 0, 0].map(
-                  (n) => n * side * width,
-                ),
+                outputRange: arc.map((p) => p.x * side * width),
               }),
             },
             {
               translateY: progress.interpolate({
                 inputRange: flight,
-                outputRange: [0.16, -0.05, -0.16, -0.08, 0.012, 0, 0].map(
-                  (n) => n * width,
-                ),
+                outputRange: arc.map((p) => p.y * width),
               }),
             },
             {
               scale: progress.interpolate({
                 inputRange: flight,
-                outputRange: [0.43, 0.55, 0.69, 0.87, 0.992, 1, 1],
+                outputRange: arc.map((p) => p.scale),
               }),
             },
             { scaleX: -side },
             {
               rotate: progress.interpolate({
                 inputRange: flight,
-                outputRange: [
-                  "-26deg",
-                  "-18deg",
-                  "-6deg",
-                  "5deg",
-                  "1deg",
-                  "0deg",
-                  "0deg",
-                ],
+                outputRange: arc.map((p) => p.tilt + "deg"),
               }),
             },
           ],
@@ -115,7 +113,7 @@ function FlyingCrane({
           frame,
           {
             opacity: progress.interpolate({
-              inputRange: [0, 0.56, 0.84, 1],
+              inputRange: [0, 0.54, 0.76, 1],
               outputRange: [0, 0, 1, 1],
             }),
           },
@@ -147,42 +145,118 @@ function FlyingCrane({
   );
 }
 
-function WelcomeFlight({ width }: { width: number }) {
-  const reduced = useReducedMotion();
-  const [progress] = useState(() => new Animated.Value(0));
-  const [settled, setSettled] = useState(reduced);
-  useEffect(() => {
-    if (reduced || settled) return;
-    const animation = Animated.timing(progress, {
-      toValue: 1,
-      duration: 1520,
-      easing: Easing.linear,
-      useNativeDriver: Platform.OS !== "web",
-      isInteraction: false,
-    });
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state !== "active") setSettled(true);
-    });
-    animation.start(({ finished }) => {
-      if (finished) setSettled(true);
-    });
-    return () => {
-      sub.remove();
-      animation.stop();
-    };
-  }, [progress, reduced, settled]);
-  const still = reduced || settled;
+function WelcomeFlight({
+  width,
+  progress,
+  still,
+  drift,
+  dark,
+}: {
+  width: number;
+  progress: Animated.Value;
+  still: boolean;
+  drift: Animated.Value;
+  dark: boolean;
+}) {
+  const height = (width * 390) / 640;
   return (
-    <View
+    <Animated.View
       testID="welcome-cranes"
       pointerEvents="none"
-      style={{ width, height: (width * 390) / 640 }}
+      style={{
+        width,
+        height,
+        alignItems: "center",
+        justifyContent: "center",
+        transform: [
+          {
+            translateY: drift.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, -5],
+            }),
+          },
+        ],
+      }}
     >
+      <Animated.Image
+        source={require("../../assets/paper-glow.png")}
+        accessible={false}
+        fadeDuration={0}
+        style={{
+          position: "absolute",
+          width: width * 1.62,
+          height: width * 1.62,
+          opacity: still
+            ? dark
+              ? 0.21
+              : 0.82
+            : progress.interpolate({
+                inputRange: [0, 0.53, 0.76, 1],
+                outputRange: dark ? [0, 0, 0.44, 0.21] : [0.18, 0.26, 1, 0.82],
+              }),
+          transform: [
+            {
+              scale: still
+                ? 1
+                : progress.interpolate({
+                    inputRange: [0, 0.57, 0.78, 1],
+                    outputRange: [0.6, 0.65, 1.2, 1],
+                  }),
+            },
+          ],
+        }}
+      />
       {!still && (
-        <View style={{ flexDirection: "row", direction: "ltr" }}>
-          <FlyingCrane progress={progress} width={width} side={-1} />
-          <FlyingCrane progress={progress} width={width} side={1} />
-        </View>
+        <>
+          <View style={{ flexDirection: "row", direction: "ltr" }}>
+            <FlyingCrane progress={progress} width={width} side={-1} />
+            <FlyingCrane progress={progress} width={width} side={1} />
+          </View>
+          {[-2.83, -2.32, -1.32, -0.55, 0.14, 0.72, 2.63].map((angle, i) => {
+            const distance = progress.interpolate({
+              inputRange: [0, 0.65, 0.87, 1],
+              outputRange: [0, 0, 0.47, 0.6],
+            });
+            return (
+              <Animated.View
+                key={i}
+                style={{
+                  position: "absolute",
+                  opacity: progress.interpolate({
+                    inputRange: [0, 0.66, 0.76, 0.87, 1],
+                    outputRange: [0, 0, 1, 0.97, 0],
+                  }),
+                  transform: [
+                    {
+                      translateX: Animated.multiply(
+                        distance,
+                        width * Math.cos(angle),
+                      ),
+                    },
+                    {
+                      translateY: Animated.multiply(
+                        distance,
+                        height * Math.sin(angle),
+                      ),
+                    },
+                    {
+                      rotate: progress.interpolate({
+                        inputRange: [0.65, 1],
+                        outputRange: ["0deg", angle * 75 + "deg"],
+                        extrapolate: "clamp",
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <Petal
+                  size={12 + (i % 3) * 4}
+                  color={i % 2 ? "#ed739a" : "#ffab91"}
+                />
+              </Animated.View>
+            );
+          })}
+        </>
       )}
       <Animated.View
         testID="joined-cranes"
@@ -192,15 +266,15 @@ function WelcomeFlight({ width }: { width: number }) {
             opacity: still
               ? 1
               : progress.interpolate({
-                  inputRange: [0, 0.9, 1],
-                  outputRange: [0, 0, 1],
+                  inputRange: [0, 0.73, 0.79, 1],
+                  outputRange: [0, 0, 1, 1],
                 }),
           },
         ]}
       >
         <BrandMark width={width} />
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -213,49 +287,126 @@ export function WelcomeBrand({
   onLogin: () => void;
   onExplore?: () => void;
 }) {
-  const { t } = useAppearance();
+  const { t, mode } = useAppearance();
+  const dark = mode === "dark";
   const { C } = useTheme();
   const styles = useStyles();
 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const desktop = width >= 1024;
+  const reduced = useReducedMotion();
+  const [progress] = useState(() => new Animated.Value(0));
+  const [settled, setSettled] = useState(false);
+  const still = reduced || settled;
+  const drift = useDrift(settled);
+  useEffect(() => {
+    if (still) return;
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 2460,
+      easing: Easing.linear,
+      useNativeDriver: nativeMotion,
+      isInteraction: false,
+    });
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") setSettled(true);
+    });
+    animation.start(({ finished }) => {
+      if (finished) setSettled(true);
+    });
+    return () => {
+      sub.remove();
+      animation.stop();
+    };
+  }, [progress, still]);
+  const fadeUp = (start: number) => {
+    if (still) return {};
+    const opacity = progress.interpolate({
+      inputRange: [start, start + 0.115],
+      outputRange: [0, 1],
+      extrapolate: "clamp",
+    });
+    return {
+      opacity,
+      transform: [
+        {
+          translateY: opacity.interpolate({
+            inputRange: [0, 1],
+            outputRange: [10, 0],
+          }),
+        },
+      ],
+    };
+  };
   return (
     <LinearGradient
-      colors={C.welcome}
+      colors={dark ? C.welcome : ["#FFD6DF", "#FFF4EE", "#FFB6BA"]}
       locations={[0, 0.48, 1]}
       start={{ x: 0.25, y: 0 }}
       end={{ x: 0.8, y: 1 }}
       style={[
         styles.panel,
         {
-          minHeight: Math.min(
-            960,
-            Math.max(480, height - insets.top - insets.bottom),
-          ),
+          minHeight: Math.max(480, height - insets.top - insets.bottom),
         },
       ]}
     >
-      <View style={styles.identity}>
-        <WelcomeFlight width={Math.min(width * 0.53, desktop ? 260 : 232)} />
-        <Text
+      <Image
+        source={require("../../assets/rose-peaks.png")}
+        resizeMode="stretch"
+        accessible={false}
+        style={{
+          position: "absolute",
+          width: "100%",
+          height: Math.min(370, height * 0.4),
+          bottom: 0,
+          opacity: dark ? 0.22 : 0.38,
+        }}
+      />
+      <PaperSky dark={dark} drift={drift} />
+      <View style={styles.identity} pointerEvents="none">
+        <WelcomeFlight
+          width={Math.min(width * 0.58, desktop ? 260 : 232, height * 0.33)}
+          progress={progress}
+          drift={drift}
+          still={still}
+          dark={dark}
+        />
+        <Animated.Text
           accessibilityRole="header"
-          style={[styles.wordmark, desktop && styles.largeWordmark]}
+          style={[
+            styles.wordmark,
+            desktop && styles.largeWordmark,
+            fadeUp(0.745),
+          ]}
         >
           Sangai
-        </Text>
-        <Text
-          style={{
-            fontSize: 16,
-            lineHeight: 24,
-            letterSpacing: 0.3,
-            color: C.textOnTint,
-            textAlign: "center",
-          }}
+        </Animated.Text>
+        <Animated.Text
+          style={[
+            {
+              fontSize: 18,
+              lineHeight: 26,
+              letterSpacing: 0.45,
+              color: dark ? C.textOnTint : "#82445B",
+              textAlign: "center",
+            },
+            fadeUp(0.875),
+          ]}
         >
-          {t("Two stories. One beginning.")}
-        </Text>
+          {t("Better, Sangai.")}
+        </Animated.Text>
       </View>
+      {!still && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Skip welcome animation"
+          style={StyleSheet.absoluteFill}
+          onPress={() => setSettled(true)}
+        />
+      )}
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
@@ -264,10 +415,12 @@ export function WelcomeBrand({
           style={({ pressed }) => [
             styles.button,
             styles.primary,
-            pressed && styles.pressed,
+            pressed && (reduced ? { opacity: 0.8 } : styles.pressed),
           ]}
         >
-          <Text style={styles.actionText}>{t("Get started")}</Text>
+          <Text style={[styles.actionText, { color: "#FFFFFF" }]}>
+            {t("Get started")}
+          </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -276,7 +429,7 @@ export function WelcomeBrand({
           style={({ pressed }) => [
             styles.button,
             styles.secondary,
-            pressed && styles.pressed,
+            pressed && (reduced ? { opacity: 0.8 } : styles.pressed),
           ]}
         >
           <Text style={styles.actionText}>{t("Log in")}</Text>
@@ -285,7 +438,10 @@ export function WelcomeBrand({
           <Pressable
             accessibilityRole="button"
             onPress={onExplore}
-            style={({ pressed }) => [styles.explore, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.explore,
+              pressed && (reduced ? { opacity: 0.8 } : styles.pressed),
+            ]}
           >
             <Text style={styles.exploreText}>{t("Explore demo accounts")}</Text>
           </Pressable>
@@ -309,7 +465,7 @@ const useStyles = themedStyles(({ C }) =>
       justifyContent: "center",
       alignItems: "center",
       gap: 10,
-      paddingVertical: 44,
+      paddingVertical: 24,
     },
     wordmark: {
       fontSize: 60,
@@ -321,15 +477,19 @@ const useStyles = themedStyles(({ C }) =>
     largeWordmark: { fontSize: 72, lineHeight: 86 },
     actions: { width: "100%", maxWidth: 360, alignSelf: "center", gap: 12 },
     button: {
-      minHeight: 52,
+      minHeight: 56,
       paddingVertical: 13,
       paddingHorizontal: 20,
       borderRadius: 32,
       justifyContent: "center",
       alignItems: "center",
     },
-    primary: { backgroundColor: C.bg },
-    secondary: { borderWidth: 1, borderColor: C.controlBorder },
+    primary: { backgroundColor: "#9E254E" },
+    secondary: {
+      borderWidth: 1,
+      borderColor: C.controlBorder,
+      backgroundColor: C.bg + "AD",
+    },
     actionText: {
       fontSize: 16,
       lineHeight: 23,
@@ -341,8 +501,8 @@ const useStyles = themedStyles(({ C }) =>
     exploreText: {
       fontSize: 14,
       lineHeight: 20,
-      color: C.textOnTint,
-      textDecorationLine: "underline",
+      color: C.ink,
+      fontWeight: "600",
     },
     pressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
   }),

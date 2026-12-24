@@ -1,3 +1,5 @@
+import { FirstPhoto, InterestGarden, SignupChoices } from "./SignupPieces";
+import { Squish } from "./SignupScene";
 import { useTheme, themedStyles } from "../theme";
 import React, { useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
@@ -56,12 +58,14 @@ export function ProfileForm({
   setDraft,
   me,
   editing = false,
+  onPrivateFocus,
 }: {
   step: number;
   draft: ProfileDraft;
   setDraft: React.Dispatch<React.SetStateAction<ProfileDraft>>;
   me: State["me"];
   editing?: boolean;
+  onPrivateFocus?: (value: boolean) => void;
 }) {
   const { C, T, s } = useTheme();
   const styles = useStyles();
@@ -128,42 +132,60 @@ export function ProfileForm({
     setDraft((old) => ({ ...old, [key]: value }));
   const toggle = (values: string[], v: string) =>
     values.includes(v) ? values.filter((x) => x !== v) : [...values, v];
+  const genders = ["Woman", "Man", "Non-binary", "Prefer not to say"];
   const choices = (
     items: string[],
     current: string[],
     onChange: (values: string[]) => void,
-  ) => (
-    <View style={[s.wrap, { marginTop: 12, marginBottom: 24 }]}>
-      {items.map((v) => (
-        <Chip
-          key={v}
-          label={v}
-          icon={
-            items === INTERESTS
-              ? (
-                  [
-                    "cafe-outline",
-                    "trail-sign-outline",
-                    "color-palette-outline",
-                    "musical-notes-outline",
-                    "restaurant-outline",
-                    "airplane-outline",
-                    "book-outline",
-                    "camera-outline",
-                    "fitness-outline",
-                    "game-controller-outline",
-                    "film-outline",
-                    "footsteps-outline",
-                  ] as const
-                )[items.indexOf(v)]
-              : undefined
-          }
-          selected={current.includes(v)}
-          onPress={() => onChange(toggle(current, v))}
+  ) =>
+    !editing ? (
+      items === INTERESTS ? (
+        <InterestGarden
+          me={me}
+          name={d.name}
+          values={current}
+          toggle={(v) => onChange(toggle(current, v))}
         />
-      ))}
-    </View>
-  );
+      ) : (
+        <SignupChoices
+          items={items}
+          selected={current}
+          illustrated={items !== CITIES}
+          toggle={(v) => onChange(toggle(current, v))}
+        />
+      )
+    ) : (
+      <View style={[s.wrap, { marginTop: 12, marginBottom: 24 }]}>
+        {items.map((v) => (
+          <Chip
+            key={v}
+            label={v}
+            icon={
+              items === INTERESTS
+                ? (
+                    [
+                      "cafe-outline",
+                      "trail-sign-outline",
+                      "color-palette-outline",
+                      "musical-notes-outline",
+                      "restaurant-outline",
+                      "airplane-outline",
+                      "book-outline",
+                      "camera-outline",
+                      "fitness-outline",
+                      "game-controller-outline",
+                      "film-outline",
+                      "footsteps-outline",
+                    ] as const
+                  )[items.indexOf(v)]
+                : undefined
+            }
+            selected={current.includes(v)}
+            onPress={() => onChange(toggle(current, v))}
+          />
+        ))}
+      </View>
+    );
   const group = (label: string) => (
     <Text
       accessibilityRole="header"
@@ -185,6 +207,7 @@ export function ProfileForm({
         <>
           <Field
             label="First name"
+            signupIcon={editing ? undefined : "person-outline"}
             autoComplete="given-name"
             hint="The name you want your matches to know."
             value={d.name}
@@ -193,11 +216,14 @@ export function ProfileForm({
           {!editing && (
             <>
               <BirthPicker
+                onOpenChange={onPrivateFocus}
                 value={d.birthDate}
                 onSelect={(date) => set("birthDate", date)}
               />
               <Field
                 label="Date of birth · YYYY-MM-DD"
+                signupIcon="calendar-outline"
+                onFocusChange={onPrivateFocus}
                 value={d.birthDate}
                 onChangeText={(v) => {
                   const digits = v.replace(/\D/g, "").slice(0, 8);
@@ -211,72 +237,108 @@ export function ProfileForm({
                 placeholder="YYYY-MM-DD"
                 hint="For example, 1998-04-23."
               />
-              <Text style={[s.small, { marginBottom: 24 }]}>
+              <Text style={[s.small, { marginBottom: 2 }]}>
                 Your birth date stays private. Only your age appears on your
                 profile.
               </Text>
             </>
           )}
           {group("Your city · no precise location")}
-          <View style={[s.wrap, { marginVertical: 12, marginBottom: 24 }]}>
-            {CITIES.map((v) => (
-              <Chip
-                key={v}
-                label={v}
-                selected={d.city === v}
-                onPress={() => set("city", v)}
-              />
-            ))}
-          </View>
-          {group("Your gender")}
-          <View style={[s.wrap, { marginVertical: 12, marginBottom: 24 }]}>
-            {["Woman", "Man", "Non-binary", "Prefer not to say"].map((v) => (
-              <Chip
-                key={v}
-                label={v}
-                selected={d.gender === v}
-                onPress={() => set("gender", v)}
-              />
-            ))}
-          </View>
-          {!editing && (
-            <SelectionTile
-              title="I declare that I am at least 18"
-              subtitle="Sangai is for adults."
-              icon="checkmark-circle-outline"
-              selected={d.adult}
-              onPress={() => set("adult", !d.adult)}
+          {!editing ? (
+            <SignupChoices
+              items={CITIES}
+              selected={[d.city]}
+              toggle={(v) => set("city", v)}
             />
+          ) : (
+            <View style={[s.wrap, { marginVertical: 12, marginBottom: 24 }]}>
+              {CITIES.map((v) => (
+                <Chip
+                  key={v}
+                  label={v}
+                  selected={d.city === v}
+                  onPress={() => set("city", v)}
+                />
+              ))}
+            </View>
+          )}
+          {group("Your gender")}
+          {!editing ? (
+            <SignupChoices
+              illustrated
+              items={genders}
+              selected={[d.gender]}
+              toggle={(v) => set("gender", v)}
+            />
+          ) : (
+            <View style={[s.wrap, { marginVertical: 12, marginBottom: 24 }]}>
+              {genders.map((v) => (
+                <Chip
+                  key={v}
+                  label={v}
+                  selected={d.gender === v}
+                  onPress={() => set("gender", v)}
+                />
+              ))}
+            </View>
+          )}
+          {!editing && (
+            <Squish
+              label="I declare that I am at least 18"
+              checked={d.adult}
+              onPress={() => set("adult", !d.adult)}
+            >
+              <View
+                style={[
+                  s.row,
+                  {
+                    padding: 14,
+                    borderRadius: 18,
+                    backgroundColor: d.adult ? C.blush : C.surfaceSubtle,
+                  },
+                ]}
+              >
+                <Icon
+                  name={d.adult ? "checkbox" : "square-outline"}
+                  color={C.brandTextOnTint}
+                  size={26}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.label}>I declare that I am at least 18</Text>
+                  <Text style={s.small}>Sangai is for adults.</Text>
+                </View>
+              </View>
+            </Squish>
           )}
         </>
       )}
       {step === 1 && (
         <>
-          <View style={styles.photoIntro}>
-            {editing ? (
+          {!editing ? (
+            <FirstPhoto me={me} />
+          ) : (
+            <View style={styles.photoIntro}>
               <View style={styles.avatarPhoto}>
                 <PersonImage person={me} style={StyleSheet.absoluteFill} />
               </View>
-            ) : (
-              <Avatar person={me} size={100} />
-            )}
-            <View style={{ flex: 1, gap: 8 }}>
-              <Text style={s.label}>Your first hello</Text>
-              <Text style={s.small}>Choose a photo that feels like you.</Text>
-              <Button
-                title={
-                  me.avatar_id ? "Change profile photo" : "Add profile photo"
-                }
-                secondary
-                onPress={() =>
-                  router.push({
-                    pathname: "/compose",
-                    params: { kind: "avatar" },
-                  })
-                }
-              />
+              <View style={{ flex: 1, gap: 8 }}>
+                <Text style={s.label}>Your first hello</Text>
+                <Text style={s.small}>Choose a photo that feels like you.</Text>
+                <Button
+                  title={
+                    me.avatar_id ? "Change profile photo" : "Add profile photo"
+                  }
+                  secondary
+                  onPress={() =>
+                    router.push({
+                      pathname: "/compose",
+                      params: { kind: "avatar" },
+                    })
+                  }
+                />
+              </View>
             </View>
-          </View>
+          )}
           {editing && (
             <>
               {st.data?.features?.galleryOrder && gallery.length > 1 && (
@@ -393,6 +455,7 @@ export function ProfileForm({
           )}
           <Field
             label="A little about you"
+            signupIcon={editing ? undefined : "pencil"}
             multiline
             value={d.bio}
             onChangeText={(v) => set("bio", v)}
@@ -405,27 +468,38 @@ export function ProfileForm({
           <Text style={[s.label, { marginBottom: 12 }]}>
             What are you looking for?
           </Text>
-          <View style={{ gap: 10, marginBottom: 24 }}>
-            {INTENTS.map((v, i) => (
-              <SelectionTile
-                key={v}
-                title={v}
-                icon={intentIcons[i]}
-                selected={d.intent === v}
-                onPress={() => set("intent", v)}
-              />
-            ))}
-          </View>
+          {!editing ? (
+            <SignupChoices
+              illustrated
+              items={INTENTS}
+              selected={[d.intent]}
+              toggle={(v) => set("intent", v)}
+            />
+          ) : (
+            <View style={{ gap: 10, marginBottom: 24 }}>
+              {INTENTS.map((v, i) => (
+                <SelectionTile
+                  key={v}
+                  title={v}
+                  icon={intentIcons[i]}
+                  selected={d.intent === v}
+                  onPress={() => set("intent", v)}
+                />
+              ))}
+            </View>
+          )}
           {group("Interests · choose at least one")}
           {choices(INTERESTS, d.interests, (v) => set("interests", v))}
           <Field
             label="Languages · optional, comma separated"
+            signupIcon={editing ? undefined : "language-outline"}
             placeholder="Nepali, English"
             value={d.languages.join(",")}
             onChangeText={(v) => set("languages", v.split(","))}
           />
           <Field
             label="Hobbies · optional, comma separated"
+            signupIcon={editing ? undefined : "musical-notes-outline"}
             placeholder="Hiking, cooking, photography"
             value={d.hobbies.join(",")}
             onChangeText={(v) => set("hobbies", v.split(","))}
@@ -459,16 +533,14 @@ export function ProfileForm({
                 set("preferences", { ...d.preferences, cities: v }),
               )}
               {group("Who would you like to meet?")}
-              {choices(
-                ["Woman", "Man", "Non-binary", "Prefer not to say"],
-                d.preferences.genders,
-                (v) => set("preferences", { ...d.preferences, genders: v }),
+              {choices(genders, d.preferences.genders, (v) =>
+                set("preferences", { ...d.preferences, genders: v }),
               )}
               {group("Relationship intentions")}
               {choices(INTENTS, d.preferences.intents, (v) =>
                 set("preferences", { ...d.preferences, intents: v }),
               )}
-              <View style={s.row}>
+              <View style={[s.row, !editing && { marginTop: 12 }]}>
                 <View style={{ flex: 1 }}>
                   <Field
                     label="Minimum age · 18+"
@@ -503,11 +575,13 @@ export function ProfileForm({
               {!editing && <View style={s.divider} />}
               <Field
                 label="Profession · optional"
+                signupIcon={editing ? undefined : "briefcase-outline"}
                 value={d.profession}
                 onChangeText={(v) => set("profession", v)}
               />
               <Field
                 label="Education · optional"
+                signupIcon={editing ? undefined : "school-outline"}
                 value={d.education}
                 onChangeText={(v) => set("education", v)}
               />
@@ -518,6 +592,17 @@ export function ProfileForm({
               {["smoking", "drinking", "pets", "fitness"].map((key) => (
                 <Field
                   key={key}
+                  signupIcon={
+                    editing
+                      ? undefined
+                      : key === "smoking"
+                        ? "leaf-outline"
+                        : key === "drinking"
+                          ? "wine-outline"
+                          : key === "pets"
+                            ? "paw-outline"
+                            : "fitness-outline"
+                  }
                   label={`${key[0].toUpperCase() + key.slice(1)} · optional`}
                   value={d.lifestyle[key] || ""}
                   onChangeText={(v) =>
@@ -531,7 +616,13 @@ export function ProfileForm({
       )}
       {step === 4 && (
         <>
-          <View style={[s.card, { gap: 10 }]}>
+          <View
+            style={[
+              s.card,
+              { gap: 10 },
+              !editing && { backgroundColor: C.blush, borderRadius: 22 },
+            ]}
+          >
             <Text style={s.label}>How you’ll appear</Text>
             <View style={s.row}>
               <Avatar person={me} size={62} />
@@ -579,17 +670,38 @@ export function ProfileForm({
                 "My ideal weekend is",
                 "I could talk for hours about",
                 "A small thing that makes me smile",
-              ].map((prompt) => (
-                <Chip
-                  key={prompt}
-                  label={prompt + "…"}
-                  onPress={() => set("prompt", prompt + " ")}
-                />
-              ))}
+              ].map((prompt) =>
+                !editing ? (
+                  <Squish
+                    key={prompt}
+                    label={prompt + "…"}
+                    onPress={() => set("prompt", prompt + " ")}
+                  >
+                    <View
+                      style={{
+                        backgroundColor: C.peach,
+                        borderRadius: 16,
+                        padding: 13,
+                      }}
+                    >
+                      <Text style={[s.label, { color: C.textOnTint }]}>
+                        {prompt}…
+                      </Text>
+                    </View>
+                  </Squish>
+                ) : (
+                  <Chip
+                    key={prompt}
+                    label={prompt + "…"}
+                    onPress={() => set("prompt", prompt + " ")}
+                  />
+                ),
+              )}
             </View>
           )}
           <Field
             label="Your conversation starter"
+            signupIcon={editing ? undefined : "chatbubble-ellipses-outline"}
             multiline
             value={d.prompt}
             onChangeText={(v) => set("prompt", v)}

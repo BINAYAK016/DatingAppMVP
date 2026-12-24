@@ -5,14 +5,20 @@ import { useTheme } from "../theme";
 export function BirthPicker({
   value,
   onSelect,
+  onOpenChange,
 }: {
   value: string;
+  onOpenChange?: (open: boolean) => void;
   onSelect: (iso: string) => void;
 }) {
   const { s, C } = useTheme();
-  const [open, setOpen] = useState(false),
+  const [open, setVisible] = useState(false),
     [year, setYear] = useState(0),
     [month, setMonth] = useState(0);
+  const setOpen = (next: boolean) => {
+    setVisible(next);
+    onOpenChange?.(next);
+  };
   const last = new Date().getFullYear() - 18;
   const [page, setPage] = useState(0);
   const values = Array.from(

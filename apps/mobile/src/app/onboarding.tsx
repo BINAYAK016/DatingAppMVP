@@ -1,27 +1,17 @@
 import { useTheme } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../lib/useReducedMotion";
-import {
-  Animated,
-  Pressable,
-  Text,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Animated, Pressable, Text, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useStore } from "../lib/store";
+import { SignupScene, SignupButton } from "../components/SignupScene";
 import { AuthRecovery } from "../components/AuthRecovery";
 import { maskEmail, OTPInput } from "../components/OTPInput";
 import { countdownLabel, useCountdown } from "../lib/useCountdown";
 import { authMessage } from "../lib/authMessage";
-import {
-  Button,
-  Header,
-  Icon,
-  Loading,
-  Page,
-  StepProgress,
-} from "../components/ui";
+import { Confetti } from "../components/SignupPieces";
+import { nativeMotion } from "../components/PaperSky";
+import { Button, Loading } from "../components/ui";
 import {
   cleanDraft,
   draftFrom,
@@ -43,13 +33,14 @@ export default function Onboarding() {
 function Setup() {
   const { C, s } = useTheme();
 
-  const compact = useWindowDimensions().height < 740;
   const st = useStore(),
     me = st.data!.me;
   const { request, toast } = st;
   const [draft, setDraft] = useState(() => draftFrom(me));
   const [step, setStep] = useState(Math.min(me.onboarding_step, 4));
   const reduce = useReducedMotion();
+  const [privateFocus, setPrivateFocus] = useState(false);
+  const [finished, setFinished] = useState(false);
   const [progress] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (reduce) {
@@ -60,7 +51,7 @@ function Setup() {
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: 180,
-      useNativeDriver: true,
+      useNativeDriver: nativeMotion,
     });
     animation.start();
     return () => animation.stop();
@@ -113,209 +104,225 @@ function Setup() {
       setBusy(false);
     }
   };
+
+  const signOut = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Sign out"
+      onPress={() => void st.signOut()}
+      style={{
+        minHeight: 44,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Text style={s.small}>Sign out</Text>
+    </Pressable>
+  );
+  if (!me.email_verified_at)
+    return (
+      <SignupScene
+        verify
+        mood={code.length === 6 ? "cheer" : code.length ? "shy" : "wink"}
+        line={
+          code.length === 6
+            ? "All six! Let’s check them."
+            : code.length
+              ? "Your secret’s safe with me."
+              : "You’ve got a little love letter."
+        }
+        footer={
+          <View style={{ marginTop: 16 }}>
+            <Text
+              style={[s.small, { textAlign: "center", paddingHorizontal: 22 }]}
+            >
+              This confirms access to your inbox. Identity verification comes
+              later.
+            </Text>
+            {signOut}
+          </View>
+        }
+      >
+        <Text style={[s.body, { textAlign: "center", marginBottom: 5 }]}>
+          {sent
+            ? "We sent a six-digit code to"
+            : "We’ll send a six-digit code to"}
+        </Text>
+        <Text style={[s.h2, { textAlign: "center" }]}>
+          {maskEmail(me.email)}
+        </Text>
+        <OTPInput
+          playful
+          value={code}
+          onChange={(value) => {
+            setCode(value);
+            setVerifyError("");
+          }}
+          disabled={busy}
+        />
+        {!!verifyError && (
+          <Text
+            accessibilityRole="alert"
+            style={[s.small, { color: C.red, marginBottom: 16 }]}
+          >
+            {verifyError}
+          </Text>
+        )}
+
+        <SignupButton
+          title="Verify email"
+          loading={busy}
+          disabled={busy || code.length !== 6}
+          onPress={() =>
+            void (async () => {
+              setBusy(true);
+              setVerifyError("");
+              try {
+                await st.request("/verification/confirm", { code });
+                st.toast("Email verified. Let’s build your profile.");
+                await st.refresh();
+              } catch (e: any) {
+                setVerifyError(authMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            })()
+          }
+        />
+
+        <View style={{ height: 12 }} />
+        <Button
+          title={
+            busy
+              ? "Please wait…"
+              : seconds
+                ? `Resend in ${countdownLabel(seconds)}`
+                : sent
+                  ? "Resend code"
+                  : "Send verification code"
+          }
+          secondary
+          disabled={busy || seconds > 0}
+          onPress={() => void sendCode(true)}
+        />
+        <Text style={[s.small, { textAlign: "center", marginTop: 16 }]}>
+          Check spam, too. Codes expire after 15 minutes.
+        </Text>
+      </SignupScene>
+    );
+
+  const shy = step === 3 || (step === 0 && privateFocus);
+  const cheer =
+    finished ||
+    (step === 0 && draft.adult) ||
+    (step === 1 && !!me.avatar_id) ||
+    (step === 2 && draft.interests.length > 0) ||
+    (step === 4 && !!draft.prompt.trim());
+  const lines = [
+    privateFocus
+      ? "No peeking, promise!"
+      : draft.adult
+        ? "High five!"
+        : draft.name.trim()
+          ? "Nice to meet you!"
+          : "Let’s start with a hello.",
+    me.avatar_id ? "Look at you!" : "Let’s put a face to that name.",
+    draft.interests.length
+      ? "Ooh, nice pick!"
+      : draft.intent
+        ? "What else makes you smile?"
+        : "What makes your heart tick?",
+    "Who would you love to meet?",
+    finished
+      ? "You’re ready to discover!"
+      : draft.prompt.trim()
+        ? "Now that’s a conversation starter!"
+        : "Give your match a way to say hello.",
+  ];
+  const save = () =>
+    void run(async () => {
+      await st.request(
+        "/onboarding",
+        { step, data: cleanDraft(draft) },
+        "PATCH",
+      );
+      if (step === 4 && !reduce) {
+        setFinished(true);
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
+      try {
+        await st.refresh();
+        setPrivateFocus(false);
+        setStep(Math.min(step + 1, 4));
+      } finally {
+        setFinished(false);
+      }
+    });
   return (
-    <Page
-      key={me.email_verified_at ? `profile-step-${step}` : "verify-email"}
-      footer={
-        me.email_verified_at ? (
-          <View style={{ gap: 8 }}>
-            <Button
-              title={
-                busy
+    <SignupScene
+      key={step}
+      profileStep={step}
+      title={SECTIONS[step]}
+      line={lines[step]}
+      mood={
+        shy
+          ? "shy"
+          : cheer
+            ? "cheer"
+            : step > 0 || draft.name.trim()
+              ? "wink"
+              : "hello"
+      }
+      onBack={step > 0 && !busy ? () => setStep(step - 1) : undefined}
+      actions={
+        <View style={{ width: "100%", maxWidth: 448, alignSelf: "center" }}>
+          {finished && <Confetti />}
+          <SignupButton
+            title={
+              finished
+                ? "Profile complete!"
+                : busy
                   ? "Saving…"
                   : step === 4
                     ? "Finish profile & Discover"
                     : "Save & continue"
-              }
-              loading={busy}
-              disabled={busy}
-              icon="arrow-forward"
-              onPress={() =>
-                void run(async () => {
-                  await st.request(
-                    "/onboarding",
-                    { step, data: cleanDraft(draft) },
-                    "PATCH",
-                  );
-                  await st.refresh();
-                  setStep(Math.min(step + 1, 4));
-                })
-              }
-            />
-            {step > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Previous step"
-                accessibilityState={{ disabled: busy }}
-                disabled={busy}
-                onPress={() => setStep(step - 1)}
-                style={{
-                  minHeight: 44,
-                  justifyContent: "center",
-                  alignItems: "center",
-                }}
-              >
-                <Text style={s.link}>Previous step</Text>
-              </Pressable>
-            )}
-          </View>
-        ) : (
-          <Button
-            title="Verify email"
-            loading={busy}
-            disabled={busy || code.length !== 6}
-            onPress={() =>
-              void (async () => {
-                setBusy(true);
-                setVerifyError("");
-                try {
-                  await st.request("/verification/confirm", { code });
-                  st.toast("Email verified. Let’s build your profile.");
-                  await st.refresh();
-                } catch (e: any) {
-                  setVerifyError(authMessage(e));
-                } finally {
-                  setBusy(false);
-                }
-              })()
             }
-          />
-        )
-      }
-    >
-      {me.email_verified_at && (
-        <View style={{ marginTop: 8, marginBottom: 8 }}>
-          <StepProgress current={step + 1} total={5} />
-        </View>
-      )}
-      <Header
-        title={me.email_verified_at ? SECTIONS[step] : "Verify your email"}
-        eyebrow={
-          me.email_verified_at
-            ? `STEP ${step + 1} OF 5`
-            : "YOUR ACCOUNT, YOUR INBOX"
-        }
-        action={<View />}
-      />
-      {!me.email_verified_at ? (
-        <>
-          <View
-            style={{
-              width: compact ? 56 : 80,
-              height: compact ? 56 : 80,
-              borderRadius: compact ? 18 : 24,
-              backgroundColor: C.blush,
-              alignItems: "center",
-              justifyContent: "center",
-              marginBottom: compact ? 16 : 24,
-            }}
-          >
-            <Icon
-              name="mail-outline"
-              size={compact ? 28 : 36}
-              color={C.brandTextOnTint}
-            />
-          </View>
-          <Text style={[s.body, { marginBottom: 8 }]}>
-            {sent
-              ? "We sent a six-digit code to"
-              : "We’ll send a six-digit code to"}
-          </Text>
-          <Text style={[s.h2, { marginBottom: compact ? 16 : 24 }]}>
-            {maskEmail(me.email)}
-          </Text>
-          <Text style={[s.small, { marginBottom: compact ? 8 : 24 }]}>
-            {compact
-              ? "Confirm your inbox to start your profile. Identity verification comes later."
-              : "Confirm your email to start building your profile. This confirms inbox access; identity verification comes later."}
-          </Text>
-          <OTPInput
-            value={code}
-            onChange={(value) => {
-              setCode(value);
-              setVerifyError("");
-            }}
+            loading={busy && !finished}
             disabled={busy}
+            onPress={save}
           />
-          {!!verifyError && (
-            <Text
-              accessibilityRole="alert"
-              style={[s.small, { color: C.red, marginBottom: 16 }]}
-            >
-              {verifyError}
-            </Text>
-          )}
-          <Button
-            title={
-              busy
-                ? "Please wait…"
-                : seconds
-                  ? `Resend in ${countdownLabel(seconds)}`
-                  : sent
-                    ? "Resend code"
-                    : "Send verification code"
-            }
-            secondary
-            disabled={busy || seconds > 0}
-            onPress={() => void sendCode(true)}
-          />
-          <Text style={[s.small, { textAlign: "center", marginTop: 16 }]}>
-            Check spam, too. Codes expire after 15 minutes.
-          </Text>
-        </>
-      ) : (
-        <>
-          <Animated.View
-            style={{
-              opacity: progress,
-              transform: [
-                {
-                  translateY: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [8, 0],
-                  }),
-                },
-              ],
-            }}
-          >
-            <ProfileForm
-              step={step}
-              draft={draft}
-              setDraft={setDraft}
-              me={me}
-            />
-          </Animated.View>
-          <Text
-            style={[
-              s.small,
-              {
-                marginTop: 20,
-                padding: 16,
-                borderRadius: 16,
-                backgroundColor: C.peach,
-                color: C.textOnTint,
-                textAlign: "center",
-              },
-            ]}
-          >
+        </View>
+      }
+      footer={
+        <View style={{ marginTop: 14 }}>
+          <Text style={[s.small, { textAlign: "center", color: C.ink }]}>
             Saved after each step. Make yourself at home.
           </Text>
-        </>
-      )}
-      <View style={{ marginTop: 24 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Sign out"
-          onPress={() => void st.signOut()}
-          style={{
-            minHeight: 44,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Text style={s.small}>Sign out</Text>
-        </Pressable>
-      </View>
-    </Page>
+          {signOut}
+        </View>
+      }
+    >
+      <Animated.View
+        style={{
+          opacity: progress,
+          transform: [
+            {
+              translateY: progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [8, 0],
+              }),
+            },
+          ],
+        }}
+      >
+        <ProfileForm
+          step={step}
+          draft={draft}
+          setDraft={setDraft}
+          me={me}
+          onPrivateFocus={setPrivateFocus}
+        />
+      </Animated.View>
+    </SignupScene>
   );
 }

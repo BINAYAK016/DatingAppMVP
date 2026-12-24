@@ -205,6 +205,8 @@ export function Field({
   autoComplete,
   returnKeyType,
   onSubmitEditing,
+  onFocusChange,
+  signupIcon,
 }: {
   label?: string;
   value: string;
@@ -219,6 +221,8 @@ export function Field({
   autoComplete?: React.ComponentProps<typeof TextInput>["autoComplete"];
   returnKeyType?: React.ComponentProps<typeof TextInput>["returnKeyType"];
   onSubmitEditing?: React.ComponentProps<typeof TextInput>["onSubmitEditing"];
+  onFocusChange?: (focused: boolean) => void;
+  signupIcon?: IconName;
 }) {
   const { C, s } = useTheme();
 
@@ -227,7 +231,7 @@ export function Field({
   const [revealed, setRevealed] = useState(false);
   const description = error || hint;
   return (
-    <View style={{ gap: 8, marginBottom: 20, minWidth: 0 }}>
+    <View style={{ gap: 8, marginBottom: signupIcon ? 14 : 20, minWidth: 0 }}>
       {label && <Text style={s.label}>{label}</Text>}
       <View>
         <TextInput
@@ -249,8 +253,14 @@ export function Field({
           placeholderTextColor={C.textOnTint}
           multiline={multiline}
           secureTextEntry={secure && !revealed}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => {
+            setFocused(true);
+            onFocusChange?.(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            onFocusChange?.(false);
+          }}
           autoCapitalize={
             secure || keyboardType === "email-address" ? "none" : "sentences"
           }
@@ -260,6 +270,14 @@ export function Field({
           onSubmitEditing={onSubmitEditing}
           style={[
             s.input,
+            signupIcon && {
+              paddingLeft: 46,
+              minHeight: 52,
+              borderRadius: 17,
+              borderWidth: 2,
+              borderColor: C.line,
+              backgroundColor: C.surface,
+            },
             secure && { paddingRight: 52 },
             focused && { borderColor: C.primary, backgroundColor: C.bg },
             !editable && {
@@ -270,6 +288,20 @@ export function Field({
             multiline && { minHeight: 112, textAlignVertical: "top" },
           ]}
         />
+        {signupIcon && (
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: 15,
+              top: 0,
+              bottom: 0,
+              justifyContent: "center",
+            }}
+          >
+            <Icon name={signupIcon} color={C.brandTextOnTint} size={20} />
+          </View>
+        )}
         {secure && (
           <Pressable
             accessibilityRole="button"
@@ -582,11 +614,13 @@ export function Media({
 export function Page({
   children,
   refresh = false,
+  scrollEnabled = true,
   footer,
   padding = 20,
 }: {
   children: React.ReactNode;
   refresh?: boolean;
+  scrollEnabled?: boolean;
   footer?: React.ReactNode;
   padding?: number;
 }) {
@@ -607,6 +641,7 @@ export function Page({
         }
       >
         <ScrollView
+          scrollEnabled={scrollEnabled}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={Platform.OS === "web"}

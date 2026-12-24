@@ -44,7 +44,7 @@ function nearbyCity({
   }
   return result;
 }
-async function suggestArea() {
+export async function suggestArea() {
   if (Platform.OS === "web") {
     return new Promise<string>((resolve, reject) =>
       navigator.geolocation.getCurrentPosition(
@@ -60,6 +60,51 @@ async function suggestArea() {
     accuracy: Location.Accuracy.Low,
   });
   return nearbyCity(position.coords);
+}
+
+export function MapSuggestions({ city }: { city: string }) {
+  const { s } = useTheme();
+  const [failed, setFailed] = useState(false);
+  const find = async (kind: string) => {
+    setFailed(false);
+    const query =
+      kind +
+      " in " +
+      city +
+      (["Kathmandu", "Bhaktapur", "Lalitpur", "Pokhara"].includes(city)
+        ? ", Nepal"
+        : ", Australia");
+    try {
+      await Linking.openURL(
+        "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(query),
+      );
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <View style={{ gap: 8, marginTop: 10 }}>
+      <Text style={s.small}>Explore {city} in Google Maps</Text>
+      <View style={s.wrap}>
+        {["Cafés", "Parks", "Restaurants"].map((kind) => (
+          <Button
+            key={kind}
+            compact
+            secondary
+            icon="open-outline"
+            title={kind}
+            onPress={() => void find(kind)}
+          />
+        ))}
+      </View>
+      {failed && (
+        <Text accessibilityRole="alert" style={s.small}>
+          Couldn’t open Google Maps.
+        </Text>
+      )}
+    </View>
+  );
 }
 
 export function NearbyChooser({
@@ -363,6 +408,7 @@ export function NearbyControl({ peer }: { peer?: string }) {
             A coffee in a public place could be a lovely next step. Approximate
             area only.
           </Text>
+          <MapSuggestions city={data.area} />
         </View>
       )}
       {peer && !data?.mine && !dismissed && (

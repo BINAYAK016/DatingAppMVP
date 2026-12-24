@@ -95,6 +95,7 @@ export default function Discover() {
   const { C, s } = useTheme();
 
   const st = useDeck();
+  const { unreadNotifications } = st;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -201,6 +202,47 @@ export default function Discover() {
               }}
             />
           )}
+          <View style={{ position: "relative" }}>
+            <IconButton
+              name="notifications-outline"
+              label={
+                unreadNotifications
+                  ? `Notifications, ${unreadNotifications} unread`
+                  : "Notifications"
+              }
+              onPress={() => router.push("/activity")}
+            />
+            {unreadNotifications > 0 && (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  top: 1,
+                  right: 1,
+                  minWidth: 18,
+                  height: 18,
+                  paddingHorizontal: 4,
+                  borderRadius: 9,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: C.primary,
+                  borderWidth: 1.5,
+                  borderColor: C.bg,
+                }}
+              >
+                <Text
+                  style={{
+                    color: C.white,
+                    fontSize: 10,
+                    lineHeight: 13,
+                    fontWeight: "700",
+                  }}
+                >
+                  {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                </Text>
+              </View>
+            )}
+          </View>
           <IconButton
             name="options-outline"
             label="Discovery preferences"

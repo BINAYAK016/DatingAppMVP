@@ -160,11 +160,11 @@ test("seven immutable definitions and async invitation require guest consent, no
     Date.parse(session.expires_at) - Date.parse(session.created_at),
     86400000,
   );
-  const premature = await call(`/game/${session.id}/action`, p.host, {
+  const premature = await call(`/game/${session.id}/action`, p.guest, {
     clientId: randomUUID(),
     expectedRevision: session.revision,
     action: "choice",
-    payload: { questionId: "escape", choiceId: "0" },
+    payload: { questionId: session.view.question.id, choiceId: "0" },
   });
   assert.equal(premature.status, 409);
   assert.equal(
@@ -217,6 +217,209 @@ test("seven immutable definitions and async invitation require guest consent, no
   assert.equal(note.resource_type, "game");
   assert.match(note.body, /invited/);
   await act(p.host, session.id, "cancel");
+});
+
+test("Play Anytime hosts can finish their choices before a guest joins from the original invite", async () => {
+  for (const kind of [
+    "would-you-rather",
+    "this-or-that",
+    "compatibility-challenge",
+  ]) {
+    const p = await pair();
+    const start = await invite(p, kind);
+    const path = `/game/${start.id}`;
+    assert.equal(start.view.playAhead, true);
+    assert.equal(start.view.phase, "choices");
+    for (const q of start.definition.questions) {
+      const result = await act(p.host, start.id, "choice", {
+        questionId: q.id,
+        choiceId: "0",
+      });
+      assert.equal(result.state, "invited");
+      assert.equal(result.expires_at, start.expires_at);
+      assert.equal(result.accepted_at, null);
+    }
+    const resumed = (await call(path, p.host)).data;
+    assert.equal(resumed.view.phase, "waiting");
+    assert.equal(resumed.answered, true);
+    const pending = (await call(path, p.guest)).data;
+    assert.equal(pending.view.phase, "closed");
+    assert.equal(pending.view.myChoices, undefined);
+    assert.equal(pending.view.picks, undefined);
+    assert.deepEqual(pending.view.revealed, []);
+    const joined = await call(path + "/action", p.guest, {
+      expectedRevision: start.revision,
+      clientId: randomUUID(),
+      action: "accept",
+    });
+    assert.equal(joined.status, 201);
+    assert.equal(joined.data.view.phase, "choices");
+    assert.deepEqual(joined.data.view.revealed, []);
+    const first = await act(p.guest, start.id, "choice", {
+      questionId: start.definition.questions[0].id,
+      choiceId: "0",
+    });
+    assert.equal(first.view.revealed.length, 1);
+    await act(p.host, start.id, "cancel");
+  }
+});
+
+test("turn-based hosts can prepare the opening turn privately, and live games stay gated", async () => {
+  for (const kind of [
+    "two-truths",
+    "guess-my-answer",
+    "20-questions",
+    "rapid-fire",
+  ]) {
+    const p = await pair();
+    const start = await invite(p, kind);
+    const path = `/game/${start.id}`;
+    if (kind === "rapid-fire" || kind === "20-questions") {
+      assert.equal(start.view.phase, "closed");
+      const early = await call(path + "/action", p.host, {
+        clientId: randomUUID(),
+        expectedRevision: start.revision,
+        action: kind === "rapid-fire" ? "start-timer" : "ask",
+        payload: kind === "rapid-fire" ? {} : { round: 0, text: "Can it fly?" },
+      });
+      assert.equal(early.status, 409);
+      continue;
+    }
+    const truths = kind === "two-truths";
+    assert.equal(start.view.phase, truths ? "write-truths" : "set-answer");
+    const turn = truths
+      ? await act(p.host, start.id, "submit-truths", {
+          round: 0,
+          statements: ["I paint", "I dance", "I run"],
+          lie: 1,
+        })
+      : await act(p.host, start.id, "set-answer", { round: 0, choiceId: "0" });
+    assert.equal(turn.view.phase, "waiting");
+    const pending = (await call(path, p.guest)).data;
+    assert.equal(pending.view.statements, undefined);
+    assert.equal(pending.view.canAct, false);
+    const joined = await act(p.guest, start.id, "accept");
+    assert.equal(joined.view.phase, truths ? "guess-truths" : "guess-answer");
+    assert.deepEqual(joined.view.revealed, []);
+  }
+});
+
+test("an unaccepted custom card stays private, including after declining", async () => {
+  const p = await pair();
+  const start = (
+    await call(`/games/${p.guest.id}/invite`, p.host, {
+      kind: "this-or-that",
+      pack: "Funny",
+      clientId: randomUUID(),
+    })
+  ).data;
+  const path = `/game/${start.id}`;
+  const card = await act(p.host, start.id, "swap-card", {
+    questionId: start.view.swapId,
+    q: "Our secret handshake?",
+    a: "Fist bump",
+    b: "High five",
+  });
+  assert.equal(card.view.question.source, "custom");
+  assert.deepEqual((await call(path, p.guest)).data.definition.questions, []);
+  const declined = await call(path + "/action", p.guest, {
+    clientId: randomUUID(),
+    expectedRevision: start.revision,
+    action: "decline",
+  });
+  assert.equal(declined.data.state, "declined");
+  assert.deepEqual(declined.data.definition.questions, []);
+  assert.equal((await call(path, p.host)).data.view.phase, "closed");
+});
+
+test("pack cards rotate across hosts, enforce one swap each and conceal skipped picks", async () => {
+  const { host, guest, stranger } = await pair();
+  const deal = async (sender: Player, target: Player) => {
+    const response = await call(`/games/${target.id}/invite`, sender, {
+      kind: "this-or-that",
+      pack: "Funny",
+      clientId: randomUUID(),
+    });
+    assert.equal(response.status, 201, JSON.stringify(response.data));
+    const game = response.data;
+    assert.equal(game.definition_version, 3);
+    assert.equal(game.definition.questions.length, 5);
+    for (const q of game.definition.questions) {
+      assert.equal(q.pack, "Funny");
+      assert.equal(q.source, "prebuilt");
+      assert.equal(q.creatorId, null);
+    }
+    return game;
+  };
+  const first = await deal(host, guest);
+  const path = `/game/${first.id}`;
+  const game = await act(guest, first.id, "accept");
+  const custom = {
+    questionId: game.view.swapId,
+    q: "What should we name our band?",
+    a: "Falling Stars",
+    b: "Lost Keys",
+  };
+  const swap = (player: Player, revision: number, payload: unknown) =>
+    call(path + "/action", player, {
+      action: "swap-card",
+      payload,
+      expectedRevision: revision,
+      clientId: randomUUID(),
+    });
+  for (const a of [
+    "send me 50",
+    "send nudes",
+    "you idiot",
+    "abc.com",
+    "98 765 432 10",
+  ])
+    assert.equal(
+      (await swap(host, game.revision, { ...custom, a })).status,
+      400,
+    );
+  const swapped = await act(host, game.id, "swap-card", custom);
+  const card = swapped.view.question;
+  assert.equal(card.creatorId, host.id);
+  assert.equal(card.source, "custom");
+  assert.equal(card.pack, "Funny");
+  assert.equal((await call(path, stranger)).status, 404);
+  const slot = (await call(path, guest)).data.view.swapId;
+  assert.equal(
+    (await swap(host, swapped.revision, { ...custom, questionId: slot }))
+      .status,
+    409,
+  );
+  const second = await act(guest, game.id, "swap-card", {
+    ...custom,
+    questionId: slot,
+    q: "Which album title wins?",
+  });
+  assert.equal(second.definition.questions[1].creatorId, guest.id);
+  await act(host, game.id, "choice", { questionId: card.id, choiceId: "1" });
+  const hidden = (await call(path, guest)).data.view;
+  assert.deepEqual(hidden.picks, []);
+  assert.deepEqual(hidden.revealed, []);
+  assert.deepEqual(hidden.myChoices, {});
+  const skipped = await act(guest, game.id, "skip", { questionId: card.id });
+  assert.deepEqual(skipped.view.picks, [
+    { id: card.id, mine: "skip", theirs: "skip" },
+  ]);
+  let end;
+  for (const q of second.definition.questions.slice(1))
+    for (const player of [guest, host])
+      end = await act(player, game.id, "choice", {
+        questionId: q.id,
+        choiceId: "0",
+      });
+  assert.equal(end.complete, true);
+  assert.equal(end.results.agree.length, 4);
+  assert.equal(end.results.different.length, 0);
+  const replay = await deal(guest, host);
+  const ids = [first, replay].flatMap((g) =>
+    g.definition.questions.map((q: { id: string }) => q.id),
+  );
+  assert.equal(new Set(ids).size, 10);
 });
 
 test("a replay samples a different deck and the existing session retains its question order", async () => {

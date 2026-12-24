@@ -1,5 +1,10 @@
 import { extraQuestions, extraSuggestions } from "./game-question-bank";
+import { packCards, type Pack } from "./duet-cards";
 export type GameQuestion = {
+  game?: string;
+  pack?: Pack;
+  source?: "custom" | "prebuilt";
+  creatorId?: string | null;
   id: string;
   q: string;
   options: { id: string; label: string }[];
@@ -290,7 +295,15 @@ const expanded = definitions.map((original): GameDefinitionV2 => ({
     ? { suggestions: [...original.suggestions, ...extraSuggestions] }
     : {}),
 }));
-const registry = [...definitions, ...expanded];
+const registry = [
+  ...definitions,
+  ...expanded,
+  {
+    ...expanded.find((game) => game.id === "this-or-that")!,
+    definitionVersion: 3,
+    questions: packCards,
+  },
+];
 for (const definition of registry) {
   for (const q of definition.questions) {
     for (const option of q.options) Object.freeze(option);

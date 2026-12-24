@@ -1,10 +1,15 @@
 // Public Games 2.0 API contract. No database rows or private event payloads.
 export type GameQuestionV2 = {
+  game?: string;
+  pack?: string;
+  creatorId?: string | null;
+  source?: "prebuilt" | "custom";
   id: string;
   q: string;
   options: { id: string; label: string }[];
 };
 export type GameDefinitionV2 = {
+  packs?: string[];
   id: string;
   definitionVersion: number;
   title: string;
@@ -27,6 +32,9 @@ export type GameResultV2 = {
   compared?: number;
 };
 export type GameViewV2 = {
+  playAhead?: boolean;
+  swapId?: string;
+  picks?: { id: string; mine: string; theirs: string }[];
   phase:
     | "choices"
     | "start-timer"
@@ -82,6 +90,8 @@ export type GameActionV2 =
   | "decline"
   | "cancel"
   | "choice"
+  | "skip"
+  | "swap-card"
   | "start-timer"
   | "finish"
   | "submit-truths"

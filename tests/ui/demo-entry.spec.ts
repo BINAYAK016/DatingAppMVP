@@ -55,7 +55,8 @@ test("demo entry can retry the first profile request and enter without signup", 
     await route.continue();
   });
 
-  await page.goto("/welcome");
+  await page.goto("/welcome?account=1");
+  await page.getByRole("button", { name: "Explore demo accounts" }).click();
   await expect(
     page.getByText("Choose a profile", { exact: true }),
   ).toBeVisible();
@@ -65,10 +66,22 @@ test("demo entry can retry the first profile request and enter without signup", 
   await expect(
     page.getByRole("button", { name: "Enter as Aarav", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Enter as Aarav", exact: true })
-    .click();
+  const switchDemo = page.getByRole("button", { name: "Switch demo user" });
+  for (const name of ["Aarav", "Rohan"]) {
+    await page
+      .getByRole("button", { name: `Enter as ${name}`, exact: true })
+      .click();
+    // The selector can show a signed-in user too. Require actual navigation.
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("tab", { name: /Discover/ })).toBeVisible();
+    await expect(
+      page.getByText(`DEMO MODE · ${name}`, { exact: true }),
+    ).toBeVisible();
+    await switchDemo.click();
+  }
+  await page.getByRole("button", { name: "Use my own account" }).click();
+  await expect(page).toHaveURL("/welcome?account=1");
   await expect(
-    page.getByText("Discover", { exact: true }).first(),
+    page.getByRole("button", { name: "Continue with email" }),
   ).toBeVisible();
 });

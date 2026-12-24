@@ -920,6 +920,7 @@ class ApiController {
         reason: text(300),
         context: z.string().max(500).optional(),
         gameId: uuid.optional(),
+        cardId: uuid.optional(),
       })
       .parse(b);
     return tx(async (db) => {
@@ -930,7 +931,7 @@ class ApiController {
       if (d.gameId) {
         const game = await one(
           db,
-          "SELECT id,host,guest,kind,state FROM games WHERE id=$1 AND (host=$2 OR guest=$2)",
+          "SELECT id,host,guest,kind,state,state_data->'cards' AS cards FROM games WHERE id=$1 AND (host=$2 OR guest=$2)",
           [d.gameId, r.actor],
         );
         if (
@@ -941,6 +942,15 @@ class ApiController {
             "That game is not part of your conversation.",
           );
         context = `game:${game.id}; kind:${game.kind}; state:${game.state}`;
+        if (d.cardId) {
+          const card = game.cards?.find(
+            (item: { id: string }) => item.id === d.cardId,
+          );
+          if (!card || card.creatorId !== d.target || card.source !== "custom")
+            throw new BadRequestException("That card isn't from this match.");
+          const choices = card.options.map((o: { label: string }) => o.label);
+          context += `; card:${card.id}; ${card.q} / ${choices.join(" / ")}`;
+        }
       }
       await db.query(
         "INSERT INTO reports(id,reporter,target,reason,context) VALUES($1,$2,$3,$4,$5)",

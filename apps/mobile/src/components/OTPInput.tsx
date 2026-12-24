@@ -11,13 +11,15 @@ export function OTPInput({
   onChange,
   disabled = false,
   label = "Verification code",
+  playful = false,
 }: {
   value: string;
   onChange: (code: string) => void;
   disabled?: boolean;
   label?: string;
+  playful?: boolean;
 }) {
-  const { s } = useTheme();
+  const { s, C } = useTheme();
   const styles = useStyles();
 
   const input = useRef<TextInput>(null);
@@ -33,7 +35,7 @@ export function OTPInput({
     return () => clearTimeout(timer);
   }, [disabled]);
   return (
-    <View style={{ marginVertical: 24 }}>
+    <View style={{ marginVertical: playful ? 16 : 24 }}>
       <Text style={[s.label, { marginBottom: 12 }]}>{label}</Text>
       <Pressable onPress={() => input.current?.focus()} accessible={false}>
         <View
@@ -47,6 +49,12 @@ export function OTPInput({
               key={index}
               style={[
                 styles.digit,
+                playful && {
+                  borderWidth: 2,
+                  borderBottomWidth: 4,
+                  borderColor: C.line,
+                  backgroundColor: value[index] ? C.blush : C.surface,
+                },
                 focused && index === Math.min(value.length, 5) && styles.active,
               ]}
             >

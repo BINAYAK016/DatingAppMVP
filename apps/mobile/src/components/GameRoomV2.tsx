@@ -15,6 +15,7 @@ import { useSocialStore } from "../lib/store";
 import { blankGameForm, useGameSessionV2 } from "../lib/useGameSessionV2";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { prepareGameConversation } from "../lib/gameChatBridge";
+import { ThisOrThat } from "./ThisOrThat";
 import {
   Avatar,
   Button,
@@ -48,7 +49,7 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
   const reducedMotion = useReducedMotion();
   const [fade] = useState(() => new Animated.Value(1));
   const topic = session
-    ? `${session.state}:${session.view.phase}:${session.view.round}:${session.view.question?.id || ""}`
+    ? `${session.view.playAhead ? "active" : session.state}:${session.view.phase}:${session.view.round}:${session.view.question?.id || ""}`
     : "";
   const person = st.data?.matches.find((p) => p.id === partnerTarget);
   const blocked = game.busy || !!game.pending || !game.restored;
@@ -149,6 +150,26 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
     : null;
   const closed =
     session && !["invited", "active", "complete"].includes(session.state);
+  if (
+    session?.kind === "this-or-that" &&
+    st.data &&
+    game.restored &&
+    !game.unavailable &&
+    !closed &&
+    (session.view.picks || session.state === "invited")
+  ) {
+    return (
+      <ThisOrThat
+        key={id}
+        game={game}
+        session={session}
+        me={st.data.me}
+        peer={person}
+        backToChat={backToChat}
+        playAgain={playAgain}
+      />
+    );
+  }
   return (
     <Page key={topic}>
       <Header
@@ -215,11 +236,13 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
             <View style={{ flex: 1 }}>
               <Text style={s.label}>You + {person?.name || "your match"}</Text>
               <Text style={s.small}>
-                Play at your own pace · Private to this match
+                {view?.playAhead
+                  ? "Invite sent · Start now. Your match can join later."
+                  : "Play at your own pace · Private to this match"}
               </Text>
             </View>
           </View>
-          {session.state === "invited" ? (
+          {session.state === "invited" && !view?.playAhead ? (
             <View style={[styles.invitation, { gap: 16 }]}>
               <Text style={styles.emoji}>{session.definition.emoji}</Text>
               <Text accessibilityRole="header" style={styles.headline}>
@@ -365,7 +388,11 @@ export function GameRoomV2({ id, target }: { id: string; target?: string }) {
                   <Empty
                     icon="hourglass-outline"
                     title={`Waiting for ${person?.name || "your match"}…`}
-                    body="Your saved progress is safe. Return to Chat or come back later."
+                    body={
+                      view.playAhead
+                        ? "Your turn is saved. Your match can accept the invite and play later."
+                        : "Your saved progress is safe. Return to Chat or come back later."
+                    }
                   />
                 ) : view.phase === "start-timer" ? (
                   <>

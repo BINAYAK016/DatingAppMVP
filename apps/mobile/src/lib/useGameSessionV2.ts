@@ -90,6 +90,8 @@ export function useGameSessionV2(id: string) {
                 "decline",
                 "cancel",
                 "choice",
+                "skip",
+                "swap-card",
                 "start-timer",
                 "finish",
                 "submit-truths",

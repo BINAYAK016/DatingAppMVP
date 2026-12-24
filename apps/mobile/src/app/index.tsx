@@ -1,4 +1,5 @@
 import { useTheme, themedStyles } from "../theme";
+import { SignupButton, SignupScene, Squish } from "../components/SignupScene";
 import { AppearanceToggle } from "../components/AppearanceToggle";
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Linking, StyleSheet } from "react-native";
@@ -36,6 +37,7 @@ export default function Welcome() {
     [accepted, setAccepted] = useState(false),
     [settings, setSettings] = useState(false),
     [server, setServer] = useState(st.url);
+  const [privateFocus, setPrivateFocus] = useState(false);
   const [formError, setFormError] = useState("");
   const previousToken = useRef(st.token);
   useEffect(() => {
@@ -82,175 +84,231 @@ export default function Welcome() {
       setFormError(authMessage(e));
     }
   };
-  const back = () => setMode("welcome");
+  const back = () => {
+    setPrivateFocus(false);
+    setMode("welcome");
+  };
+
+  const footer = (
+    <View style={{ marginTop: mode === "register" ? 4 : 24 }}>
+      {st.demoMode && mode !== "welcome" && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.replace("/demo?profiles=1")}
+          style={styles.footerLink}
+        >
+          <Text style={[s.link, { textAlign: "center" }]}>
+            Explore demo accounts
+          </Text>
+        </Pressable>
+      )}
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => void Linking.openURL(st.url + "/policies")}
+        style={styles.footerLink}
+      >
+        <Text style={[s.small, { textAlign: "center" }]}>
+          Privacy, safety & beta terms
+        </Text>
+      </Pressable>
+      {connectionSettingsEnabled && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setServer(st.url);
+            setSettings(!settings);
+          }}
+          style={styles.footerLink}
+        >
+          <Text style={[s.small, { textAlign: "center" }]}>
+            Local beta · Connection settings
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+  const accountFields = (
+    <>
+      <GoogleAuth />
+      <Field
+        label="Email"
+        signupIcon={mode === "register" ? "mail-outline" : undefined}
+        value={email}
+        onChangeText={setEmail}
+        autoComplete="email"
+        keyboardType="email-address"
+        placeholder="you@example.com"
+      />
+      <Field
+        label={
+          mode === "register" ? "Password · at least 10 characters" : "Password"
+        }
+        hint={
+          mode === "register" && password.length
+            ? password.length >= 10
+              ? "✓ Length requirement met"
+              : `${10 - password.length} more characters needed`
+            : undefined
+        }
+        value={password}
+        onChangeText={setPassword}
+        autoComplete={mode === "register" ? "new-password" : "current-password"}
+        returnKeyType="go"
+        onSubmitEditing={() => {
+          if (!st.loading) void submit();
+        }}
+        secure
+        signupIcon={mode === "register" ? "lock-closed-outline" : undefined}
+        onFocusChange={mode === "register" ? setPrivateFocus : undefined}
+        placeholder="Your password"
+      />
+      {mode === "register" && !!password && (
+        <PassphraseMeter value={password} />
+      )}
+      {mode === "register" && (
+        <Squish
+          label="I am 18 or older and agree to the beta terms, privacy policy and community rules."
+          checked={accepted}
+          onPress={() => setAccepted(!accepted)}
+        >
+          <View
+            style={[
+              styles.policyRow,
+              accepted && { backgroundColor: C.blush, borderColor: C.primary },
+            ]}
+          >
+            <Icon
+              name={accepted ? "checkbox" : "square-outline"}
+              color={accepted ? C.brandTextOnTint : C.muted}
+              size={24}
+            />
+            <Text style={[s.small, { flex: 1 }]}>
+              I am 18 or older and agree to the beta terms, privacy policy and
+              community rules.
+            </Text>
+          </View>
+        </Squish>
+      )}
+
+      {mode === "login" && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/reset-password")}
+          style={[styles.textAction, { alignItems: "flex-end", paddingTop: 0 }]}
+        >
+          <Text style={s.link}>Forgot password?</Text>
+        </Pressable>
+      )}
+
+      {mode === "register" ? (
+        <SignupButton
+          title={st.loading ? "Signing in…" : "Create account"}
+          loading={st.loading}
+          disabled={st.loading}
+          onPress={() => void submit()}
+        />
+      ) : (
+        <Button
+          title={st.loading ? "Signing in…" : "Sign in"}
+          loading={st.loading}
+          disabled={st.loading}
+          onPress={() => void submit()}
+        />
+      )}
+      {!!formError && (
+        <Text
+          accessibilityRole="alert"
+          style={[s.small, { color: C.red, marginTop: 12 }]}
+        >
+          {formError}
+        </Text>
+      )}
+    </>
+  );
+  const switchMode = (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        setPrivateFocus(false);
+        setMode(mode === "register" ? "login" : "register");
+      }}
+      style={styles.textAction}
+    >
+      <Text style={s.body}>
+        {mode === "register" ? "Already a member? " : "New to Sangai? "}
+        <Text style={s.link}>
+          {mode === "register" ? "Log in" : "Create an account"}
+        </Text>
+      </Text>
+    </Pressable>
+  );
+  const mood = privateFocus
+    ? "shy"
+    : accepted
+      ? "cheer"
+      : email.includes("@")
+        ? "wink"
+        : "hello";
+  const line = privateFocus
+    ? "No peeking, promise!"
+    : accepted
+      ? "High five! Ready when you are."
+      : mood === "wink"
+        ? "Nice to meet you!"
+        : "One little hello can start something big.";
   return (
     <>
-      <Page padding={mode === "welcome" ? 0 : 20}>
-        {mode === "welcome" ? (
-          <WelcomeBrand
-            onRegister={() => setMode("register")}
-            onLogin={() => setMode("login")}
-            onExplore={
-              st.demoMode ? () => router.replace("/demo?profiles=1") : undefined
-            }
-          />
-        ) : (
-          <>
-            <View style={styles.topbar}>
-              <IconButton name="arrow-back" label="Back" onPress={back} />
-              <BrandMark width={36} />
-              <Text style={[s.h2, { flex: 1 }]}>Sangai</Text>
-              <AppearanceToggle compact />
-            </View>
-            <Text
-              accessibilityRole="header"
-              style={[s.title, styles.formTitle]}
-            >
-              {mode === "register" ? "Make yourself at home" : "Welcome back"}
-            </Text>
-            <Text style={[s.body, { marginBottom: 16 }]}>
-              {mode === "register"
-                ? "Your next connection starts with you."
-                : "A good conversation could be waiting."}
-            </Text>
-            <GoogleAuth />
-            <Field
-              label="Email"
-              value={email}
-              onChangeText={setEmail}
-              autoComplete="email"
-              keyboardType="email-address"
-              placeholder="you@example.com"
-            />
-            <Field
-              label={
-                mode === "register"
-                  ? "Password · at least 10 characters"
-                  : "Password"
-              }
-              hint={
-                mode === "register" && password.length
-                  ? password.length >= 10
-                    ? "✓ Length requirement met"
-                    : `${10 - password.length} more characters needed`
+      {mode === "register" ? (
+        <SignupScene
+          mood={mood}
+          line={line}
+          onBack={back}
+          footer={
+            <>
+              {switchMode}
+              {footer}
+            </>
+          }
+        >
+          {accountFields}
+        </SignupScene>
+      ) : (
+        <Page padding={mode === "welcome" ? 0 : 20}>
+          {mode === "welcome" ? (
+            <WelcomeBrand
+              onRegister={() => setMode("register")}
+              onLogin={() => setMode("login")}
+              onExplore={
+                st.demoMode
+                  ? () => router.replace("/demo?profiles=1")
                   : undefined
               }
-              value={password}
-              onChangeText={setPassword}
-              autoComplete={
-                mode === "register" ? "new-password" : "current-password"
-              }
-              returnKeyType="go"
-              onSubmitEditing={() => {
-                if (!st.loading) void submit();
-              }}
-              secure
-              placeholder="Your password"
             />
-            {mode === "register" && !!password && (
-              <PassphraseMeter value={password} />
-            )}
-            {mode === "register" && (
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityLabel="I am 18 or older and agree to the beta terms, privacy policy and community rules."
-                accessibilityState={{ checked: accepted }}
-                aria-checked={accepted}
-                onPress={() => setAccepted(!accepted)}
-                style={styles.policyRow}
-              >
-                <Icon
-                  name={accepted ? "checkbox" : "square-outline"}
-                  color={accepted ? C.brandTextOnTint : C.muted}
-                  size={24}
-                />
-                <Text style={[s.small, { flex: 1 }]}>
-                  I am 18 or older and agree to the beta terms, privacy policy
-                  and community rules.
-                </Text>
-              </Pressable>
-            )}
-            {mode === "login" && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push("/reset-password")}
-                style={[
-                  styles.textAction,
-                  { alignItems: "flex-end", paddingTop: 0 },
-                ]}
-              >
-                <Text style={s.link}>Forgot password?</Text>
-              </Pressable>
-            )}
-            <Button
-              title={
-                st.loading
-                  ? "Signing in…"
-                  : mode === "register"
-                    ? "Create account"
-                    : "Sign in"
-              }
-              loading={st.loading}
-              disabled={st.loading}
-              onPress={() => void submit()}
-            />
-            {!!formError && (
+          ) : (
+            <>
+              <View style={styles.topbar}>
+                <IconButton name="arrow-back" label="Back" onPress={back} />
+                <BrandMark width={36} />
+                <Text style={[s.h2, { flex: 1 }]}>Sangai</Text>
+                <AppearanceToggle compact />
+              </View>
               <Text
-                accessibilityRole="alert"
-                style={[s.small, { color: C.red, marginTop: 12 }]}
+                accessibilityRole="header"
+                style={[s.title, styles.formTitle]}
               >
-                {formError}
+                Welcome back
               </Text>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                setMode(mode === "register" ? "login" : "register")
-              }
-              style={styles.textAction}
-            >
-              <Text style={s.body}>
-                {mode === "register" ? "Already a member? " : "New to Sangai? "}
-                <Text style={s.link}>
-                  {mode === "register" ? "Log in" : "Create an account"}
-                </Text>
+              <Text style={[s.body, { marginBottom: 16 }]}>
+                A good conversation could be waiting.
               </Text>
-            </Pressable>
-          </>
-        )}
-        <View style={styles.footer}>
-          {st.demoMode && mode !== "welcome" && (
-            <Button
-              title="Explore demo accounts"
-              secondary
-              onPress={() => router.replace("/demo?profiles=1")}
-            />
+
+              {accountFields}
+              {switchMode}
+            </>
           )}
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => void Linking.openURL(st.url + "/policies")}
-            style={styles.footerLink}
-          >
-            <Text style={[s.small, { textAlign: "center" }]}>
-              Privacy, safety & beta terms
-            </Text>
-          </Pressable>
-          {connectionSettingsEnabled && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setServer(st.url);
-                setSettings(!settings);
-              }}
-              style={styles.footerLink}
-            >
-              <Text style={[s.small, { textAlign: "center" }]}>
-                Local beta · Connection settings
-              </Text>
-            </Pressable>
-          )}
-        </View>
-      </Page>
+          {footer}
+        </Page>
+      )}
       <BottomSheet
         visible={settings}
         onClose={() => setSettings(false)}
@@ -296,15 +354,15 @@ const useStyles = themedStyles(({ C }) =>
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 12,
-      padding: 16,
-      backgroundColor: C.surface,
+      padding: 12,
+      backgroundColor: C.surfaceSubtle,
       borderWidth: 1,
       borderColor: C.line,
       borderRadius: 16,
       marginBottom: 16,
       minHeight: 48,
     },
-    footer: { marginTop: 24 },
+
     footerLink: { minHeight: 44, justifyContent: "center" },
   }),
 );

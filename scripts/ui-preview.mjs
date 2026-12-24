@@ -8,9 +8,13 @@ const root = path.resolve(
 );
 const api = new URL(process.env.SANGAI_PREVIEW_API || "http://127.0.0.1:4100");
 // Test previews may use a separate local fixture API; never proxy an external host.
+const dockerHost =
+  process.env.SANGAI_PREVIEW_DOCKER === "true" &&
+  api.hostname === "host.docker.internal";
 if (
   api.protocol !== "http:" ||
-  !["127.0.0.1", "localhost", "[::1]"].includes(api.hostname)
+  (!["127.0.0.1", "localhost", "[::1]"].includes(api.hostname) &&
+    !dockerHost)
 )
   throw new Error("SANGAI_PREVIEW_API must be a loopback HTTP address.");
 const previewPort = Number(process.env.SANGAI_PREVIEW_PORT || 8081);
@@ -111,7 +115,10 @@ const preview = http
       })
       .pipe(res);
   })
-  .listen(previewPort, "127.0.0.1", () =>
+  .listen(
+    previewPort,
+    process.env.SANGAI_PREVIEW_DOCKER === "true" ? "0.0.0.0" : "127.0.0.1",
+    () =>
     process.stdout.write(
       `Sangai UI preview: http://localhost:${previewPort}\n`,
     ),

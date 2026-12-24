@@ -360,7 +360,11 @@ export function ConversationItem({
           {m.state === "invited"
             ? m.guest === st.data?.me.id
               ? "Your match wants to play with you."
-              : "Invitation sent. A good time for two?"
+              : m.view?.playAhead
+                ? m.view.canAct
+                  ? "Invite sent. Play your turn now."
+                  : "Your turn is saved. They can join later."
+                : "Invitation sent. A good time for two?"
             : m.complete
               ? "Your reveal is ready."
               : m.state === "active"

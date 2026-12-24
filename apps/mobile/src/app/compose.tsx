@@ -2,6 +2,8 @@ import { maxMomentPhotoHeight, momentPhotoRatio } from "../lib/momentPhoto";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChatCamera } from "../components/ChatCamera";
 import { PhotoEditor } from "../components/PhotoEditor";
+import { ProfilePhotoCropper } from "../components/ProfilePhotoCropper";
+import type { CropRect } from "../lib/profileCrop";
 import { NearbyChooser } from "../components/NearbyControl";
 import { useTheme, themedStyles } from "../theme";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -65,6 +67,9 @@ export default function Compose() {
   const post = kind === "post";
   const showToast = st.toast;
   const story = kind === "story";
+  const profile = kind === "avatar" || kind === "gallery";
+  const cropRef = useRef<CropRect>(null);
+  const [framing, setFraming] = useState(false);
   const [viewfinder, setViewfinder] = useState(false);
   const [body, setBody] = useState("");
   const [assets, setAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
@@ -126,6 +131,13 @@ export default function Compose() {
       if (result.canceled) return;
       const picked = result.assets;
       if (
+        profile &&
+        picked.some((a) => a.type !== "video" && !(a.width > 0 && a.height > 0))
+      ) {
+        picked.forEach(releasePickedMedia);
+        throw new Error("This photo couldn’t open. Choose a different photo.");
+      }
+      if (
         picked.some(
           (a) =>
             a.type === "video" &&
@@ -150,7 +162,7 @@ export default function Compose() {
       setSelected(0);
       setClientId(randomUUID());
     },
-    [limit],
+    [limit, profile],
   );
   const capture = useCallback(
     (asset: ImagePicker.ImagePickerAsset) => {
@@ -177,8 +189,7 @@ export default function Compose() {
           mediaTypes: video ? ["videos"] : ["images"],
           quality: 0.85,
           videoMaxDuration: 30,
-          allowsEditing: kind === "avatar",
-          aspect: [1, 1],
+          allowsEditing: false,
           allowsMultipleSelection: !nativeCamera && kind === "post" && !video,
           orderedSelection: true,
           selectionLimit:
@@ -267,7 +278,12 @@ export default function Compose() {
     try {
       const mediaIds: string[] = [];
       for (const [index, asset] of assets.entries()) {
-        let id = uploads.current.get(asset.uri);
+        const rect =
+          profile && asset.type !== "video" ? cropRef.current : undefined;
+        if (rect === null)
+          throw new Error("Wait for the photo preview and try again.");
+        const key = rect ? JSON.stringify([asset.uri, rect]) : asset.uri;
+        let id = uploads.current.get(key);
         if (!id) {
           setProgress(0);
           setStage(
@@ -287,9 +303,11 @@ export default function Compose() {
                 );
             },
             controller.current.signal,
+            undefined,
+            rect,
           );
           id = media.id;
-          uploads.current.set(asset.uri, id);
+          uploads.current.set(key, id);
         }
         mediaIds.push(id);
       }
@@ -338,6 +356,7 @@ export default function Compose() {
     if (sent) router.back();
   }, [sent]);
   const asset = assets[selected];
+  const adjustingPhoto = profile && asset && asset.type !== "video";
   const title =
     kind === "post"
       ? "New moment"
@@ -350,6 +369,7 @@ export default function Compose() {
             : "Your profile photo";
   return (
     <Page
+      scrollEnabled={!framing}
       footer={
         (!post || busy) && (
           <View style={{ gap: 10 }}>
@@ -437,7 +457,7 @@ export default function Compose() {
             </View>
           </View>
         </View>
-      ) : (
+      ) : adjustingPhoto ? null : (
         <View style={[s.row, styles.audience]}>
           {st.data && <Avatar person={st.data.me} size={36} />}
           <Icon
@@ -645,7 +665,21 @@ export default function Compose() {
           </SafeAreaView>
         </Modal>
       )}
-      {asset ? (
+      {adjustingPhoto ? (
+        <ProfilePhotoCropper
+          key={asset.uri}
+          photo={asset}
+          avatar={kind === "avatar"}
+          cropRef={cropRef}
+          disabled={!mutable}
+          onGesture={setFraming}
+          remove={() => {
+            setFraming(false);
+            setAssets([]);
+            updateDraft();
+          }}
+        />
+      ) : asset ? (
         <>
           <View
             style={[
@@ -782,7 +816,11 @@ export default function Compose() {
             <View style={s.row}>
               <Icon name="images-outline" size={26} color={C.brandTextOnTint} />
               <Text style={[s.label, { flex: 1 }]}>
-                {needsMedia ? "Choose a moment" : "Add to your moment"}
+                {profile
+                  ? "Choose a profile photo"
+                  : needsMedia
+                    ? "Choose a moment"
+                    : "Add to your moment"}
               </Text>
             </View>
             <Button
